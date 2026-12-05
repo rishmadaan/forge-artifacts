@@ -18,7 +18,8 @@
   <a href="SETUP.md">Setup guide</a> ·
   <a href="docs/reference.md">Reference</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/rishmadaan/forge-artifacts/discussions">Discussions</a>
 </p>
 
 Forge is a private-by-default page publisher any AI agent can use: your own
@@ -301,7 +302,8 @@ upload.
 
 ## Contributing
 
-Issues and pull requests are welcome. Run the tests with `node test/run.js`
+Issues and pull requests are welcome; questions, ideas and things you built
+with Forge go in [Discussions](https://github.com/rishmadaan/forge-artifacts/discussions). Run the tests with `node test/run.js`
 (and `node test/mutate.js`, which checks that every guard's test can fail).
 [AGENTS.md](AGENTS.md) holds the rules the code follows.
 
