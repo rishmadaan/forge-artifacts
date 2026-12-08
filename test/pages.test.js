@@ -200,6 +200,18 @@ function indexTitles(html) {
     assert.strictEqual(pages.injectIcon('<html lang="en"><header>h</header><body></body></html>', BRAND), '<html lang="en">' + FORGE_ICON + "<header>h</header><body></body></html>");
   });
 
+  await check("tab icon: only real link tags count, read attribute by attribute", () => {
+    // An author's icon after a quoted ">" in another attribute is still the author's.
+    const gt = '<html><head><link title="x > y" rel="icon" href="a.png"></head><body></body></html>';
+    assert.strictEqual(pages.injectIcon(gt, BRAND), gt, "quoted > inside a tag");
+    // A link in a comment, in a script string, or "rel=icon" inside another attribute's value is no icon.
+    for (const [what, doc] of [
+      ["commented out", '<html><head><!-- <link rel="icon" href="a.png"> --><title>T</title></head><body></body></html>'],
+      ["in a script string", '<html><head><script>document.write(\'<link rel="icon" href="a.png">\')</script><title>T</title></head><body></body></html>'],
+      ["inside a title attribute", '<html><head><link title="x rel=icon" rel="stylesheet" href="s.css"><title>T</title></head><body></body></html>'],
+    ]) assert.strictEqual(pages.injectIcon(doc, BRAND), doc.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), what);
+  });
+
   await check("dark toggle and Markdown export go before the real </body> when the page holds text that lowercases longer", () => {
     const ascii = "<html><body><p>IIII</p></body></html>";
     const dotted = ascii.replace("IIII", "\u0130\u0130\u0130\u0130");
