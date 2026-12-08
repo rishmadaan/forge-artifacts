@@ -522,6 +522,15 @@ const MUTANTS = [
     expect: /an icon file that is a folder/,
   },
   {
+    id: "core-template-pages-icon",
+    what: "the store's 404 page and root placeholder are no longer stamped with the tab icon",
+    file: "lib/core.js",
+    find: "const out = pages.injectIcon(html, brand);\n    if (out !== html) {",
+    replace: "const out = pages.injectIcon(html, brand);\n    if (false) {",
+    test: "pages.test.js",
+    expect: /tab icon: the store's 404 page and root placeholder/,
+  },
+  {
     id: "stable-copy-check",
     what: "the check no longer verifies the stable copy holds the latest version",
     file: "lib/core.js",

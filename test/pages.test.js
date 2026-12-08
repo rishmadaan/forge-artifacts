@@ -223,6 +223,29 @@ function indexTitles(html) {
     assert.strictEqual(pages.injectMarkdownExport(dotted, meta), pages.injectMarkdownExport(ascii, meta).replace("IIII", "\u0130\u0130\u0130\u0130"), "Markdown export");
   });
 
+  await check("tab icon: the store's 404 page and root placeholder get it from the generated-page rebuild, once, and the store's own icon when set", () => {
+    const names = ["404.html", "index.html"];
+    const tpl = (n) => fs.readFileSync(path.join(__dirname, "..", "workspace-template", "public", n), "utf8");
+    const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
+    const file = (n) => path.join(ws.root, "public", n);
+    const read = (n) => fs.readFileSync(file(n), "utf8");
+    for (const n of names) assert.strictEqual(read(n), tpl(n).replace("</head>", FORGE_ICON + "</head>"), n + " after a publish");
+    const stamped = names.map(read);
+    assert.deepStrictEqual(core.regenerate(ws).filter((f) => names.some((n) => f === "public/" + n)), [], "not written again");
+    assert.deepStrictEqual(names.map(read), stamped, "byte-identical after another regenerate");
+    // An existing store's unstamped pages get it on the next rebuild.
+    for (const n of names) fs.writeFileSync(file(n), tpl(n));
+    core.regenerate(ws);
+    assert.deepStrictEqual(names.map(read), stamped, "an older store's pages stamped by regenerate");
+    const store = makeStore();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
+    fs.writeFileSync(path.join(store, "mine.svg"), svg);
+    const cfg = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...cfg, brand: { ...cfg.brand, iconFile: "mine.svg" } }));
+    core.publish(workspace.load(store), makeSrc().page("b.html", "B", "b"));
+    assert.strictEqual(fs.readFileSync(path.join(store, "public", "404.html"), "utf8"), tpl("404.html").replace("</head>", iconTag(svg) + "</head>"), "the store's icon on its 404 page");
+  });
+
   await check("tab icon: a published page, its history page and the master index carry it; with brand.iconFile set, that icon", () => {
     const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
     const d = ws.manifest.deliverables.a;
