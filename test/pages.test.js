@@ -184,6 +184,30 @@ function indexTitles(html) {
     assert.strictEqual(pages.injectIcon("<head></head>", null), "<head>" + FORGE_ICON + "</head>");
   });
 
+  await check("tab icon: goes before the real </head>, not one inside a script, a comment or a title, and not shifted by text that lowercases longer", () => {
+    const at = (doc, before) => doc.replace(before, FORGE_ICON + before);
+    // A script string holding "</head>" is left whole, so the script still runs.
+    const scripted = '<html><head><script>var s = "</head>";</script><title>T</title></head><body><p>x</p></body></html>';
+    assert.strictEqual(pages.injectIcon(scripted, BRAND), scripted.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), "script string intact");
+    const commented = '<html><head><!-- </head> --><title>T</title></head><body></body></html>';
+    assert.strictEqual(pages.injectIcon(commented, BRAND), commented.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), "comment skipped");
+    const dotted = "<html><head><title>\u0130\u0130\u0130 </head></title></head><body></body></html>";
+    assert.strictEqual(pages.injectIcon(dotted, BRAND), dotted.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), "title with \u0130");
+    const spaced = "<html><head><title>T</title></head ><body></body></html>";
+    assert.strictEqual(pages.injectIcon(spaced, BRAND), at(spaced, "</head >"), "</head > counts");
+    // No </head>: after the opening <head>, else after <html>.
+    assert.strictEqual(pages.injectIcon('<html><head lang="x"><title>T</title><body></body></html>', BRAND), '<html><head lang="x">' + FORGE_ICON + "<title>T</title><body></body></html>");
+    assert.strictEqual(pages.injectIcon('<html lang="en"><header>h</header><body></body></html>', BRAND), '<html lang="en">' + FORGE_ICON + "<header>h</header><body></body></html>");
+  });
+
+  await check("dark toggle and Markdown export go before the real </body> when the page holds text that lowercases longer", () => {
+    const ascii = "<html><body><p>IIII</p></body></html>";
+    const dotted = ascii.replace("IIII", "\u0130\u0130\u0130\u0130");
+    assert.strictEqual(pages.injectDarkToggle(dotted), pages.injectDarkToggle(ascii).replace("IIII", "\u0130\u0130\u0130\u0130"), "dark toggle");
+    const meta = { title: "T", version: 1 };
+    assert.strictEqual(pages.injectMarkdownExport(dotted, meta), pages.injectMarkdownExport(ascii, meta).replace("IIII", "\u0130\u0130\u0130\u0130"), "Markdown export");
+  });
+
   await check("tab icon: a published page, its history page and the master index carry it; with brand.iconFile set, that icon", () => {
     const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
     const d = ws.manifest.deliverables.a;
