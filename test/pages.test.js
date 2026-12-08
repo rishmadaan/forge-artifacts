@@ -215,6 +215,11 @@ function indexTitles(html) {
     ]) assert.strictEqual(pages.injectIcon(doc, BRAND), doc.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), what);
   });
 
+  await check("tab icon: a page whose tag scan overflows the stack (an 8 MiB unquoted attribute) goes out unchanged, not refused", () => {
+    const doc = "<html><head><meta content=" + "x".repeat(8 * 1024 * 1024) + "></head><body></body></html>";
+    assert.ok(pages.injectIcon(doc, BRAND) === doc, "returned byte-identical"); // not strictEqual: its diff of 8 MiB strings is unreadable
+  });
+
   await check("dark toggle and Markdown export go before the real </body> when the page holds text that lowercases longer", () => {
     const ascii = "<html><body><p>IIII</p></body></html>";
     const dotted = ascii.replace("IIII", "\u0130\u0130\u0130\u0130");

@@ -531,6 +531,15 @@ const MUTANTS = [
     expect: /tab icon: the store's 404 page and root placeholder/,
   },
   {
+    id: "page-icon-stack",
+    what: "a page whose tag scan overflows the stack is refused instead of going out with no tab icon",
+    file: "lib/pages.js",
+    find: "if (e instanceof RangeError) return s;",
+    replace: "",
+    test: "pages.test.js",
+    expect: /tab icon: a page whose tag scan overflows the stack/,
+  },
+  {
     id: "stable-copy-check",
     what: "the check no longer verifies the stable copy holds the latest version",
     file: "lib/core.js",
