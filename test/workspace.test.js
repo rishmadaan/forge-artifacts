@@ -12,6 +12,9 @@ function edit(store, file, fn) {
   const p = path.join(store, file);
   fs.writeFileSync(p, fn(fs.readFileSync(p, "utf8")));
 }
+function setIcon(store, iconFile) {
+  edit(store, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...CONFIG.brand, iconFile } }));
+}
 function expectRefused(store, problem) {
   const r = run(store, ["list"]);
   assert.strictEqual(r.status, 1, "list should refuse: " + r.all);
@@ -33,6 +36,24 @@ function expectRefused(store, problem) {
     edit(s, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...CONFIG.brand, wordmarkFile: "mark.svg" } }));
     fs.writeFileSync(path.join(s, "manifest.json"), JSON.stringify({ indexSlug: null, deliverables: { a: { slug: "abcdefghijkl", source: "~/a.html", visibility: "private", versions: [1, 3, 7].map((n) => ({ n, date: "2026-01-01", sha256: "x" })), shared: [], takedowns: [] } } }));
     assert.strictEqual(require("../lib/workspace.js").load(s).brand.wordmarkSvg, "<svg></svg>");
+  });
+
+  await check("loads: an icon file with an XML declaration, comments and a byte-order mark; one of exactly 32 KiB; Forge's own icon; none set", () => {
+    const load = (s) => require("../lib/workspace.js").load(s).brand.iconSvg;
+    const s = makeStore();
+    assert.strictEqual(load(s), undefined, "no iconFile: the pages use Forge's own");
+    setIcon(s, null);
+    assert.strictEqual(load(s), undefined, "iconFile null: the same");
+    const svg = '﻿<?xml version="1.0" encoding="UTF-8"?>\n<!-- drawn by hand -->\n<!-- two comments -->\n<SVG xmlns="http://www.w3.org/2000/svg"></SVG>\n';
+    fs.writeFileSync(path.join(s, "icon.svg"), svg);
+    setIcon(s, "icon.svg");
+    assert.strictEqual(load(s), svg.trim());
+    const full = "<svg>" + "x".repeat(32 * 1024 - 11) + "</svg>";
+    assert.strictEqual(Buffer.byteLength(full), 32 * 1024);
+    fs.writeFileSync(path.join(s, "icon.svg"), full);
+    assert.strictEqual(load(s), full, "exactly 32 KiB loads");
+    fs.copyFileSync(path.join(__dirname, "..", "lib", "icon.svg"), path.join(s, "icon.svg"));
+    assert.strictEqual(load(s), fs.readFileSync(path.join(__dirname, "..", "lib", "icon.svg"), "utf8").trim(), "Forge's own icon passes the loader's checks");
   });
 
   await check("no store at all: says how to create one", () => {
@@ -59,6 +80,13 @@ function expectRefused(store, problem) {
     ["an indexSlug that is a path", (s) => fs.writeFileSync(path.join(s, "manifest.json"), JSON.stringify({ indexSlug: "../../elsewhere", deliverables: {} })), "manifest.json: indexSlug must be 12 URL-safe characters, or null"],
     ["a wordmark file outside the store", (s) => { fs.writeFileSync(path.join(s, "..", "outside.svg"), "<svg></svg>"); edit(s, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...CONFIG.brand, wordmarkFile: "../outside.svg" } })); }, "config.json: brand.wordmarkFile must be inside the store (symlinks followed): ../outside.svg"],
     ["a wordmark symlink that points outside the store", (s) => { fs.writeFileSync(path.join(s, "..", "outside.svg"), "<svg></svg>"); fs.symlinkSync(path.join(s, "..", "outside.svg"), path.join(s, "mark.svg")); edit(s, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...CONFIG.brand, wordmarkFile: "mark.svg" } })); }, "config.json: brand.wordmarkFile must be inside the store (symlinks followed): mark.svg"],
+    ["an icon file that is not there", (s) => setIcon(s, "brand/icon.svg"), "config.json: brand.iconFile not found in the store: brand/icon.svg"],
+    ["an icon file outside the store", (s) => { fs.writeFileSync(path.join(s, "..", "outside.svg"), "<svg></svg>"); setIcon(s, "../outside.svg"); }, "config.json: brand.iconFile must be inside the store (symlinks followed): ../outside.svg"],
+    ["an icon symlink that points outside the store", (s) => { fs.writeFileSync(path.join(s, "..", "outside.svg"), "<svg></svg>"); fs.symlinkSync(path.join(s, "..", "outside.svg"), path.join(s, "icon.svg")); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile must be inside the store (symlinks followed): icon.svg"],
+    ["an icon file that is not an SVG", (s) => { fs.writeFileSync(path.join(s, "icon.svg"), '<html><svg xmlns="http://www.w3.org/2000/svg"></svg></html>'); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile is not an SVG file (after an optional XML declaration and comments it must start with <svg): icon.svg"],
+    ["an icon file that is a PNG", (s) => { fs.writeFileSync(path.join(s, "icon.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")); setIcon(s, "icon.png"); }, "config.json: brand.iconFile is not an SVG file (after an optional XML declaration and comments it must start with <svg): icon.png"],
+    ["an icon file over 32 KiB", (s) => { fs.writeFileSync(path.join(s, "icon.svg"), "<svg>" + "x".repeat(32 * 1024 - 10) + "</svg>"); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile is 32769 bytes, over the 32 KiB limit for a tab icon: icon.svg"],
+    ["an icon file that is not a path", (s) => setIcon(s, 42), "config.json: brand.iconFile, when set, must be a path inside the store to an SVG file"],
     ["missing config.json", (s) => fs.rmSync(path.join(s, "config.json")), "missing file: config.json"],
     ["config.json not JSON", (s) => fs.writeFileSync(path.join(s, "config.json"), "nope"), "config.json is not valid JSON"],
     ["config.json without baseUrl", (s) => edit(s, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), baseUrl: undefined })), "config.json: baseUrl and host are set together (forge host sets both), or neither for a private-only store"],
