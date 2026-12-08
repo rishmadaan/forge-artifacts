@@ -8,6 +8,8 @@ Forge follows [Semantic Versioning](https://semver.org/) and this file follows
 so under that release. To update a copy cloned with git, run `forge update`
 (`forge update --check` only says whether a newer release exists).
 
+## [Unreleased]
+
 ## [0.1.3] - 2026-12-09
 
 - Every page Forge writes now has a browser-tab icon instead of the browser's blank square: each published page's `index.html` (other HTML files in a published folder are copied unchanged), every history page, the master index, and the store's 404 page and root placeholder. It is Forge's own icon unless the store sets `brand.iconFile` in `config.json` to an SVG file inside the store (at most 32 KiB); commit the file together with `config.json`. A file that is missing, outside the store, not a file, does not start like an SVG or is too large stops every command that loads the store, with a message naming it, and Forge never quietly uses its own icon instead. A page that declares its own icon keeps it. The icon is embedded in the page, so it also shows on a private link and adds no file to upload.
@@ -40,7 +42,8 @@ The first public release.
 - Every page gets a dark-mode switch (unless it is dark-only) and Markdown copy and download buttons; your source file is not changed.
 - `bin/install` links the command and the `publish` skill for agents, as `forgee` where another program already owns the name `forge`.
 
-[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.3
 [0.1.2]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.2
 [0.1.1]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.0
