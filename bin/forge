@@ -86,7 +86,7 @@ const USAGE = `usage: ${CMD} <command> [args]
   rename <old> <new>                             change a page's name only; its links, versions and visibility stay as they are
   list [--json] [--live]                         every page with its links; --live reads the link site now
   check [--sources]                              verify the store and read the link site; --sources lists sources not on this machine
-  regenerate                                     rebuild the generated pages (history pages, master index)
+  regenerate                                     rebuild the generated pages (history pages, master index, 404 page, root page)
   deploy                                         make the link site show the store's remote, confirmed by reading it back
   sync                                           fast-forward this machine's copy of the store from its remote
   recover [--set-aside]                          after an interrupted command: say whether it was saved, remove its temporary copy;
