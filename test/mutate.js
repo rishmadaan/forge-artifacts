@@ -540,6 +540,15 @@ const MUTANTS = [
     expect: /tab icon: a page whose tag scan overflows the stack/,
   },
   {
+    id: "core-template-pages-bytes",
+    what: "the 404 page and root placeholder are read and written as UTF-8 again, so bytes that are not UTF-8 change",
+    file: "lib/core.js",
+    find: 'const html = fs.readFileSync(f, "latin1");\n    const out = pages.injectIcon(html, brand);\n    if (out !== html) {\n      fs.writeFileSync(f, out, "latin1");',
+    replace: 'const html = fs.readFileSync(f, "utf8");\n    const out = pages.injectIcon(html, brand);\n    if (out !== html) {\n      fs.writeFileSync(f, out);',
+    test: "pages.test.js",
+    expect: /tab icon: a 404 page that is not UTF-8 keeps every byte/,
+  },
+  {
     id: "stable-copy-check",
     what: "the check no longer verifies the stable copy holds the latest version",
     file: "lib/core.js",

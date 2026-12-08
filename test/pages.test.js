@@ -251,6 +251,20 @@ function indexTitles(html) {
     assert.strictEqual(fs.readFileSync(path.join(store, "public", "404.html"), "utf8"), tpl("404.html").replace("</head>", iconTag(svg) + "</head>"), "the store's icon on its 404 page");
   });
 
+  await check("tab icon: a 404 page that is not UTF-8 keeps every byte; only the link is added", () => {
+    const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
+    const f = path.join(ws.root, "public", "404.html");
+    // Windows-1252 text: 0xE9 is "e acute", 0x80 the euro sign; neither is valid UTF-8 alone.
+    const orig = Buffer.concat([Buffer.from("<html><head><title>Caf"), Buffer.from([0xe9, 0x20, 0x80]), Buffer.from("</title></head><body></body></html>")]);
+    fs.writeFileSync(f, orig);
+    core.regenerate(ws);
+    const after = fs.readFileSync(f);
+    const link = Buffer.from(FORGE_ICON);
+    const at = after.indexOf(link);
+    assert.ok(at > 0, "the icon link was added");
+    assert.ok(Buffer.concat([after.subarray(0, at), after.subarray(at + link.length)]).equals(orig), "removing the link gives back the original bytes");
+  });
+
   await check("tab icon: a published page, its history page and the master index carry it; with brand.iconFile set, that icon", () => {
     const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
     const d = ws.manifest.deliverables.a;
