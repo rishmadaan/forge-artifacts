@@ -98,7 +98,8 @@ follow the step it names (`docs/reference.md`, "Exit codes").
 Optional: `privateBaseUrl` in the store's `config.json`, set only if something
 serves the store's `private/` and `public/` folders at one address; and the
 store's own look in `brand` (`name`, an `accent` colour like `#3451b2`, a
-`fontStylesheet` address for its fonts; `schema.md` in the store lists them).
+`fontStylesheet` address for its fonts, an `iconFile` SVG for the browser tab;
+`schema.md` in the store lists them).
 Commit a change to `config.json` with
 `git -C <store> commit -m "store look" config.json`, and when the store has a remote
 (step 3) push it at once: `git -C <store> push`. forge refuses to write while

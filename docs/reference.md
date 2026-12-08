@@ -35,6 +35,19 @@ and a top-level entry named `versions` or `v<number>` (they would collide with
 the store's version folders). Only `index.html` gets the dark-mode switch and
 the Copy as Markdown / Download .md buttons.
 
+Every page Forge writes carries a browser-tab icon: each published page's
+`index.html`, every history page and the master index. It is the store's
+`brand.iconFile` (an SVG inside the store, at most 32 KiB; see the store's
+`schema.md`), or Forge's own icon when that is not set, embedded in the page's
+`<head>` as a `data:` address, so it also shows on a private link and adds no
+file to upload. A page that declares its own icon (a `<link>` whose `rel` holds
+`icon`, such as `icon` or `shortcut icon`) keeps it. Like the other stamps, the
+icon does not make a new version: frozen versions are never rewritten, and a
+page published before Forge added icons gets one only when its source changes
+and is published again. History pages and the master index get it on the next
+change to the store, or at once with `forge regenerate` (the 404 page is copied
+from the template by `forge init` and has none).
+
 Output: stdout carries a command's results; progress, warnings about the
 store and problems go to stderr. Every write command ends by building one
 record of three facts, each yes, no or unknown, and each read from durable

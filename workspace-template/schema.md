@@ -21,6 +21,7 @@ changes, this file says what to migrate.
 | `brand.historyFooterHtml` | The line in each history page's footer (trusted HTML). |
 | `brand.accent` | Optional. One colour, `#rrggbb`, for links, the accent bar and the stamped buttons. Without it, a neutral blue. |
 | `brand.fontStylesheet` | Optional. An `https` address of a stylesheet the generated pages load (for the store's own fonts). Without it they use the system's fonts and request nothing from another site. |
+| `brand.iconFile` | Optional. Path, inside the store, to an SVG file (at most 32 KiB; after an optional XML declaration and comments it starts with `<svg`): the browser-tab icon on every page Forge writes. Its real path (symlinks followed) must be inside the store. Absent or `null`: Forge's own icon. A file that is missing, outside the store, not an SVG or too large stops every command; Forge never falls back to its own icon when this is set. Added without a template version change: older stores omit it and need no migration. |
 
 A new store's `config.json` needs no editing: neutral `brand` values, no
 `host`. A value reading `CHANGE-ME` stops every command (it marks a value
