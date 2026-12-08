@@ -13,7 +13,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge share <name> [note]` | Put a private page on the link site and record the share (date, note, which version was latest). On a page already shared, it only records the share. Either way it makes sure the link site shows the page. |
 | `forge unshare <name>` | Take the whole page off the link site: it moves back to private and its public link returns not found. On a page that is already private it changes nothing and makes sure the link site does not serve it (`plan was already private; the link site is confirmed not to serve it`), so a take-down that was interrupted after it was saved is finished by running it again. |
 | `forge unshare <name> --version N` | Take one old version off the link site and off its public history page. The latest version is refused (the stable link shows it): publish a new version first, or unshare the whole page. A version already taken down changes nothing and the link site is checked, as above. On a page that is not shared yet (the store needs a host set), it marks the version instead (`v1 will stay off the link site when report is shared`), so a later `forge share` keeps that version in `private/` and off the public history page; the latest version is refused there too. |
-| `forge rename <old> <new>` | Change a page's name (the word `forge share`, `unshare` and `publish --name` take) and nothing else: its slug, so every private and public link, its versions, visibility, shares, take-downs and sources stay exactly as they are, and it keeps its place in `forge list`. The generated pages are rebuilt: a page with no `<title>` shows its name on its history page, and the master index carries shared pages' names for its search, so renaming a shared page updates the link site (no `--live`: no new version of the page is published); when no generated file names the page, only `manifest.json` changes and nothing is deployed. Refused, changing nothing (exit 1): `<old>` is not a page; `<new>` is empty; `<new>` is already a page; `<old>` and `<new>` are the same. The stamped Markdown export inside the page's existing versions keeps the old name as its download file name (frozen versions are never rewritten); the next publish stamps the new one. |
+| `forge rename <old> <new>` | Change a page's name (the word `forge share`, `unshare` and `publish --name` take) and nothing else: its slug, so every private and public link, its versions, visibility, shares, take-downs and sources stay exactly as they are, and it keeps its place in `forge list`. The generated pages are rebuilt: a page with no `<title>` shows its name on its history page, and the master index carries shared pages' names for its search, so renaming a shared page updates the link site (no `--live`: no new version of the page is published); when no generated file names the page, only `manifest.json` changes and nothing is deployed (unless the 404 page and placeholder still lack the tab icon, the one upload described under the tab icon above). Refused, changing nothing (exit 1): `<old>` is not a page; `<new>` is empty; `<new>` is already a page; `<old>` and `<new>` are the same. The stamped Markdown export inside the page's existing versions keeps the old name as its download file name (frozen versions are never rewritten); the next publish stamps the new one. |
 | `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
 | `forge check [--sources]` | Verify this machine's copy of the store; one line per problem and exit 1, or `forge check OK`. Before `OK` it reads the link site now and adds a `note:` when it is behind or cannot be read. `--sources` also lists sources that are not on this machine, as information. |
 | `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
@@ -50,13 +50,18 @@ its own icon (a `<link>` whose `rel` holds `icon`, such as `icon` or
 Like the other stamps, the icon does not make a new version. Frozen versions
 are never rewritten, and a page published before Forge added icons gets one
 only when its source changes and is published again. `forge import` copies
-pages unchanged, so an imported page has no icon until it is published again
-(even unchanged, which makes one new version; see `forge import` above). The
+pages unchanged, so a page imported from a site made before Forge added icons
+has no icon until it is published again (even unchanged, which makes one new
+version; see `forge import` above). The
 history pages, the master index, the 404 page and the placeholder are rebuilt
 by every publish that makes a new version, and by `forge share`,
 `forge unshare`, `forge rename` and `forge regenerate`. The 404 page and the
 placeholder are stamped once: a later change of `brand.iconFile` does not
-replace the icon already on them. A `brand.iconFile` that is missing, outside
+replace the icon already on them. A new store's 404 page and placeholder get
+the icon from its first publish; on a store updated from a Forge without
+icons, the first command that writes the store (a private publish included)
+stamps them and so, on a store with a host, uploads the link site once
+(`forge regenerate` right after updating does it on purpose). A `brand.iconFile` that is missing, outside
 the store, not a file, does not start like an SVG, or is over 32 KiB stops
 every command that loads the store (all but `init`, `store`, `update`,
 `recover`, help and `--version`), naming it.
@@ -418,8 +423,9 @@ uploads, even to a site already level, so the project and token it sets are
 used, not assumed.
 If the read-back never matches or fails, or the store's remote cannot be read
 to compare with: exit 3, `uploaded, not confirmed live; run: forge deploy`. A
-command that changed nothing under `public/` (a private publish, for example)
-reads the marker and uploads only when the site lacks it (HTTP 404) or shows
+command that changed nothing under `public/` (a private publish, for example,
+after the one upload that adds the tab icon to the 404 page and placeholder;
+see the tab icon above) reads the marker and uploads only when the site lacks it (HTTP 404) or shows
 another state; when the marker cannot be read at all (the site unreachable, an
 error status), it uploads nothing and reports the link site as not confirmed
 (exit 3, with the private link). What this cannot give: strict ordering of two
