@@ -100,6 +100,8 @@ function expectRefused(store, problem) {
     ["an icon file that is not an SVG", (s) => { fs.writeFileSync(path.join(s, "icon.svg"), '<html><svg xmlns="http://www.w3.org/2000/svg"></svg></html>'); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile is not an SVG file (after an optional XML declaration and comments it must start with <svg): icon.svg"],
     ["an icon file that is a PNG", (s) => { fs.writeFileSync(path.join(s, "icon.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")); setIcon(s, "icon.png"); }, "config.json: brand.iconFile is not an SVG file (after an optional XML declaration and comments it must start with <svg): icon.png"],
     ["an icon file over 32 KiB", (s) => { fs.writeFileSync(path.join(s, "icon.svg"), "<svg>" + "x".repeat(32 * 1024 - 10) + "</svg>"); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile is 32769 bytes, over the 32 KiB limit for a tab icon: icon.svg"],
+    ["an icon file that is a folder", (s) => { fs.mkdirSync(path.join(s, "icon.svg")); setIcon(s, "icon.svg"); }, "config.json: brand.iconFile is not a file: icon.svg"],
+    ["a wordmark file that is a folder", (s) => { fs.mkdirSync(path.join(s, "mark.svg")); edit(s, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...CONFIG.brand, wordmarkFile: "mark.svg" } })); }, "config.json: brand.wordmarkFile is not a file: mark.svg"],
     ["an icon file that is not a path", (s) => setIcon(s, 42), "config.json: brand.iconFile, when set, must be a path inside the store to an SVG file"],
     ["missing config.json", (s) => fs.rmSync(path.join(s, "config.json")), "missing file: config.json"],
     ["config.json not JSON", (s) => fs.writeFileSync(path.join(s, "config.json"), "nope"), "config.json is not valid JSON"],

@@ -513,6 +513,15 @@ const MUTANTS = [
     expect: /tab icon: the store's icon when set, Forge's own when not/,
   },
   {
+    id: "loader-brand-file-regular",
+    what: "the loader no longer refuses a brand file that is a folder or another non-regular file",
+    file: "lib/workspace.js",
+    find: "else if (!fs.statSync(f).isFile()) problems.push(",
+    replace: "else if (false) problems.push(",
+    test: "workspace.test.js",
+    expect: /an icon file that is a folder/,
+  },
+  {
     id: "stable-copy-check",
     what: "the check no longer verifies the stable copy holds the latest version",
     file: "lib/core.js",
