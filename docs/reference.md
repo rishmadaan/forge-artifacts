@@ -16,7 +16,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge rename <old> <new>` | Change a page's name (the word `forge share`, `unshare` and `publish --name` take) and nothing else: its slug, so every private and public link, its versions, visibility, shares, take-downs and sources stay exactly as they are, and it keeps its place in `forge list`. The generated pages are rebuilt: a page with no `<title>` shows its name on its history page, and the master index carries shared pages' names for its search, so renaming a shared page updates the link site (no `--live`: no new version of the page is published); when no generated file names the page, only `manifest.json` changes and nothing is deployed. Refused, changing nothing (exit 1): `<old>` is not a page; `<new>` is empty; `<new>` is already a page; `<old>` and `<new>` are the same. The stamped Markdown export inside the page's existing versions keeps the old name as its download file name (frozen versions are never rewritten); the next publish stamps the new one. |
 | `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
 | `forge check [--sources]` | Verify this machine's copy of the store; one line per problem and exit 1, or `forge check OK`. Before `OK` it reads the link site now and adds a `note:` when it is behind or cannot be read. `--sources` also lists sources that are not on this machine, as information. |
-| `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change. |
+| `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
 | `forge deploy` | Make the link site show the store's remote head (this copy's head when there is no remote): check that commit, upload its `public/` with the marker, and read the marker back. Uploads nothing when the link site already shows it. Never reads this machine's working folder. The way to finish after `NOT FINISHED`. |
 | `forge sync` | Fast-forward this machine's copy of the store from its remote, refusing hand edits in it, saved changes the remote lacks, or a file git does not track at a path the update would write (it names the paths and changes nothing), then run the check. Other tools call this before reading the store. |
 | `forge recover [--set-aside]` | After an interrupted command. For each temporary copy of the store (a git worktree in the OS temp folder) an interrupted command left, it says what that command was (its commit and the commit's subject, for example `unshare: plan (whole document)`) and whether its change was saved (its commit is on the store's remote: `the change was saved (commit X: <subject>); run forge deploy to finish`) or not (`nothing was committed in it, so nothing was saved; run the interrupted command again`), then removes it. It also removes this store's temporary folders that a failed cleanup left behind. When the remote cannot be read, it keeps that copy and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. A copy of the store left half-updated by an interrupted fast-forward, and hand edits, are reported and never touched (exit 1). With `--set-aside`, only when the owner asks, it keeps them instead and clears the copy (see "Setting changes aside" below). Runs even when the store no longer loads. |
@@ -36,17 +36,30 @@ the store's version folders). Only `index.html` gets the dark-mode switch and
 the Copy as Markdown / Download .md buttons.
 
 Every page Forge writes carries a browser-tab icon: each published page's
-`index.html`, every history page and the master index. It is the store's
-`brand.iconFile` (an SVG inside the store, at most 32 KiB; see the store's
-`schema.md`), or Forge's own icon when that is not set, embedded in the page's
-`<head>` as a `data:` address, so it also shows on a private link and adds no
-file to upload. A page that declares its own icon (a `<link>` whose `rel` holds
-`icon`, such as `icon` or `shortcut icon`) keeps it. Like the other stamps, the
-icon does not make a new version: frozen versions are never rewritten, and a
-page published before Forge added icons gets one only when its source changes
-and is published again. History pages and the master index get it on the next
-change to the store, or at once with `forge regenerate` (the 404 page is copied
-from the template by `forge init` and has none).
+`index.html`, every history page, the master index, and the store's
+`public/404.html` and `public/index.html` placeholder. It is the store's
+`brand.iconFile` (an SVG inside the store, at most 32 KiB;
+`workspace-template/schema.md` in the Forge folder describes it), or Forge's
+own icon when that is not set. It is embedded as a `data:` address, so it also
+shows on a private link and adds no file to upload. It goes before the page's
+`</head>`; a page with no `</head>` gets it right after `<head>`, else after
+`<html>`, else at the end (where a browser may ignore it). A page that declares
+its own icon (a `<link>` whose `rel` holds `icon`, such as `icon` or
+`shortcut icon`) keeps it.
+
+Like the other stamps, the icon does not make a new version. Frozen versions
+are never rewritten, and a page published before Forge added icons gets one
+only when its source changes and is published again. `forge import` copies
+pages unchanged, so an imported page has no icon until it is published again
+(even unchanged, which makes one new version; see `forge import` above). The
+history pages, the master index, the 404 page and the placeholder are rebuilt
+by every publish that makes a new version, and by `forge share`,
+`forge unshare`, `forge rename` and `forge regenerate`. The 404 page and the
+placeholder are stamped once: a later change of `brand.iconFile` does not
+replace the icon already on them. A `brand.iconFile` that is missing, outside
+the store, not a file, does not start like an SVG, or is over 32 KiB stops
+every command that loads the store (all but `init`, `store`, `update`,
+`recover`, help and `--version`), naming it.
 
 Output: stdout carries a command's results; progress, warnings about the
 store and problems go to stderr. Every write command ends by building one
