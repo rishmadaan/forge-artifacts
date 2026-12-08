@@ -44,7 +44,7 @@ function expectRefused(store, problem) {
     assert.strictEqual(load(s), undefined, "no iconFile: the pages use Forge's own");
     setIcon(s, null);
     assert.strictEqual(load(s), undefined, "iconFile null: the same");
-    const svg = '﻿<?xml version="1.0" encoding="UTF-8"?>\n<!-- drawn by hand -->\n<!-- two comments -->\n<SVG xmlns="http://www.w3.org/2000/svg"></SVG>\n';
+    const svg = '\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n<!-- drawn by hand -->\n<!-- two comments -->\n<SVG xmlns="http://www.w3.org/2000/svg"></SVG>\n';
     fs.writeFileSync(path.join(s, "icon.svg"), svg);
     setIcon(s, "icon.svg");
     assert.strictEqual(load(s), svg.trim());
@@ -54,6 +54,20 @@ function expectRefused(store, problem) {
     assert.strictEqual(load(s), full, "exactly 32 KiB loads");
     fs.copyFileSync(path.join(__dirname, "..", "lib", "icon.svg"), path.join(s, "icon.svg"));
     assert.strictEqual(load(s), fs.readFileSync(path.join(__dirname, "..", "lib", "icon.svg"), "utf8").trim(), "Forge's own icon passes the loader's checks");
+  });
+
+  await check("loads: the icon the pages carry is the one read and checked, not a second read of the file", () => {
+    const s = makeStore();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>';
+    const f = path.join(s, "icon.svg");
+    fs.writeFileSync(f, svg + "\n");
+    setIcon(s, "icon.svg");
+    // A second read of the file would find it emptied after the checks.
+    const real = fs.readFileSync;
+    fs.readFileSync = (p, ...rest) => (path.resolve(String(p)) === f ? (rest.length ? "" : Buffer.alloc(0)) : real(p, ...rest));
+    let loaded;
+    try { loaded = require("../lib/workspace.js").load(s).brand.iconSvg; } finally { fs.readFileSync = real; }
+    assert.strictEqual(loaded, svg);
   });
 
   await check("no store at all: says how to create one", () => {

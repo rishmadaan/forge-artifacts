@@ -182,6 +182,9 @@ function indexTitles(html) {
     assert.ok(!/[<>"&#]/.test(href), "no raw < > \" & # in the href: " + href);
     assert.strictEqual(decodeURIComponent(href.replace("data:image/svg+xml,", "")), svg, "decodes back to the exact SVG");
     assert.strictEqual(pages.injectIcon("<head></head>", null), "<head>" + FORGE_ICON + "</head>");
+    assert.strictEqual(pages.injectIcon("<head></head>", { ...BRAND, iconSvg: undefined }), "<head>" + FORGE_ICON + "</head>");
+    // Forge's icon stands in only for no icon at all, never for an empty one.
+    assert.strictEqual(pages.injectIcon("<head></head>", { ...BRAND, iconSvg: "" }), "<head>" + iconTag("") + "</head>");
   });
 
   await check("tab icon: goes before the real </head>, not one inside a script, a comment or a title, and not shifted by text that lowercases longer", () => {
