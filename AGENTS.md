@@ -58,8 +58,10 @@ Tests make scratch stores and a scratch home folder under the OS temp folder.
 - **The template is versioned.** A change to the store's shape bumps
   `workspace-template/TEMPLATE_VERSION`, the loader's supported version, and
   says in `workspace-template/schema.md` what to migrate. An optional,
-  additive manifest field that older stores can omit (like `stableExtras`)
-  does not bump it; a required field or a changed meaning does.
+  additive manifest field that older stores can omit (like `stableExtras`),
+  or an optional `config.json` key that older stores can omit and older
+  engines can ignore (like `brand.iconFile`), does not bump it; a required
+  field or a changed meaning does.
 
 ## Releasing
 
