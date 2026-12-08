@@ -549,6 +549,15 @@ const MUTANTS = [
     expect: /tab icon: a 404 page that is not UTF-8 keeps every byte/,
   },
   {
+    id: "core-template-pages-regular",
+    what: "a 404 page or root placeholder that is a symlink is followed, so stamping writes outside the store",
+    file: "lib/core.js",
+    find: "const st = fs.lstatSync(f, { throwIfNoEntry: false });\n    if (!st || !st.isFile()) continue;",
+    replace: "if (!fs.existsSync(f)) continue;",
+    test: "pages.test.js",
+    expect: /tab icon: a 404 page that is a symlink is not followed/,
+  },
+  {
     id: "stable-copy-check",
     what: "the check no longer verifies the stable copy holds the latest version",
     file: "lib/core.js",

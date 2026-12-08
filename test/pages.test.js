@@ -3,7 +3,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeStore, makeSrc } = require("./helpers.js");
+const { check, done, makeStore, makeSrc, tmp } = require("./helpers.js");
 const core = require("../lib/core.js");
 const pages = require("../lib/pages.js");
 const workspace = require("../lib/workspace.js");
@@ -263,6 +263,19 @@ function indexTitles(html) {
     const at = after.indexOf(link);
     assert.ok(at > 0, "the icon link was added");
     assert.ok(Buffer.concat([after.subarray(0, at), after.subarray(at + link.length)]).equals(orig), "removing the link gives back the original bytes");
+  });
+
+  await check("tab icon: a 404 page that is a symlink is not followed; the file it points to is left as it was", () => {
+    const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
+    const outside = path.join(tmp("outside"), "page.html");
+    const text = "<html><head><title>Outside</title></head><body></body></html>";
+    fs.writeFileSync(outside, text);
+    const f = path.join(ws.root, "public", "404.html");
+    fs.rmSync(f);
+    fs.symlinkSync(outside, f);
+    core.regenerate(ws);
+    assert.strictEqual(fs.readFileSync(outside, "utf8"), text, "the file outside the store is byte-identical");
+    assert.ok(fs.lstatSync(f).isSymbolicLink(), "the symlink itself is left in place");
   });
 
   await check("tab icon: a published page, its history page and the master index carry it; with brand.iconFile set, that icon", () => {
