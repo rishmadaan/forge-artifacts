@@ -74,7 +74,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     // Give "one" the hash this engine computes for this source (the old
     // publisher's rule; real imported hashes differ by one converter comment).
     const pages = require("../lib/pages.js");
-    const hash = require("node:crypto").createHash("sha256").update(pages.injectMarkdownExport(pages.injectDarkToggle(fs.readFileSync(p, "utf8")), null)).digest("hex");
+    const hash = require("node:crypto").createHash("sha256").update(pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(p, "utf8")), null), null)).digest("hex");
     const m = JSON.parse(fs.readFileSync(old.man, "utf8"));
     m.deliverables.one.source = "one.html";
     m.deliverables.one.versions[1].sha256 = hash;

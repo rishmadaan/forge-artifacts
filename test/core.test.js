@@ -171,7 +171,9 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.ok(!page.includes("fixture-v2"), "no source file name");
     assert.ok(!page.includes(ws.manifest.indexSlug), "no index slug");
     const hrefs = [...page.matchAll(/href="([^"]*)"/g)].map((x) => x[1]).filter((h) => !h.startsWith("https://fonts."));
-    assert.deepStrictEqual(hrefs.sort(), ["../", "../v1/"], "links only to its own document");
+    // The one other href is the tab icon, embedded in the page itself (a data: address reaches nothing).
+    const icon = "data:image/svg+xml," + encodeURIComponent(pages.DEFAULT_ICON_SVG);
+    assert.deepStrictEqual(hrefs.sort(), ["../", "../v1/", icon], "links only to its own document");
     // Sharing again only records.
     const again = core.share(ws, "fixture", "second");
     assert.strictEqual(again.wasPrivate, false);
@@ -363,7 +365,7 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     const { ws, file } = setup();
     core.publish(ws, file);
     const old = require("node:crypto").createHash("sha256")
-      .update(pages.injectMarkdownExport(pages.injectDarkToggle(fs.readFileSync(file, "utf8")), null)).digest("hex");
+      .update(pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(file, "utf8")), null), null)).digest("hex");
     assert.strictEqual(ws.manifest.deliverables.fixture.versions[0].sha256, old);
   });
 
