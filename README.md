@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#try-forge">Try Forge</a> ·
   <a href="#forge-and-chat-app-artifacts">Forge and chat-app artifacts</a> ·
   <a href="SETUP.md">Setup guide</a> ·
   <a href="docs/reference.md">Reference</a> ·
@@ -22,47 +22,79 @@
   <a href="https://github.com/rishmadaan/forge-artifacts/discussions">Discussions</a>
 </p>
 
-Forge is a private-by-default page publisher any AI agent can use: your own
-alternative to the artifact features inside chat apps. An agent (or you) runs
-one command on an HTML file, or a folder with an `index.html` and its images,
-and gets a link. A new page is private. One more command puts it on a link
-site you own. Every version stays frozen at its own link, and everything lives
-as plain files in a git repository you own.
+When your AI makes a report or a deck as an HTML page, Forge saves it privately.
+When you want to send it, you can share a link on a site you own. Your files
+and every version stay in your own Git repository.
 
-<p align="center">
-  <img alt="A terminal, on a store with a host set: forge publish report.html prints a private link; forge share report prints the private link and a public link; forge publish --live updates the shared page to v2." src="docs/assets/terminal.svg" width="860">
-</p>
+## Try Forge
 
-## Why Forge
+macOS and Linux. Your first page stays private on your computer: no hosting
+account needed. Sharing it is a later, separate step.
 
-Pages made by agents (reports, plans, explainers, mockups, decks) are worth
-keeping, sending and updating. They should not live inside whichever chat tool
-happened to make them.
+**Let your agent do it.** Paste this into Claude Code, Codex, Gemini CLI or
+any agent that can run commands on your computer:
 
-- **Works with every agent.** Any model or harness that can run a command can
-  publish: Claude Code, Codex, Gemini, a script, or you in a terminal. The
-  `publish` skill teaches agents the rules. `forge` writes to its store
-  outside the current folder and uses the network, so a sandboxed session has
-  to run it outside its sandbox.
-- **More than the host's upload command.** `wrangler`, `vercel deploy` and
-  `netlify deploy` put files online. Forge adds the rest: pages private by
-  default, every version at a frozen link, a git store you own, a link site
-  on Cloudflare Pages, Vercel or Netlify, share and unshare, a read-back of
-  the live site, and a skill any agent follows.
-- **Private until you say.** A new page is private. Sharing is a separate step,
-  and a shared page changes only when you ask with `--live`.
-- **Older versions stay.** The stable link shows the newest version; every
-  earlier version stays at its own frozen link.
-- **Yours, end to end.** The store is a git repository you own; the public
-  site is on your own host account, at its address or your own domain.
-  Nothing to export when you leave.
-- **Reads well everywhere.** Each page gets a dark-mode switch (unless it marks
-  itself dark-only with `<meta name="color-scheme" content="dark">`),
-  Markdown copy and download buttons, and a browser-tab icon; your source file
-  is not changed.
-- **Refuses instead of guessing.** Every command finishes, refuses and changes
-  nothing, or says exactly what is left; it never reports success it has not
-  read back from the live site.
+```text
+Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
+~/forge-artifacts (if that folder exists, stop and ask me), then follow its
+SETUP.md steps 1 to 4 only, making the test page in a new empty folder.
+Explain each step, run the commands yourself, and stop once the private page
+opens. Do not set up a host or share anything until I ask.
+```
+
+Your agent may ask for permission to download Forge or save files in your home folder.
+
+<a id="quick-start"></a>**Or do it yourself.** Run the three blocks in order, continuing only when each succeeds.
+
+1. Check the prerequisites: Node 22 or newer, git with your name and email
+   set (every change to the store is a git commit), and perl (the store lock
+   uses it). Every line must print something:
+
+   ```sh
+   node --version && git --version && perl -e 'print "perl ok\n"' &&
+     git config --global user.name && git config --global user.email
+   ```
+
+   If the name or email is missing, set it with
+   `git config --global user.name "Your Name"` and
+   `git config --global user.email "you@example.com"`.
+
+2. Install the command. Use an empty destination for the clone.
+
+   ```sh
+   git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts &&
+     ~/forge-artifacts/bin/install &&
+     export PATH="$HOME/.local/bin:$PATH" &&
+     ~/forge-artifacts/bin/install --check
+   ```
+
+   The last line it prints, `command: forge`, names the command. If it says
+   `command: forgee`, another program already owns the name `forge` (see
+   [`forge` or `forgee`](#forge-or-forgee)): use `forgee` in every Forge command below and
+   in the linked guides, including sharing and updates. For new terminals, add
+   `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+
+3. Create your store, then make a sample in a fresh folder and publish it privately.
+   If you already have a store, start at the `sample_dir=` line.
+
+   ```sh
+   forge init &&
+     sample_dir=$(mktemp -d) && cd "$sample_dir" &&
+     printf '<title>Report</title>\n<h1>Hello from Forge</h1>\n' > report.html &&
+     forge publish report.html &&
+     forge open report
+   ```
+
+The publish prints the page's private link:
+
+```text
+$ forge publish report.html
+published report v1 (private)
+private: file:///home/you/.forge/private/d/k3Jq9xW2aB7c/index.html
+```
+
+Open the printed link in a browser on the same computer. Edit the sample and
+publish it again for v2. The private link stays the same.
 
 <p align="center">
   <picture>
@@ -72,11 +104,99 @@ happened to make them.
   </picture>
 </p>
 
+### Private, until you share
+
+A new page stays in your store. When you want someone else to read it,
+[connect your hosting account](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages), and share the page by its published name.
+For the manual sample, run `forge share report` and use `report` wherever the
+guide says `hello`. If your agent published `hello`, use `forge share hello`.
+Forge prints a `public:` link only after reading the live
+site back, and `forge unshare report` takes it down. To make every agent
+publish this way, see SETUP.md step 6.
+
+## Install
+
+macOS and Linux only. Needs Node 22 or newer (with `npx`, which comes with it),
+git, and perl (for the store lock). No npm packages are installed: a deploy
+runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
+in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
+
+`bin/install` links the command into `~/.local/bin` and the `publish` skill
+into `~/.agents/skills/publish` and `~/.claude/skills/publish`;
+`bin/install --check` reports what it linked. On a second machine, clone the
+store's remote and run `forge store <path>`. Update with `forge update` when
+no other forge command is running (`--check` only looks; releases are in
+[CHANGELOG.md](CHANGELOG.md)).
+
+<details>
+<summary>From your agent's plugin store</summary>
+
+A plugin store gives your agent the `publish` skill, not the `forge` command.
+Install the skill from the store your agent uses:
+
+```sh
+claude plugin marketplace add rishmadaan/forge-artifacts   # Claude Code
+claude plugin install forge-artifacts@forge-artifacts
+```
+
+```sh
+gemini extensions install https://github.com/rishmadaan/forge-artifacts   # Gemini CLI
+```
+
+```sh
+npx skills add rishmadaan/forge-artifacts   # skills.sh (add -g for every project)
+```
+
+Then install the command alone with `~/forge-artifacts/bin/install --no-skill`
+after cloning, so your agent does not see the skill twice (run it once if you
+already used plain `bin/install`). `forge update` updates the command only;
+update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
+`gemini extensions update forge-artifacts`, or `npx skills update`.
+
+</details>
+
+### `forge` or `forgee`
+
+If another program named `forge` is already on your `PATH`, `bin/install`
+leaves that name to it and installs this one as **`forgee`**, and records the
+choice. Choose it yourself with `bin/install --command forge` or
+`bin/install --command forgee`. This tool's `--version` prints
+`Forge <version>`; that is how the installer tells the two apart. An agent
+learns this machine's name from its instructions, else the `command` key in
+your setting file, else `bin/install --check` (docs/reference.md, "The
+command's name"). Every command forge prints for you to run uses the name you
+started it as.
+
+## Why Forge
+
+Forge is a private-by-default page publisher any AI agent can use.
+
+- **Works with every agent.** Any model or harness that can run a command can
+  publish: Claude Code, Codex, Gemini, a script, or you in a terminal. The
+  `publish` skill teaches agents the rules. Plain commands, so no agent is
+  needed either.
+- **More than the host's upload command.** `wrangler`, `vercel deploy` and
+  `netlify deploy` put files online. Forge adds the rest: pages private by
+  default, every version at a frozen link, a git store you own, share and
+  unshare, a read-back of the live site, and a skill any agent follows.
+- **Reads well everywhere.** Each page gets a dark-mode switch (unless it marks
+  itself dark-only with `<meta name="color-scheme" content="dark">`),
+  Markdown copy and download buttons, and a browser-tab icon; your source file
+  is not changed.
+- **Private until you say.** A shared page changes only when you ask with
+  `--live`. No server needed: pages are static files on your host.
+- **Refuses instead of guessing.** Every command finishes, refuses and changes
+  nothing, or says exactly what is left; it never reports success it has not
+  read back from the live site.
+- **Yours, end to end.** The store is a git repository you own; the public
+  site is on your own host account, at its address or your own domain. If you
+  stop using Forge, your store is still a folder of HTML files and your link
+  site keeps serving what it has. There is nothing to export.
+
 ## Forge and chat-app artifacts
 
-Chat apps and coding agents can turn a model's output into a shareable page
-too. The difference is who holds the pages and who can make them. Checked
-against Claude's artifacts; vendors change fast, so check theirs.
+Chat apps can turn a model's output into a shareable page too. The difference
+is who holds the pages and who can make them. Vendors change fast; check yours.
 
 | | Forge | Claude's artifacts (checked November 2026) |
 |---|---|---|
@@ -94,104 +214,6 @@ against Claude's artifacts; vendors change fast, so check theirs.
 the model or keeps shared data, a team that comments together in one app, or
 a page you need in a minute with nothing set up.
 
-## Quick start
-
-```sh
-git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts
-~/forge-artifacts/bin/install     # links the forge command and the publish skill
-forge init                        # your store at ~/.forge (forgee init if the installer said forgee)
-```
-
-The installer says if `~/.local/bin` is not on your PATH (add it), and whether
-it installed the command as `forgee` (another program already had the name
-`forge`: type `forgee` instead). `forge init` needs git's `user.name` and
-`user.email`; it says how to set them.
-
-```
-$ forge publish report.html
-published report v1 (private)
-private: file:///home/you/.forge/private/d/k3Jq9xW2aB7c/index.html
-to share it: set a host first with forge host (SETUP.md step 5), then run forge share report
-$ forge share report       # once a host is set: public: https://pages.example.org/d/k3Jq9xW2aB7c/
-```
-
-<p align="center">
-  <img alt="A recording: forge publish report.html prints a private link; forge share report prints a public link from a local test host; the page is edited and forge publish report.html --live makes v2; then the shared page in a browser in dark mode, with its Markdown and light-mode buttons, and its history page listing v1 and v2, each with its own link." src="docs/assets/demo.gif" width="860">
-</p>
-
-<p align="center"><em>Recorded with Forge's test host standing in for Cloudflare Pages (the <code>fake host:</code> lines), so no page left this machine and the public link is a local address; with your own host it is on your site. The last frames are the shared page and its history page.</em></p>
-
-**Setting it up with an agent:** point your agent at [SETUP.md](SETUP.md). It
-is written for an agent to walk a person through every step, including
-connecting a host.
-
-## Install
-
-macOS and Linux only. Needs Node 22 or newer (with `npx`, which comes with it),
-git, and perl (for the store lock). No npm packages are installed: a deploy
-runs the host's official CLI through `npx --yes <cli>@latest`.
-
-1. Clone this repository anywhere (the line above).
-2. Run `bin/install` (then `bin/install --check`). It links the command into
-   `~/.local/bin` and the `publish` skill into `~/.agents/skills/publish` and
-   `~/.claude/skills/publish`. Make sure `~/.local/bin` is on your `PATH`.
-3. Make a store: `forge init` (at `~/.forge`), or `forge init <path>`. To share
-   pages, set a host when you want to (see [Hosts](#hosts)). On a second
-   machine, clone the store's remote and run `forge store <path>`.
-
-Update with `forge update` (`forge update --check` only looks). Each release is
-listed in [CHANGELOG.md](CHANGELOG.md) and on the
-[releases page](https://github.com/rishmadaan/forge-artifacts/releases); on
-GitHub, Watch, then Custom, then Releases tells you of a new one. Run
-`forge update` when no other forge command is running.
-
-### From your agent's plugin store
-
-A plugin store gives your agent the `publish` skill, not the `forge` command.
-Install the skill from the one your agent uses:
-
-```sh
-# Claude Code
-claude plugin marketplace add rishmadaan/forge-artifacts
-claude plugin install forge-artifacts@forge-artifacts
-```
-
-```sh
-# Gemini CLI
-gemini extensions install https://github.com/rishmadaan/forge-artifacts
-```
-
-```sh
-# skills.sh (add -g for every project)
-npx skills add rishmadaan/forge-artifacts
-```
-
-Then install the command from a clone (`--no-skill` skips the skill, since the
-store brought it), and make a store with `forge init` (step 3 above):
-
-```sh
-git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts && ~/forge-artifacts/bin/install --no-skill
-```
-
-Already installed with plain `bin/install`? Run `bin/install --no-skill` once,
-so your agent does not see the skill twice.
-
-`forge update` updates the command only. Update the skill with your store's
-own command: `claude plugin update forge-artifacts@forge-artifacts`,
-`gemini extensions update forge-artifacts`, or `npx skills update`.
-
-### `forge` or `forgee`
-
-If another program named `forge` is already on your `PATH`, `bin/install`
-leaves that name to it and installs this one as **`forgee`**, and records the
-choice. Choose it yourself with `bin/install --command forge` or
-`bin/install --command forgee`. This tool's `--version` prints
-`Forge <version>`; that is how the installer tells the two apart. An agent
-learns this machine's name from its instructions, else the `command` key in
-your setting file, else `bin/install --check` (docs/reference.md, "The
-command's name"). Every command forge prints for you to run uses the name you
-started it as.
-
 ## Commands
 
 | Command | What it does |
@@ -207,6 +229,8 @@ started it as.
 | `forge store [<path>]` | Say which store forge uses and why; with a path, use that one. |
 | `forge update [--check]` | Update Forge to its newest release, or only check for one. |
 | `forge check`, `deploy`, `sync`, `recover`, `regenerate`, `import` | Check the store, bring the link site level, catch up, clean up after an interrupted command, rebuild generated pages, move an existing site in. |
+
+A folder you publish needs an `index.html`, with its images beside it.
 
 Every command that writes the store ends with one exit code: 0 finished; 1
 refused, nothing changed; 3 saved, but the link site is not confirmed (do the
@@ -224,7 +248,8 @@ can rely on are in [docs/reference.md](docs/reference.md).
   machines serves the store at one address.
 - **Public link**: only after `forge share <name>`, on your link site. Privacy
   there is the link itself: 12 random characters, `noindex`, no login. Sending
-  a link shares the page; `forge unshare` takes it down again.
+  a link shares the page; `forge unshare` takes it down again. The master
+  index that lists your shared pages has an unguessable link of its own.
 - **Earlier versions**: sharing a page shares its earlier versions too; its
   history page lists them for anyone with the link. To keep one off the link
   site, run `forge unshare <name> --version N` before sharing (it needs a host
@@ -277,29 +302,6 @@ says how to add another host.
 - Cloudflare Pages is tested for real; Vercel and Netlify against a stand-in.
 - A private link without `privateBaseUrl` is a file on this machine.
 - What is next is in [ROADMAP.md](ROADMAP.md).
-
-## FAQ
-
-**Does it need a server?** No. Pages are static files on a host's free tier,
-uploaded with the host's own CLI.
-
-**Can I use it without an AI agent?** Yes: every step is a plain command.
-
-**Can someone find my shared pages?** Only with a link. Pages are `noindex`
-and links are 12 random characters. The master index that lists your shared
-pages has an unguessable link of its own, which you can keep to yourself.
-
-**What if I stop using Forge?** Your store is a git repository of HTML files,
-and your link site keeps serving what it has. There is nothing to export.
-
-**Do older versions stay?** Yes. Every version is frozen at its own link; the
-stable link shows the newest. Sharing a page shares its earlier versions too
-(see [Private and shared](#private-and-shared)).
-
-**Why not just run wrangler?** For one upload, you can; Forge runs the host's
-own CLI too. What it adds is in [Why Forge](#why-forge): privacy by default,
-frozen versions, a store you own, share and unshare, and a read-back of every
-upload.
 
 ## Contributing
 
