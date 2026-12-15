@@ -28,6 +28,43 @@ macOS or Linux, with:
 If one is missing, help them install it with their system's usual package
 manager, then check again.
 
+### On Windows
+
+This version of Forge does not run in PowerShell or the Command Prompt.
+Running `bin/install` there prints nothing and installs nothing, so the first
+error is `forge` not being found, two steps later. On Windows, Forge runs
+inside WSL, Microsoft's Linux system for Windows:
+
+1. Look for a WSL Linux that already has Forge before adding one, since an
+   earlier session may have set it up: `wsl -l -q` lists them, and for each
+   name `wsl -d <name> -- bash -lc 'ls -l ~/.local/bin/forge ~/.local/bin/forgee'`
+   shows where the installer's link points. A link into a Forge checkout's
+   `bin/forge` means Forge is there: use that Linux, run that checkout's
+   `bin/install --check` in it for the command's name and `forge store` for
+   its store, and go on from the first step not yet done there.
+2. If none has it, ask before adding one (it adds a Linux system and may need
+   a restart): `wsl --install -d Ubuntu`, then open it once to create its
+   user. If that shows no progress for several minutes and `Ubuntu` never
+   appears in `wsl -l -q`, try `wsl --install -d Ubuntu --web-download`.
+   If that stalls too, `wsl --import` brings in an official Ubuntu WSL image;
+   an imported one starts as root, so add a normal user and set it as the
+   default in `/etc/wsl.conf` (`[user]`, `default=<user>`).
+3. Do every step of this guide inside that Linux: open it with
+   `wsl -d <name>`, or run one command from Windows with
+   `wsl -d <name> -- bash -lc '<command>'`. Windows files are under `/mnt/c`
+   there: `C:\Users\you\page.html` is `/mnt/c/Users/you/page.html`.
+4. A `private:` link there is a file inside the Linux, which a Windows
+   browser cannot open as printed, and `forge open` has no browser to start.
+   Open a page in the Windows browser with
+   `explorer.exe "$(wslpath -w <file>)"`, where `<file>` is the link without
+   its `file://` start.
+5. The agents that will publish run on Windows, outside the Linux, so the
+   skill links `bin/install` makes inside it do not reach them. In step 6,
+   add this line to the paragraph you paste, so a later session neither
+   searches nor installs Forge a second time: `On this machine Forge runs in
+   WSL: run it as wsl -d <name> -- bash -lc '<command> ...', and open a
+   private: link with explorer.exe and wslpath -w.`
+
 ## 2. Install the command
 
 1. Clone this repository somewhere they will keep it, for example

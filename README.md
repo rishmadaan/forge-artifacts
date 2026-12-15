@@ -116,7 +116,8 @@ publish this way, see SETUP.md step 6.
 
 ## Install
 
-macOS and Linux only. Needs Node 22 or newer (with `npx`, which comes with it),
+macOS and Linux only (on Windows, inside WSL: [SETUP.md](SETUP.md#on-windows)
+says how). Needs Node 22 or newer (with `npx`, which comes with it),
 git, and perl (for the store lock). No npm packages are installed: a deploy
 runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
 in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
@@ -297,7 +298,8 @@ says how to add another host.
 
 ## Limits
 
-- macOS and Linux only (the store lock uses `flock` through perl).
+- macOS and Linux only (the store lock uses `flock` through perl); on Windows,
+  inside WSL ([SETUP.md](SETUP.md#on-windows)).
 - Static pages only: no server code, no database, no calls to a model.
 - Cloudflare Pages is tested for real; Vercel and Netlify against a stand-in.
 - A private link without `privateBaseUrl` is a file on this machine.
