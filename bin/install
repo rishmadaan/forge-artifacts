@@ -29,14 +29,20 @@
 //   bin/install --check                     report, change nothing (exit 1 if not installed)
 //   bin/install --uninstall                 remove only the links this installer made
 //
-// On Windows a link needs admin rights or Developer Mode, so: the command is a
-// small launcher file, ~\.local\bin\forge.cmd (or forgee.cmd), "ours" only
-// when its text is exactly what this installer writes; the skill links are
-// directory junctions (which need neither), pointing at absolute paths; and
-// the command folder is added to the user PATH when it is missing there
-// (lib/userpath.js), recorded in the setting file ("pathAdded") so
-// --uninstall removes only the entry this installer added. A terminal opened
-// afterwards finds the command; one already open does not.
+// On Windows a link needs admin rights or Developer Mode, so: the command is
+// two small launcher files in ~\.local\bin, forge.cmd (or forgee.cmd), which
+// PowerShell and the Command Prompt run, and forge (or forgee), a sh script
+// Git Bash runs (it does not look at .cmd files); each is "ours" when it
+// starts with this installer's mark and names this checkout on its own line,
+// so a later installer rewrites an earlier one's text and never another
+// tool's file or another checkout's; the skill links are directory junctions
+// (which need neither), pointing at absolute paths; and the command folder is
+// added to the user PATH when it is missing there (lib/userpath.js), recorded
+// in the setting file ("pathAdded") so --uninstall removes only the entry
+// this installer added. A terminal opened afterwards finds the command; one
+// already open does not. Messages there name this installer as node '<its
+// path>': typed without node, PowerShell hands the file to Windows, which
+// does not run it.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -48,20 +54,45 @@ const settings = require(path.join(ENGINE, "lib", "settings.js"));
 const BIN = path.join(HOME, ".local", "bin");
 const WIN = process.platform === "win32";
 const userpath = require(path.join(ENGINE, "lib", "userpath.js"));
-// The Windows launcher's exact text for a command name. In a batch file a %
-// is doubled to stay itself; a path cannot hold a quote.
-const launcher = (name) => [
-  "@echo off",
-  "rem Forge's command, written by Forge's bin/install; bin/install --uninstall removes it.",
+const { shq } = require(path.join(ENGINE, "lib", "command.js"));
+const INSTALL = WIN ? "node " + shq(path.join(ENGINE, "bin", "install")) : "bin/install";
+// Windows: this checkout's folder as the launchers name it, through
+// %USERPROFILE% when it is under the home folder, so a launcher there holds
+// only ASCII: the Command Prompt reads a batch file in the console's code
+// page, not UTF-8, and would misread a folder name such as Zoë.
+const IN_HOME = ENGINE.toLowerCase().startsWith(HOME.toLowerCase() + path.sep) ? ENGINE.slice(HOME.length) : null;
+// The line that names this checkout: its form never changes, so any later
+// installer of this checkout knows the launcher as its own.
+const ID = "Forge checkout: " + (IN_HOME !== null ? "%USERPROFILE%" + IN_HOME : ENGINE);
+const CMD_MARK = "@echo off\r\nrem Forge's command, written by Forge's bin/install;";
+const SH_MARK = "#!/bin/sh\n# Forge's command, written by Forge's bin/install;";
+// forge.cmd. In a batch file a % is doubled to stay itself; a path cannot hold a quote.
+const cmdLauncher = (name) => [
+  CMD_MARK + " bin/install --uninstall removes it.",
+  "rem " + ID,
   "setlocal",
   "set \"NoDefaultCurrentDirectoryInExePath=1\"",
   "set \"FORGE_INVOKED_AS=" + name + "\"",
-  "node \"" + path.join(ENGINE, "bin", "forge").split("%").join("%%") + "\" %*",
+  "node \"" + (IN_HOME !== null ? "%USERPROFILE%" + IN_HOME.split("%").join("%%") : ENGINE.split("%").join("%%")) + "\\bin\\forge\" %*",
   "",
 ].join("\r\n");
-const LAUNCHER_MARK = /^@echo off\r\nrem Forge's command, written by Forge's bin\/install;/;
+// forge, for Git Bash: sh-quoted ($ and ` are legal in a Windows folder name),
+// LF line ends. Run by a Linux shell (WSL puts Windows folders on its PATH),
+// it says it is the Windows one instead of starting it.
+const sq = (s) => "'" + s.split("'").join("'\\''") + "'";
+const shLauncher = (name) => [
+  SH_MARK + " bin/install --uninstall removes it.",
+  "# " + ID,
+  "case \"$(uname -s)\" in",
+  "  MINGW*|MSYS*|CYGWIN*) ;;",
+  "  *) echo \"" + name + ": this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)\" >&2; exit 1 ;;",
+  "esac",
+  "export FORGE_INVOKED_AS=" + name,
+  "exec node " + (IN_HOME !== null ? "\"$USERPROFILE\"" + sq(IN_HOME + "\\bin\\forge") : sq(ENGINE + "\\bin\\forge")) + " \"$@\"",
+  "",
+].join("\n");
 const usage = () => {
-  console.error("usage: bin/install [--command forge|forgee] [--no-skill | --skill] | --check | --uninstall");
+  console.error("usage: " + INSTALL + " [--command forge|forgee] [--no-skill | --skill] | --check | --uninstall");
   process.exit(1);
 };
 
@@ -87,7 +118,7 @@ function otherForge() {
       if (WIN && !/\.(exe|com)$/.test(name)) {
         let text = "";
         try { text = fs.readFileSync(p, "latin1"); } catch { /* unreadable: another program */ }
-        if (LAUNCHER_MARK.test(text)) continue;
+        if (text.startsWith(CMD_MARK)) continue;
         return p;
       }
       const r = spawnSync(p, ["--version"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
@@ -129,13 +160,18 @@ if (mode === "install" && !chosen && !recorded) {
   if (other) command = "forgee";
 }
 
-// The command entry: a link on macOS and Linux, a launcher file (text) on Windows.
-const commandAt = (name) => (WIN ? { at: path.join(BIN, name + ".cmd"), to: path.join(ENGINE, "bin", "forge"), text: launcher(name) } : { at: path.join(BIN, name), to: path.join(ENGINE, "bin", "forge") });
+// The command's entries: a link on macOS and Linux, two launcher files (text) on Windows.
+const FORGE = path.join(ENGINE, "bin", "forge");
+const commandAt = (name) => (WIN
+  ? [{ at: path.join(BIN, name + ".cmd"), to: FORGE, text: cmdLauncher(name), mark: CMD_MARK, id: "rem " + ID },
+    { at: path.join(BIN, name), to: FORGE, text: shLauncher(name), mark: SH_MARK, id: "# " + ID }]
+  : [{ at: path.join(BIN, name), to: FORGE }]);
+const COMMAND = commandAt(command);
 const LINKS = [
-  commandAt(command),
+  ...COMMAND,
   { at: path.join(HOME, ".agents", "skills", "publish"), to: path.join(ENGINE, "skills", "publish"), skill: true },
   // A junction holds an absolute path only.
-  { at: path.join(HOME, ".claude", "skills", "publish"), to: WIN ? path.join(HOME, ".agents", "skills", "publish") : path.join("..", "..", ".agents", "skills", "publish"), skill: true, via: 1 },
+  { at: path.join(HOME, ".claude", "skills", "publish"), to: WIN ? path.join(HOME, ".agents", "skills", "publish") : path.join("..", "..", ".agents", "skills", "publish"), skill: true, via: COMMAND.length },
 ];
 
 function state(l) {
@@ -148,7 +184,9 @@ function state(l) {
   if (l.text !== undefined) {
     let text = null;
     try { text = st.isFile() ? fs.readFileSync(l.at, "utf8") : null; } catch { /* unreadable: not ours */ }
-    return text === l.text ? "ours" : "foreign";
+    if (text === null || !text.startsWith(l.mark) || !text.split(/\r?\n/).includes(l.id)) return "foreign";
+    l.stale = text !== l.text; // ours, written by an earlier (or later) installer of this checkout
+    return "ours";
   }
   if (st.isSymbolicLink() && fs.readlinkSync(l.at) === l.to) return "ours";
   return "foreign";
@@ -200,7 +238,7 @@ if (mode === "--check") {
   for (const l of states) {
     if (l.skill && l.s === "ours") console.log("linked: " + l.at + " -> " + l.to);
     else if (notLinked(l)) {
-      console.log("not linked, by choice: " + l.at + " (--no-skill, recorded in " + settings.file() + "; bin/install --skill links it)" +
+      console.log("not linked, by choice: " + l.at + " (--no-skill, recorded in " + settings.file() + "; " + INSTALL + " --skill links it)" +
         (l.s === "missing" ? "" : "; something this installer did not make is there: Forge's skill from a plugin store, or another tool's publish skill (it cannot tell which)"));
     }
     else if (skipped(l)) console.log("skipped: " + l.at + " (another tool's publish skill is there; agents that read skills from it get that one, so point them at " + SKILL_FILE + ")");
@@ -211,15 +249,14 @@ if (mode === "--check") {
   // Windows: the command runs from a new terminal only while its folder is on the user PATH.
   const onPath = WIN ? onUserPath() : true;
   if (onPath === true && WIN) console.log("user PATH: ok: " + BIN + (pathAdded ? " (added by bin/install)" : ""));
-  else if (onPath === false) console.log("user PATH: MISSING: " + BIN + " is not on your user PATH, so a new terminal cannot find `" + command + "`; bin/install adds it");
+  else if (onPath === false) console.log("user PATH: MISSING: " + BIN + " is not on your user PATH, so a new terminal cannot find `" + command + "`; " + INSTALL + " adds it");
   else if (WIN) console.log("user PATH: NOT KNOWN: it could not be read: " + onPath);
   process.exit(onPath === true && states.every((l) => l.s === "ours" || skipped(l) || notLinked(l)) ? 0 : 1);
 }
 
 if (mode === "--uninstall") {
   // Both names: a link of ours under the other name (an earlier choice) goes too.
-  const alt = commandAt(command === "forge" ? "forgee" : "forge");
-  if (state(alt) === "ours") states.push({ ...alt, s: "ours" });
+  for (const alt of commandAt(command === "forge" ? "forgee" : "forge")) if (state(alt) === "ours") states.push({ ...alt, s: "ours" });
   for (const l of states) {
     if (l.s === "ours") {
       fs.unlinkSync(l.at);
@@ -243,8 +280,8 @@ if (mode === "--uninstall") {
 const foreign = states.filter((l) => l.s === "foreign" && !l.skill);
 if (foreign.length) {
   for (const l of foreign) {
-    console.error("refusing: " + l.at + " is " + whatIs(l.at) + ", not made by this installer. Move it aside, then run bin/install again" +
-      (l.at === commandAt("forge").at ? " (or install the command as forgee: bin/install --command forgee)." : "."));
+    console.error("refusing: " + l.at + " is " + whatIs(l.at) + ", not made by this installer. Move it aside, then run " + INSTALL + " again" +
+      (commandAt("forge").some((c) => c.at === l.at) ? " (or install the command as forgee: " + INSTALL + " --command forgee)." : "."));
   }
   console.error("nothing was changed");
   process.exit(1);
@@ -257,7 +294,7 @@ if (command !== "forge" || chosen) {
 if (skillChosen !== null) {
   settings.write({ skill: skillChosen });
   console.log("recorded in " + settings.file() + ": the publish skill is " + (skillChosen ? "linked" : "not linked (--no-skill)"));
-} else if (noSkill) console.log("the publish skill is not linked, by the choice recorded in " + settings.file() + " (--no-skill); bin/install --skill links it");
+} else if (noSkill) console.log("the publish skill is not linked, by the choice recorded in " + settings.file() + " (--no-skill); " + INSTALL + " --skill links it");
 for (const l of states) {
   if (l.skill && noSkill) {
     if (l.proven) {
@@ -265,6 +302,11 @@ for (const l of states) {
       console.log("removed (--no-skill): " + l.at);
     } else if (l.s === "missing") console.log("not linked (--no-skill): " + l.at);
     else console.log("left alone (--no-skill removes only this checkout's own skill links): " + l.at + " is " + whatIs(l.at));
+    continue;
+  }
+  if (l.s === "ours" && l.stale) {
+    fs.writeFileSync(l.at, l.text);
+    console.log("updated: " + l.at + " (an earlier installer's text, rewritten)");
     continue;
   }
   if (l.s === "ours") {
@@ -288,12 +330,12 @@ if (WIN) {
   try {
     added = userpath.add(BIN);
   } catch (e) {
-    console.error("could not add " + BIN + " to your user PATH: " + e.message + "\nthe rest is installed; add that folder to your user PATH by hand (Windows Settings, \"Edit environment variables for your account\"), or run bin/install again");
+    console.error("could not add " + BIN + " to your user PATH: " + e.message + "\nthe rest is installed; add that folder to your user PATH by hand (Windows Settings, \"Edit environment variables for your account\"), or run " + INSTALL + " again");
     process.exit(1);
   }
   if (added) {
     settings.write({ pathAdded: BIN });
-    console.log("added to your user PATH: " + BIN + " (recorded in " + settings.file() + "; bin/install --uninstall removes it)");
+    console.log("added to your user PATH: " + BIN + " (recorded in " + settings.file() + "; " + INSTALL + " --uninstall removes it)");
     console.log("open a new terminal window: `" + command + "` works there, not in the windows already open");
   } else console.log("already on your user PATH: " + BIN);
 }

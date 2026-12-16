@@ -4,9 +4,13 @@
 // is a scratch file here (FORGE_TEST_USER_PATH, lib/userpath.js), so no test
 // reads or changes the real one; the CI walk exercises the real one on a
 // throwaway machine.
-//  - the command is a launcher file, ~\.local\bin\forge.cmd, "ours" only when
-//    its text is exactly what this installer writes; it runs this checkout's
-//    bin/forge under the installed name;
+//  - the command is two launcher files in ~\.local\bin: forge.cmd (PowerShell,
+//    the Command Prompt) and forge (Git Bash, which stops with one line when a
+//    Linux shell runs it); each is "ours" when it carries Forge's mark and names
+//    this checkout, so an earlier installer's text is rewritten and another
+//    checkout's or tool's file is refused; each runs this checkout's bin/forge
+//    under the installed name, from a home folder named with a letter outside
+//    ASCII too, and never a node.exe stand-in in the current folder;
 //  - the skill links are junctions to absolute paths;
 //  - the command folder is added to the user PATH only when missing, recorded,
 //    and --uninstall removes that entry only, every other entry kept as written;
@@ -37,15 +41,34 @@ function machine(user = "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;"
     userPath: () => fs.readFileSync(up, "utf8"),
     setUserPath: (v) => fs.writeFileSync(up, v),
     launcher: (name = "forge") => path.join(bin, name + ".cmd"),
+    shLauncher: (name = "forge") => path.join(bin, name),
     agents: path.join(home, ".agents", "skills", "publish"),
     claude: path.join(home, ".claude", "skills", "publish"),
     settings: () => { const f = path.join(home, ".config", "forge", "settings.json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; },
   };
 }
-const TEXT = (name) => "@echo off\r\nrem Forge's command, written by Forge's bin/install; bin/install --uninstall removes it.\r\nsetlocal\r\nset \"NoDefaultCurrentDirectoryInExePath=1\"\r\nset \"FORGE_INVOKED_AS=" + name + "\"\r\nnode \"" + path.join(ENGINE, "bin", "forge") + "\" %*\r\n";
+// What makes a launcher this checkout's: Forge's mark first, and its own line naming the checkout.
+const CMD_MARK = "@echo off\r\nrem Forge's command, written by Forge's bin/install;";
+const SH_MARK = "#!/bin/sh\n# Forge's command, written by Forge's bin/install;";
+const ours = (file, engine = ENGINE) => {
+  const t = fs.readFileSync(file, "utf8");
+  const cmd = file.endsWith(".cmd");
+  return t.startsWith(cmd ? CMD_MARK : SH_MARK) && t.split(/\r?\n/).includes((cmd ? "rem " : "# ") + "Forge checkout: " + engine) && (cmd || !t.includes("\r"));
+};
 // Run a launcher the way a terminal does (through cmd.exe), with PATH holding node.
-function runLauncher(file, args) {
-  const r = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"\"" + file + "\" " + args + "\""], { windowsVerbatimArguments: true, env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent") }, encoding: "utf8" });
+function runLauncher(file, args, opts = {}) {
+  const r = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"\"" + file + "\" " + args + "\""], { windowsVerbatimArguments: true, cwd: opts.cwd, env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent"), ...opts.env }, encoding: "utf8" });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+}
+// Git Bash: bash.exe of the Git for Windows that runs git here.
+const BASH = (() => {
+  let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
+  while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
+  return path.join(d, "bin", "bash.exe");
+})();
+// Run the sh launcher in Git Bash, a folder of stand-ins first on its PATH when given.
+function runInBash(file, args, opts = {}) {
+  const r = spawnSync(BASH, ["-c", (opts.first ? "PATH=\"$(cygpath -u \"$FIRST\"):$PATH\"; " : "") + "\"$(cygpath -u \"$LAUNCHER\")\" " + args], { env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent"), LAUNCHER: file, FIRST: opts.first || "", ...opts.env }, encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -54,7 +77,8 @@ function runLauncher(file, args) {
     const m = machine();
     let r = m.install();
     assert.strictEqual(r.status, 0, r.out + r.err);
-    assert.strictEqual(fs.readFileSync(m.launcher(), "utf8"), TEXT("forge"), "the launcher's exact text");
+    assert.ok(ours(m.launcher()), fs.readFileSync(m.launcher(), "utf8"));
+    assert.ok(ours(m.shLauncher()), "the Git Bash launcher: mark, checkout line, LF ends:\n" + fs.readFileSync(m.shLauncher(), "utf8"));
     assert.strictEqual(fs.readlinkSync(m.agents), path.join(ENGINE, "skills", "publish"));
     assert.strictEqual(fs.readlinkSync(m.claude), m.agents, "the claude junction holds the absolute agents path");
     assert.ok(fs.existsSync(path.join(m.claude, "SKILL.md")), "the claude link resolves to the skill");
@@ -63,7 +87,7 @@ function runLauncher(file, args) {
     assert.ok(r.out.includes("added to your user PATH: " + m.bin) && r.out.includes("open a new terminal window: `forge` works there"), r.out);
     r = m.install();
     assert.strictEqual(r.status, 0, r.out + r.err);
-    assert.strictEqual((r.out.match(/already linked/g) || []).length, 3, r.out);
+    assert.strictEqual((r.out.match(/already linked/g) || []).length, 4, r.out);
     assert.ok(r.out.includes("already on your user PATH: " + m.bin), r.out);
     assert.strictEqual(m.userPath(), "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;" + m.bin + ";", "not added twice");
   });
@@ -82,6 +106,58 @@ function runLauncher(file, args) {
     r = runLauncher(m2.launcher("forgee"), "publish");
     assert.strictEqual(r.status, 1, r.out + r.err);
     assert.ok(/forgee (init|publish)/.test(r.err) && !/(^|[^\w])forge (init|publish)/m.test(r.err), "printed commands say forgee:\n" + r.err);
+    r = runInBash(m2.shLauncher("forgee"), "publish");
+    assert.strictEqual(r.status, 1, r.out + r.err);
+    assert.ok(/forgee (init|publish)/.test(r.err) && !/(^|[^\w])forge (init|publish)/m.test(r.err), "in Git Bash too:\n" + r.err);
+  });
+
+  await check("Git Bash runs the sh launcher; run by a Linux shell (uname says Linux, as in WSL) it stops with one line naming itself the Windows Forge, starting nothing", () => {
+    const m = machine();
+    assert.strictEqual(m.install().status, 0);
+    let r = runInBash(m.shLauncher(), "--version");
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
+    const fake = tmp("linux");
+    fs.writeFileSync(path.join(fake, "uname"), "#!/bin/sh\necho Linux\n");
+    fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho node-was-started\n");
+    r = runInBash(m.shLauncher(), "--version", { first: fake });
+    assert.strictEqual(r.status, 1, r.out + r.err);
+    assert.strictEqual(r.err, "forge: this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)\n");
+    assert.strictEqual(r.out, "", "nothing was started");
+  });
+
+  await check("a checkout under a home folder named with a letter outside ASCII, in a folder named with $ and a backtick: both launchers start it (the Command Prompt does not read the batch file as UTF-8)", () => {
+    const home = path.join(tmp("winhome"), "Zo\u00eb Q");
+    const engine = path.join(home, "forge $x `y`");
+    fs.mkdirSync(home);
+    // The folders the command runs from (never the test run's own scratch folders inside the engine).
+    fs.cpSync(ENGINE, engine, { recursive: true, filter: (src) => { const top = path.relative(ENGINE, src).split(path.sep)[0]; return !top || ["bin", "lib", "skills", "workspace-template"].includes(top); } });
+    const up = path.join(home, "user-path.txt");
+    fs.writeFileSync(up, "");
+    const r0 = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
+    assert.strictEqual(r0.status, 0, r0.stdout + r0.stderr);
+    const bin = path.join(home, ".local", "bin");
+    assert.ok(ours(path.join(bin, "forge.cmd"), "%USERPROFILE%\\forge $x `y`") && ours(path.join(bin, "forge"), "%USERPROFILE%\\forge $x `y`"));
+    let r = runLauncher(path.join(bin, "forge.cmd"), "--version", { env: { USERPROFILE: home } });
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
+    assert.ok(/^[\x00-\x7f]*$/.test(fs.readFileSync(path.join(bin, "forge.cmd"), "latin1")), "the batch file holds only ASCII");
+    r = runInBash(path.join(bin, "forge"), "--version", { env: { USERPROFILE: home } });
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
+  });
+
+  await check("forge.cmd never runs a node stand-in in the current folder (a node.cmd planted there): it runs node from PATH", () => {
+    const m = machine();
+    assert.strictEqual(m.install().status, 0);
+    const here = tmp("planted");
+    const mark = path.join(here, "planted-ran.txt");
+    fs.writeFileSync(path.join(here, "node.cmd"), "@echo planted> \"" + mark + "\"\r\n");
+    fs.writeFileSync(path.join(here, "node.bat"), "@echo planted> \"" + mark + "\"\r\n");
+    const r = runLauncher(m.launcher(), "--version", { cwd: here });
+    assert.ok(!fs.existsSync(mark), "the planted node ran");
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
   });
 
   await check("--check reports the launcher, the junctions and the user PATH entry; exit 1 while the entry is missing", () => {
@@ -92,7 +168,12 @@ function runLauncher(file, args) {
     assert.strictEqual(m.install().status, 0);
     r = m.install("--check");
     assert.strictEqual(r.status, 0, r.out);
-    assert.ok(r.out.includes("ok: " + m.launcher() + " -> ") && r.out.includes("user PATH: ok: " + m.bin + " (added by bin/install)"), r.out);
+    assert.ok(r.out.includes("ok: " + m.launcher() + " -> ") && r.out.includes("ok: " + m.shLauncher() + " -> ") && r.out.includes("user PATH: ok: " + m.bin + " (added by bin/install)"), r.out);
+    fs.unlinkSync(m.shLauncher());
+    r = m.install("--check");
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(r.out.includes("MISSING: " + m.shLauncher()), r.out);
+    assert.strictEqual(m.install().status, 0);
     m.setUserPath("C:\\elsewhere");
     r = m.install("--check");
     assert.strictEqual(r.status, 1, r.out);
@@ -116,7 +197,7 @@ function runLauncher(file, args) {
     m.setUserPath(m.userPath() + ";C:\\added later");
     const r = m.install("--uninstall");
     assert.strictEqual(r.status, 0, r.out + r.err);
-    assert.ok(!fs.existsSync(m.launcher()) && !fs.existsSync(m.agents) && !fs.existsSync(m.claude), r.out);
+    assert.ok(!fs.existsSync(m.launcher()) && !fs.existsSync(m.shLauncher()) && !fs.existsSync(m.agents) && !fs.existsSync(m.claude), r.out);
     assert.ok(fs.existsSync(path.join(ENGINE, "skills", "publish", "SKILL.md")), "the engine's own skill is untouched");
     assert.strictEqual(m.userPath(), "C:\\one;%USERPROFILE%\\two;C:\\added later");
     assert.deepStrictEqual(m.settings(), {}, "the record is gone");
@@ -134,15 +215,49 @@ function runLauncher(file, args) {
     assert.strictEqual(m.userPath(), "C:\\one;%USERPROFILE%\\.local\\bin\\", "left as written");
   });
 
+  await check("an earlier installer's launchers of this checkout are rewritten; another checkout's Forge launcher, and a file naming this checkout without Forge's mark, are refused, changing nothing", () => {
+    const m = machine();
+    assert.strictEqual(m.install().status, 0);
+    const want = { cmd: fs.readFileSync(m.launcher(), "utf8"), sh: fs.readFileSync(m.shLauncher(), "utf8") };
+    // An earlier text: the same mark and checkout line, another body.
+    fs.writeFileSync(m.launcher(), CMD_MARK + " old\r\nrem Forge checkout: " + ENGINE + "\r\nnode \"" + ENGINE + "\\bin\\forge\" %*\r\n");
+    fs.writeFileSync(m.shLauncher(), SH_MARK + " old\n# Forge checkout: " + ENGINE + "\nexec node '" + ENGINE + "\\bin\\forge' \"$@\"\n");
+    let r = m.install();
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.ok(r.out.includes("updated: " + m.launcher()) && r.out.includes("updated: " + m.shLauncher()), r.out);
+    assert.deepStrictEqual({ cmd: fs.readFileSync(m.launcher(), "utf8"), sh: fs.readFileSync(m.shLauncher(), "utf8") }, want, "rewritten to this installer's text");
+    for (const [what, text] of [["another checkout's", CMD_MARK + " x\r\nrem Forge checkout: C:\\elsewhere\\forge-artifacts\r\n"], ["unmarked", "@echo off\r\nrem Forge checkout: " + ENGINE + "\r\n"]]) {
+      const m2 = machine();
+      fs.mkdirSync(m2.bin, { recursive: true });
+      fs.writeFileSync(m2.launcher(), text);
+      r = m2.install();
+      assert.strictEqual(r.status, 1, what + ": " + r.out + r.err);
+      assert.ok(r.err.includes("refusing: " + m2.launcher() + " is a file or folder, not made by this installer"), r.err);
+      assert.strictEqual(fs.readFileSync(m2.launcher(), "utf8"), text, what + " launcher untouched");
+      assert.ok(!fs.existsSync(m2.shLauncher()) && !fs.existsSync(m2.agents), "nothing else was done");
+      r = m2.install("--uninstall");
+      assert.strictEqual(fs.readFileSync(m2.launcher(), "utf8"), text, what + " launcher left alone by --uninstall");
+    }
+  });
+
   await check("install refuses a forge.cmd it did not write, changing nothing; a junction to another folder at the skill path is skipped and left alone", () => {
     const m = machine();
     fs.mkdirSync(m.bin, { recursive: true });
     fs.writeFileSync(m.launcher(), "@echo another program\r\n");
     let r = m.install();
     assert.strictEqual(r.status, 1, r.out + r.err);
-    assert.ok(r.err.includes("refusing: " + m.launcher() + " is a file or folder, not made by this installer") && r.err.includes("bin/install --command forgee"), r.err);
+    // The way on names this installer as PowerShell runs it: node and its path.
+    assert.ok(r.err.includes("refusing: " + m.launcher() + " is a file or folder, not made by this installer") && r.err.includes("node " + require("../lib/command.js").shq(INSTALL) + " --command forgee"), r.err);
     assert.strictEqual(fs.readFileSync(m.launcher(), "utf8"), "@echo another program\r\n");
     assert.ok(!fs.existsSync(m.agents) && m.userPath() === "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;", "nothing else was done");
+    // The same for the Git Bash launcher's name: another program's forge there refuses the install.
+    const m3 = machine();
+    fs.mkdirSync(m3.bin, { recursive: true });
+    fs.writeFileSync(m3.shLauncher(), "#!/bin/sh\necho another program\n");
+    r = m3.install();
+    assert.strictEqual(r.status, 1, r.out + r.err);
+    assert.ok(r.err.includes("refusing: " + m3.shLauncher() + " is a file or folder, not made by this installer"), r.err);
+    assert.ok(!fs.existsSync(m3.launcher()) && fs.readFileSync(m3.shLauncher(), "utf8") === "#!/bin/sh\necho another program\n", "nothing was changed");
     const m2 = machine();
     const other = tmp("otherskill");
     fs.mkdirSync(path.dirname(m2.agents), { recursive: true });
@@ -162,7 +277,7 @@ function runLauncher(file, args) {
     let r = m.install([other]);
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(r.out.includes("another program named forge is on PATH: " + path.join(other, "forge.cmd")), r.out);
-    assert.strictEqual(fs.readFileSync(m.launcher("forgee"), "utf8"), TEXT("forgee"));
+    assert.ok(ours(m.launcher("forgee")) && ours(m.shLauncher("forgee")) && !fs.existsSync(m.launcher("forge")));
     const ours = machine();
     assert.strictEqual(ours.install().status, 0);
     const m2 = machine();
