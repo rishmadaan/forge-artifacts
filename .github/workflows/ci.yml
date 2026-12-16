@@ -245,6 +245,7 @@ jobs:
           want "forge publish 100%.html    " (forgerec publish 100%.html 2>$null) '["publish","100%.html"]'
           want "forge publish '%TEMP%.html'" (forgerec publish '%TEMP%.html' 2>$null) $temp
           want "forge publish 'a b&c.html' " (forgerec publish 'a b&c.html' 2>$null) '["publish","a b&c.html"]'
+          want "forge publish '%TEMP% b.html'" (forgerec publish '%TEMP% b.html' 2>$null) ('["publish","' + $env:TEMP.Replace('\', '\\') + ' b.html"]')
           Write-Output "  node, no forge.cmd:"
           want "node <clone>/bin/forge publish 'Q&A.html' 'a^b.html' '%TEMP%.html'" (node $rec publish 'Q&A.html' 'a^b.html' '%TEMP%.html') '["publish","Q&A.html","a^b.html","%TEMP%.html"]'
           exit $fail

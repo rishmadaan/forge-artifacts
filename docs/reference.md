@@ -269,7 +269,8 @@ agent takes the name, in this order, from:
 Never find out by running `forge`: on a machine where another program owns
 that name, that starts the other program. Every command forge prints for you
 to run uses the name it was started as, so a printed line can be run as
-printed. This section owns the rule; the README, `SETUP.md` and the skill
+printed (on Windows in PowerShell: such a line says "in PowerShell"). This
+section owns the rule; the README, `SETUP.md` and the skill
 point here.
 
 ## Exit codes

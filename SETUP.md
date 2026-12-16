@@ -76,17 +76,19 @@ Command Prompt and Git Bash. What differs:
   From a folder outside it whose name holds a letter outside ASCII (such as
   `ë`), the Command Prompt can misread `forge.cmd`, since it reads a batch
   file in the console's code page.
-- In PowerShell, a file or page name with no space in it that holds `&`, `^`
-  or a `%NAME%` pair reaches Forge changed, quoted or not: PowerShell hands
-  it to `forge.cmd` without quotes, and the Command Prompt reads it.
-  `'Q&A.html'` arrives as `Q` (and the Command Prompt tries to run `A.html` as
-  a command), `a^b.html` as `ab.html`, `'%TEMP%.html'` with the temp folder's
-  path in it; a lone `%` (`100%.html`) arrives as typed, and so does
-  `'a b&c.html'` (PowerShell quotes a name with a space). In the Command
-  Prompt, quote such a name (`"Q&A.html"`); a `%NAME%` pair is read there
-  whatever the quotes. For such names use Git Bash's
-  `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
-  which passes every name as typed.
+- In PowerShell, a file or page name that holds `&` or `^` with no space in
+  it, or a `%NAME%` pair with or without a space, reaches Forge changed,
+  quoted or not: PowerShell hands it to `forge.cmd`, and the Command Prompt
+  reads it. `'Q&A.html'` arrives as `Q` (and the Command Prompt tries to run
+  `A.html` as a command), `a^b.html` as `ab.html`, `'%TEMP%.html'` and
+  `'%TEMP% b.html'` with the temp folder's path in them; a lone `%`
+  (`100%.html`) arrives as typed, and so does `'a b&c.html'` (PowerShell puts
+  a name with a space in double quotes, which keep `&` and `^` but not a
+  `%NAME%` pair). In the Command Prompt, quote such a name (`"Q&A.html"`); a
+  `%NAME%` pair is read there whatever the quotes. For such names use Git
+  Bash's `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
+  which passes every name as typed. The lines Forge prints on Windows are
+  PowerShell lines and say so ("in PowerShell"); run them there.
 
 Forge already set up inside WSL keeps working there, and `forge open` there
 now opens the page in the Windows browser (with `xdg-open`, as before, when

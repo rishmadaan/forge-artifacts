@@ -300,7 +300,7 @@ says how to add another host.
 ## Limits
 
 - On Windows, a command waiting for the store lock cannot name its holder, and
-  `forge open` knows only that Windows took the link, not that a browser showed it. In PowerShell, a name with no space holding `&`, `^` or a `%NAME%` pair reaches Forge changed (`forge.cmd` hands it to the Command Prompt; SETUP.md says how): use Git Bash's `forge` for it. Keep the clone under your home folder.
+  `forge open` knows only that Windows took the link, not that a browser showed it. In PowerShell, a name holding `&` or `^` with no space, or a `%NAME%` pair with or without one, reaches Forge changed (`forge.cmd` hands it to the Command Prompt; SETUP.md says how): use Git Bash's `forge` for it. Keep the clone under your home folder.
 - Static pages only: no server code, no database, no calls to a model.
 - Cloudflare Pages is tested for real; Vercel and Netlify against a stand-in.
 - A private link without `privateBaseUrl` is a file on this machine.
