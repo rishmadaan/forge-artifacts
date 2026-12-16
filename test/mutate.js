@@ -2818,7 +2818,7 @@ const MUTANTS = [
     replace: "});",
     os: "win32",
     test: "windows.test.js",
-    expect: /lock: a git hook still running after its forge was killed keeps the store locked/,
+    expect: /lock: a git hook still running after its forge and that git were killed keeps the store locked/,
   },
   {
     id: "windows-lock-git-helpers",
@@ -2828,7 +2828,7 @@ const MUTANTS = [
     replace: "const ALL_HANDLES = [];",
     os: "win32",
     test: "windows.test.js",
-    expect: /lock: a git hook still running after its forge was killed keeps the store locked/,
+    expect: /lock: a git hook still running after its forge and that git were killed keeps the store locked/,
   },
   {
     id: "windows-lock-to-deploy",
@@ -3080,9 +3080,18 @@ if (only.length && list.length !== only.length) {
   process.exit(1);
 }
 
-// The scratch copy goes on any exit, a stopped run included.
+// The scratch copy goes on any exit, a stopped run included. On Windows a
+// program a mutant left running can keep a folder in it busy for a while:
+// retried, then left with a note, never ending the run.
 let copy = null;
-const cleanup = () => { if (copy) fs.rmSync(copy, { recursive: true, force: true }); };
+const remove = (dir) => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+  } catch (e) {
+    console.log("  note: could not remove the scratch copy " + dir + " (" + (e.code || e.message) + ")");
+  }
+};
+const cleanup = () => { if (copy) remove(copy); };
 process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
 
@@ -3105,7 +3114,7 @@ for (const m of list) {
   if (n !== 1) {
     console.log("BROKEN MUTANT " + m.id + ": the guard text appears " + n + " times in " + m.file);
     survived++;
-    fs.rmSync(copy, { recursive: true, force: true });
+    remove(copy);
     continue;
   }
   fs.writeFileSync(file, text.split(m.find).join(m.replace));
@@ -3126,7 +3135,8 @@ for (const m of list) {
     console.log("  SURVIVED: the test did not fail on the expected check");
     survived++;
   } else console.log("  KILLED");
-  fs.rmSync(copy, { recursive: true, force: true });
+  remove(copy);
+  copy = null;
 }
 console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
 process.exit(survived ? 1 : 0);

@@ -61,12 +61,21 @@ async function holdOpen(file, exclusive) {
   });
 
   // Forge killed with taskkill /F (no /T) while a program it started is still
-  // writing: Node ends forge's own children with it, not theirs, so what runs on
-  // is a hook git started, or the upload tool the deploy started through a
-  // shell, as npm does. While it runs, no second writer may take the store.
+  // writing: a hook git started (with that git killed too, so only the hook
+  // runs on), or the upload tool the deploy started through a shell, as npm
+  // does. While it runs, no second writer may take the store.
+  // Every process under pid, from Windows' process list.
+  const under = (pid) => {
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.Name }"], { encoding: "utf8" });
+    const all = r.stdout.trim().split(/\r?\n/).map((l) => l.trim().split(" ")).map(([p, pp, ...n]) => ({ pid: Number(p), ppid: Number(pp), name: n.join(" ") }));
+    const out = [];
+    const walk = (p) => { for (const c of all.filter((x) => x.ppid === p && x.pid !== p)) { out.push(c); walk(c.pid); } };
+    walk(pid);
+    return out;
+  };
   const until = (file, ms) => { for (let t = Date.now(); !fs.existsSync(file); ) { if (Date.now() - t > ms) throw new Error("never appeared: " + file); spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 100)"]); } };
   const fwd = (p) => p.split(path.sep).join("/");
-  await check("lock: a git hook still running after its forge was killed keeps the store locked until it ends; the interrupted change was never made, and a later writer lands alone", async () => {
+  await check("lock: a git hook still running after its forge and that git were killed keeps the store locked until it ends; the interrupted change was never made, and a later writer lands alone", async () => {
     const store = makeStore();
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
@@ -78,14 +87,21 @@ async function holdOpen(file, exclusive) {
     // Pauses the first commit forge makes (inside git commit, its index locked) until told to go; later commits pass.
     fs.writeFileSync(path.join(store, ".git", "hooks", "pre-commit"), "#!/bin/sh\n[ -f '" + fwd(mark) + "' ] && exit 0\necho paused > '" + fwd(mark) + "'\ni=0\nwhile [ ! -f '" + fwd(go) + "' ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done\nexit 0\n");
     const a = start(store, ["publish", "alpha.html"], { cwd: src.dir });
-    until(mark, 30000);
-    const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
-    assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-    await a.closed;
-    const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-    assert.strictEqual(refused.status, 75, "the hook still runs, so the store is still locked:\n" + refused.all);
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
-    fs.writeFileSync(go, "");
+    try {
+      until(mark, 30000);
+      const gits = under(a.c.pid).filter((p) => /^git(\.exe)?$/i.test(p.name));
+      assert.ok(gits.length >= 1, "the git that runs the hook: " + JSON.stringify(under(a.c.pid)));
+      for (const p of [{ pid: a.c.pid }, ...gits]) {
+        const k = spawnSync("taskkill", ["/F", "/PID", String(p.pid)], { encoding: "utf8" });
+        assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+      }
+      await a.closed;
+      const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
+      assert.strictEqual(refused.status, 75, "the hook still runs, so the store is still locked:\n" + refused.all);
+      assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
+    } finally {
+      fs.writeFileSync(go, ""); // the hook ends, whatever happened above
+    }
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "60" } });
     assert.strictEqual(b.status, 0, b.all);
     assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed writer's change was never made; the later one landed");
@@ -116,15 +132,18 @@ async function holdOpen(file, exclusive) {
     fs.writeFileSync(cli, "process.exit(require('child_process').spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'node', process.env.TOOL], { stdio: 'inherit' }).status || 0);\n");
     const env = { FORGE_DEPLOY: "1", FORGE_WIN_LOCK_TOKEN: "t", PATH: bin + path.delimiter + process.env.PATH, MARK: mark, GO: go, TOOL: tool, FORGE_READBACK_SECONDS: "1" };
     const a = start(store, ["deploy"], { env });
-    until(mark, 30000);
-    const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
-    assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-    await a.closed;
     const head = git(store, ["rev-parse", "HEAD"]);
-    const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-    assert.strictEqual(refused.status, 75, "the upload tool still runs, so the store is still locked:\n" + refused.all);
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
-    fs.writeFileSync(go, "");
+    try {
+      until(mark, 30000);
+      const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
+      assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+      await a.closed;
+      const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
+      assert.strictEqual(refused.status, 75, "the upload tool still runs, so the store is still locked:\n" + refused.all);
+      assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
+    } finally {
+      fs.writeFileSync(go, ""); // the upload tool ends, whatever happened above
+    }
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "60" } });
     assert.strictEqual(b.status, 0, b.all);
     assert.deepStrictEqual(docs(store), { bravo: [1] });
