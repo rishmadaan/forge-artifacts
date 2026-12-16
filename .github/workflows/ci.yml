@@ -55,7 +55,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $walkHome = Join-Path $env:RUNNER_TEMP 'First R S'
+          $walkHome = Join-Path $env:RUNNER_TEMP 'Pat Q Doe'
           New-Item -ItemType Directory $walkHome | Out-Null
           # A new PowerShell takes $HOME from HOMEDRIVE and HOMEPATH (5.1) or USERPROFILE (7); Node and git read these too.
           $env:USERPROFILE = $walkHome

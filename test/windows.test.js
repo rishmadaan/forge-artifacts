@@ -119,7 +119,7 @@ async function holdOpen(file, exclusive) {
   await check("a deploy through the fake host works from a store, a home folder and a temp folder whose paths have spaces, & and %", async () => {
     const host = await require("./fakehost.js").startFakeHost();
     try {
-      const odd = path.join(tmp("odd"), "First R S & 100%");
+      const odd = path.join(tmp("odd"), "Pat Q Doe & 100%");
       const home = path.join(odd, "home");
       const temp = path.join(odd, "temp");
       fs.mkdirSync(home, { recursive: true });
