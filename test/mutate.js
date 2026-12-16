@@ -2872,10 +2872,10 @@ const MUTANTS = [
   },
   {
     id: "windows-init-file",
-    what: "Windows: forge init renames its store onto a file put at the target, replacing it",
+    what: "Windows: forge init renames its store onto whatever is at the target, replacing a file put there meanwhile",
     file: "bin/forge",
-    find: "if (st && !st.isDirectory()) die(taken);",
-    replace: "if (false) die(taken);",
+    find: "      if (st) {\n        try {\n          fs.rmdirSync(target);",
+    replace: "      if (false) {\n        try {\n          fs.rmdirSync(target);",
     os: "win32",
     test: "init-race.test.js",
     expect: /an init that fails after making the parent folder removes only its temporary folder; a file put beside it survives/,
