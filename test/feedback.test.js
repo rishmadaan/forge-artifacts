@@ -34,7 +34,8 @@ const rec = path.join(dir, "rec.js");
 fs.writeFileSync(rec, [
   "const fs = require('fs'), path = require('path');",
   "const exe = path.basename(process.execPath).toLowerCase();",
-  "const tool = process.argv[2] || (['clip.exe', 'getsecret.exe'].includes(exe) ? exe : null);",
+  // Run as a script (macOS and Linux: the tool's name follows), or preloaded into every node (Windows: only under a stand-in's name).
+  "const tool = process.argv[1] === __filename ? process.argv[2] : ['clip.exe', 'getsecret.exe'].includes(exe) ? exe : null;",
   "if (tool === 'getsecret' || tool === 'getsecret.exe') { console.log(process.env.FAKE_SECRET); process.exit(0); }",
   "if (tool) { fs.writeFileSync(path.join(process.env.FAKE_LOG, tool), fs.readFileSync(0)); process.exit(Number(process.env.FAKE_CODE || 0)); }",
 ].join("\n") + "\n");
