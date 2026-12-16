@@ -301,19 +301,25 @@ changes Forge itself and has its own codes, in its row of the command table.
    their standard input (the lock file is empty, so a program reading it
    reads end of file). A `flock` lasts while any process holds the file open,
    so a git or upload tool still running after the command was killed keeps
-   the store locked until it ends, and is named in the waiting message: a
-   later `forge unshare` waits for that upload and deploys after it. On
-   Windows (no `exec`, no perl) the command takes the lock itself: it opens
-   the same lock file with exclusive sharing, which Windows refuses to any
-   second opener and frees only when the last handle to it closes. git is
-   handed that handle, and the host's upload tool gets it as its standard
-   input (the one handle Windows programs pass on to what they start: npm
-   through the Command Prompt to the tool), with the same result, even after
-   the command was ended from Task Manager. On every system, what git itself
-   starts (a hook, the push's transport, a credential helper such as git's
-   credential cache, which stays running for minutes) never gets the lock:
-   one of those still running after the command and its git have ended runs
-   unlocked; it does not touch the link site.
+   the store locked while it keeps that handle, and is named in the waiting
+   message. On Windows (no `exec`, no perl) the command takes the lock
+   itself: it opens the same lock file with exclusive sharing, which Windows
+   refuses to any second opener and frees only when the last handle to it
+   closes. git is handed that handle, and the host's upload tool gets it as
+   its standard input (the one handle Windows programs pass on to what they
+   start: npm through the Command Prompt to the tool), with the same result,
+   even after the command was ended from Task Manager. CI checks the hand-off
+   on every system during a git commit and through npm to a local stand-in
+   for the host's tool, not the real Wrangler, Vercel or Netlify tools. A
+   surviving upload that lets go of that handle (or leaves a process running
+   without it) can finish after a later `forge unshare` and put the page back
+   online: run `forge deploy` once the older upload has ended, and the link
+   site shows the store as it is now. What git itself starts (a hook, the
+   push's transport, a credential helper) git starts with its own standard
+   input, so Forge's hand-off does not reach it (git's own code; measured on
+   Linux with git's credential cache, which stays running for minutes): one
+   of those still running after the command and its git have ended runs
+   unlocked, and it does not touch the link site.
    On Windows the waiting message names no process (Windows does not say
    which holds a file open); the refusal says that, with no forge command
    running, a git or upload tool started by a forge command that was closed
