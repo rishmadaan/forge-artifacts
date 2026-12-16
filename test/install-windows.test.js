@@ -131,8 +131,10 @@ function runInBash(file, args, opts = {}) {
     const home = path.join(tmp("winhome"), "Zo\u00eb Q");
     const engine = path.join(home, "forge $x `y`");
     fs.mkdirSync(home);
-    // The folders the command runs from, one by one (a test run's scratch folder may sit inside the engine).
-    for (const d of ["bin", "lib", "skills", "workspace-template"]) fs.cpSync(path.join(ENGINE, d), path.join(engine, d), { recursive: true });
+    // The folders the command runs from, one by one (a test run's scratch folder may sit inside the engine),
+    // file by file as bin/forge copies (on the runner, node found no bin/install in a copy made under Zoë Q by cpSync with no filter).
+    const copy = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) (e.isDirectory() ? copy : fs.copyFileSync)(path.join(from, e.name), path.join(to, e.name)); };
+    for (const d of ["bin", "lib", "skills", "workspace-template"]) copy(path.join(ENGINE, d), path.join(engine, d));
     const up = path.join(home, "user-path.txt");
     fs.writeFileSync(up, "");
     const r0 = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
