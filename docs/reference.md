@@ -274,7 +274,10 @@ agent takes the name, in this order, from:
 Never find out by running `forge`: on a machine where another program owns
 that name, that starts the other program. Every command forge prints for you
 to run uses the name it was started as, so a printed line can be run as
-printed (on Windows in PowerShell: such a line says "in PowerShell"). This
+printed (on Windows in PowerShell, whether or not the line says "in
+PowerShell"; one holding a name `forge.cmd` changes, with `&` or `^` and no
+space or a `%NAME%` pair, runs with `node "<clone>/bin/forge"` in place of
+its `forge`: SETUP.md, "On Windows"). This
 section owns the rule; the README, `SETUP.md` and the skill
 point here.
 

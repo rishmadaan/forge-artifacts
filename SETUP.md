@@ -96,7 +96,10 @@ Command Prompt and Git Bash. What differs:
   `%NAME%` pair is read there whatever the quotes. For such names use Git
   Bash's `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
   which passes every name as typed. The lines Forge prints on Windows are
-  PowerShell lines and say so ("in PowerShell"); run them there.
+  PowerShell lines, whether or not a line says so ("in PowerShell"); run
+  them there. When such a line holds one of these names, put
+  `node "$HOME/forge-artifacts/bin/forge"` in place of its `forge` and run it
+  in PowerShell.
 
 Forge already set up inside WSL keeps working there, and `forge open` there
 now opens the page in the Windows browser (with `xdg-open`, as before, when

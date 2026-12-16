@@ -15,12 +15,14 @@ it. The rule in full: `docs/reference.md`, "The command's name". Every
 example here says `forge`: type `forgee` instead when that is the name it has
 on this machine. forge's own messages print the name it was started as, so a
 command they name can be run as printed; on Windows those lines are
-PowerShell lines and say so ("in PowerShell"): run them in PowerShell (Git
-Bash reads some of them otherwise). On Windows, PowerShell and the Command
+PowerShell lines, whether or not a line says so ("in PowerShell"): run them
+in PowerShell (Git Bash reads some of them otherwise). On Windows, PowerShell and the Command
 Prompt start forge through `forge.cmd`, a Command Prompt script, which changes
 a file or page name holding `&` or `^` with no space, or a `%NAME%` pair with
 or without a space, quoted or not; give such a name through Git Bash's
-`forge`, or in PowerShell as `node "<the clone>/bin/forge" ...`.
+`forge`, or in PowerShell as `node "<the clone>/bin/forge" ...`, and run a
+printed line holding one in PowerShell with `node "<the clone>/bin/forge"` in
+place of its `forge`.
 
 **Not installed, or no store?** If the command is not found (and
 `node "<the clone>/bin/install" --check` does not say it is installed), look
