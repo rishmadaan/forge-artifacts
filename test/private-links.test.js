@@ -117,7 +117,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
 
   // WSL is Linux: elsewhere this says so instead.
   const linuxOnly = process.platform === "linux" ? check : (name) => console.log("SKIPPED on " + process.platform + ": " + name + " (WSL runs Linux)");
-  await linuxOnly("inside WSL, forge open hands Windows' opener the page's Windows path as one file:// link (an address as it is); a failed wslpath or opener is exit 1, with the link to open by hand", () => {
+  await linuxOnly("inside WSL, forge open hands Windows' opener the page's Windows path as one file:// link (an address as it is); a failed wslpath or opener is exit 1, with the link to open by hand; with no rundll32.exe on PATH, xdg-open gets the link", () => {
     const dir = tmp("wsl");
     const bin = path.join(dir, "bin");
     fs.mkdirSync(bin);
@@ -144,6 +144,12 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(privLine(r) && r.err.includes("could not open a browser (wslpath: exit 1); open the link above by hand"), r.all);
     fs.rmSync(path.join(dir, "code"));
+    // A WSL whose PATH leaves out the Windows folders: xdg-open, as on Linux.
+    const linux = tmp("wsl-no-windows-path");
+    fs.writeFileSync(path.join(linux, "xdg-open"), "#!/bin/sh\nprintf 'xdg-open|%s\\n' \"$1\" >> '" + dir + "/opened'\n", { mode: 0o755 });
+    r = run(store, ["open", "plan"], { env: { ...wsl, PATH: [linux, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter) } });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.strictEqual(lines("opened").pop(), "xdg-open|" + fileUrl(store, "private", slug), "no rundll32.exe on PATH: xdg-open gets the link");
     const addressed = makeStore();
     assert.strictEqual(run(addressed, ["publish", src.page("plan.html", "Plan", "p")]).status, 0);
     r = run(addressed, ["open", "plan"], { env: wsl });

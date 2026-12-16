@@ -77,15 +77,16 @@ const cmdLauncher = (name) => [
   "",
 ].join("\r\n");
 // forge, for Git Bash: sh-quoted ($ and ` are legal in a Windows folder name),
-// LF line ends. Run by a Linux shell (WSL puts Windows folders on its PATH),
-// it says it is the Windows one instead of starting it.
+// LF line ends. Run under Linux or macOS (WSL puts Windows folders on its
+// PATH) it says it is the Windows one instead of starting it; every other
+// system name is a Windows shell (Git Bash's MINGW64_NT, MSYS2's UCRT64_NT and
+// the like), so none is listed.
 const sq = (s) => "'" + s.split("'").join("'\\''") + "'";
 const shLauncher = (name) => [
   SH_MARK + " bin/install --uninstall removes it.",
   "# " + ID,
   "case \"$(uname -s)\" in",
-  "  MINGW*|MSYS*|CYGWIN*) ;;",
-  "  *) echo \"" + name + ": this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)\" >&2; exit 1 ;;",
+  "  Linux|Darwin) echo \"" + name + ": this is the Windows Forge, for Git Bash; to use Forge here, install it here (SETUP.md, step 2)\" >&2; exit 1 ;;",
   "esac",
   "export FORGE_INVOKED_AS=" + name,
   "exec node " + (IN_HOME !== null ? "\"$USERPROFILE\"" + sq(IN_HOME + "\\bin\\forge") : sq(ENGINE + "\\bin\\forge")) + " \"$@\"",
@@ -96,12 +97,29 @@ const usage = () => {
   process.exit(1);
 };
 
+// The first bytes of a file ("" when it cannot be read).
+function head(p) {
+  try {
+    const fd = fs.openSync(p, "r");
+    try {
+      const b = Buffer.alloc(128);
+      return b.toString("latin1", 0, fs.readSync(fd, b, 0, b.length, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
+
 // The first program named forge on PATH that is not this tool, or null. This
-// tool is our own file, or anything whose --version prints "Forge <version>".
+// tool is our own file, a Forge launcher (any checkout's, on any system: WSL
+// sees the Windows one, which would refuse to run there), known by its first
+// line and never run, or anything whose --version prints "Forge <version>".
 // On Windows a name runs with any extension in PATHEXT (forge.exe, forge.cmd,
-// ...): a Forge launcher (any checkout's) is this tool; a program file is
-// asked its --version; a batch or script file of another program is never
-// run (only a shell could start it), so it counts as another program.
+// ...): a program file is asked its --version; a batch or script file of
+// another program is never run (only a shell could start it), so it counts as
+// another program.
 function otherForge() {
   const ours = fs.realpathSync(path.join(ENGINE, "bin", "forge"));
   const names = WIN ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((e) => "forge" + e.toLowerCase()) : ["forge"];
@@ -115,12 +133,9 @@ function otherForge() {
       } catch {
         continue;
       }
-      if (WIN && !/\.(exe|com)$/.test(name)) {
-        let text = "";
-        try { text = fs.readFileSync(p, "latin1"); } catch { /* unreadable: another program */ }
-        if (text.startsWith(CMD_MARK)) continue;
-        return p;
-      }
+      const top = head(p);
+      if (top.startsWith(CMD_MARK) || top.startsWith(SH_MARK)) continue;
+      if (WIN && !/\.(exe|com)$/.test(name)) return p;
       const r = spawnSync(p, ["--version"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
       if (!/^Forge \d/.test(r.stdout || "")) return p;
     }
@@ -243,7 +258,8 @@ if (mode === "--check") {
         (l.s === "missing" ? "" : "; something this installer did not make is there: Forge's skill from a plugin store, or another tool's publish skill (it cannot tell which)"));
     }
     else if (skipped(l)) console.log("skipped: " + l.at + " (another tool's publish skill is there; agents that read skills from it get that one, so point them at " + SKILL_FILE + ")");
-    else console.log({ ours: "ok", missing: "MISSING", foreign: "NOT OURS (something else is there)" }[l.s] + ": " + l.at + (l.s === "ours" ? " -> " + l.to : ""));
+    else console.log({ ours: "ok", missing: "MISSING", foreign: "NOT OURS (something else is there)" }[l.s] + ": " + l.at + (l.s === "ours" ? " -> " + l.to : "") +
+      (l.s === "ours" && l.stale ? " (an earlier installer's text; " + INSTALL + " rewrites it)" : ""));
   }
   console.log("command: " + command + (recorded ? " (recorded in " + settings.file() + ")" : ""));
   pathNote();

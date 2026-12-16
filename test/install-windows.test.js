@@ -5,8 +5,10 @@
 // reads or changes the real one; the CI walk exercises the real one on a
 // throwaway machine.
 //  - the command is two launcher files in ~\.local\bin: forge.cmd (PowerShell,
-//    the Command Prompt) and forge (Git Bash, which stops with one line when a
-//    Linux shell runs it); each is "ours" when it carries Forge's mark and names
+//    the Command Prompt) and forge (Git Bash, which stops with one line when
+//    Linux or macOS runs it, and runs under any other system name); its text
+//    for a clone in the home folder is the fixture install.test.js puts on a
+//    Linux PATH; each is "ours" when it carries Forge's mark and names
 //    this checkout, so an earlier installer's text is rewritten and another
 //    checkout's or tool's file is refused; each runs this checkout's bin/forge
 //    under the installed name, from a home folder named with a letter outside
@@ -60,6 +62,9 @@ function runLauncher(file, args, opts = {}) {
   const r = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"\"" + file + "\" " + args + "\""], { windowsVerbatimArguments: true, cwd: opts.cwd, env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent"), ...opts.env }, encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
+// The folders the command runs from are copied one by one (a test run's scratch folder may sit inside the engine),
+// file by file as bin/forge copies (on the runner, node found no bin/install in a copy made under Zoë Q by cpSync with no filter).
+const copyTree = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) (e.isDirectory() ? copyTree : fs.copyFileSync)(path.join(from, e.name), path.join(to, e.name)); };
 // Git Bash: bash.exe of the Git for Windows that runs git here.
 const BASH = (() => {
   let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
@@ -111,30 +116,47 @@ function runInBash(file, args, opts = {}) {
     assert.ok(/forgee (init|publish)/.test(r.err) && !/(^|[^\w])forge (init|publish)/m.test(r.err), "in Git Bash too:\n" + r.err);
   });
 
-  await check("Git Bash runs the sh launcher; run by a Linux shell (uname says Linux, as in WSL) it stops with one line naming itself the Windows Forge, starting nothing", () => {
+  await check("Git Bash runs the sh launcher, under MSYS2's other system names too (UCRT64); under Linux (as in WSL) or macOS it stops with one line naming itself the Windows Forge, starting nothing", () => {
     const m = machine();
     assert.strictEqual(m.install().status, 0);
     let r = runInBash(m.shLauncher(), "--version");
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
-    const fake = tmp("linux");
-    fs.writeFileSync(path.join(fake, "uname"), "#!/bin/sh\necho Linux\n");
-    fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho node-was-started\n");
-    r = runInBash(m.shLauncher(), "--version", { first: fake });
-    assert.strictEqual(r.status, 1, r.out + r.err);
-    // (bash may add warnings of its own on stderr)
-    assert.ok(r.err.split("\n").includes("forge: this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)"), r.err);
-    assert.strictEqual(r.out, "", "nothing was started");
+    // A stand-in uname saying the given system name; a stand-in node that says it was started.
+    const as = (system) => {
+      const fake = tmp("uname");
+      fs.writeFileSync(path.join(fake, "uname"), "#!/bin/sh\necho " + system + "\n");
+      fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho node-was-started\n");
+      return runInBash(m.shLauncher(), "--version", { first: fake });
+    };
+    r = as("UCRT64_NT-10.0-26100");
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.strictEqual(r.out.trim(), "node-was-started", "a Windows shell runs it: " + r.out + r.err);
+    for (const system of ["Linux", "Darwin"]) {
+      r = as(system);
+      assert.strictEqual(r.status, 1, system + ": " + r.out + r.err);
+      // (bash may add warnings of its own on stderr)
+      assert.ok(r.err.split("\n").includes("forge: this is the Windows Forge, for Git Bash; to use Forge here, install it here (SETUP.md, step 2)"), r.err);
+      assert.strictEqual(r.out, "", system + ": nothing was started");
+    }
+  });
+
+  await check("the Git Bash launcher for a clone at %USERPROFILE%\\forge-artifacts is exactly the fixture install.test.js puts on a Linux PATH", () => {
+    const home = tmp("winhome");
+    const engine = path.join(home, "forge-artifacts");
+    for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
+    const up = path.join(home, "user-path.txt");
+    fs.writeFileSync(up, "");
+    const r = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.strictEqual(fs.readFileSync(path.join(home, ".local", "bin", "forge"), "utf8"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture"), "utf8"));
   });
 
   await check("a checkout under a home folder named with a letter outside ASCII, in a folder named with $ and a backtick: both launchers start it (the Command Prompt does not read the batch file as UTF-8)", () => {
     const home = path.join(tmp("winhome"), "Zo\u00eb Q");
     const engine = path.join(home, "forge $x `y`");
     fs.mkdirSync(home);
-    // The folders the command runs from, one by one (a test run's scratch folder may sit inside the engine),
-    // file by file as bin/forge copies (on the runner, node found no bin/install in a copy made under Zoë Q by cpSync with no filter).
-    const copy = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) (e.isDirectory() ? copy : fs.copyFileSync)(path.join(from, e.name), path.join(to, e.name)); };
-    for (const d of ["bin", "lib", "skills", "workspace-template"]) copy(path.join(ENGINE, d), path.join(engine, d));
+    for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
     const up = path.join(home, "user-path.txt");
     fs.writeFileSync(up, "");
     const r0 = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
@@ -225,10 +247,17 @@ function runInBash(file, args, opts = {}) {
     // An earlier text: the same mark and checkout line, another body.
     fs.writeFileSync(m.launcher(), CMD_MARK + " old\r\nrem Forge checkout: " + ENGINE + "\r\nnode \"" + ENGINE + "\\bin\\forge\" %*\r\n");
     fs.writeFileSync(m.shLauncher(), SH_MARK + " old\n# Forge checkout: " + ENGINE + "\nexec node '" + ENGINE + "\\bin\\forge' \"$@\"\n");
-    let r = m.install();
+    // --check says so, and names the command that rewrites them (forge update runs --check).
+    let r = m.install("--check");
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    const rewrites = " (an earlier installer's text; node " + require("../lib/command.js").shq(INSTALL) + " rewrites it)";
+    assert.ok(r.out.split("\n").includes("ok: " + m.launcher() + " -> " + path.join(ENGINE, "bin", "forge") + rewrites) && r.out.split("\n").includes("ok: " + m.shLauncher() + " -> " + path.join(ENGINE, "bin", "forge") + rewrites), r.out);
+    r = m.install();
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(r.out.includes("updated: " + m.launcher()) && r.out.includes("updated: " + m.shLauncher()), r.out);
     assert.deepStrictEqual({ cmd: fs.readFileSync(m.launcher(), "utf8"), sh: fs.readFileSync(m.shLauncher(), "utf8") }, want, "rewritten to this installer's text");
+    r = m.install("--check");
+    assert.ok(!r.out.includes("an earlier installer's text"), "current text: no note\n" + r.out);
     for (const [what, text] of [["another checkout's", CMD_MARK + " x\r\nrem Forge checkout: C:\\elsewhere\\forge-artifacts\r\n"], ["unmarked", "@echo off\r\nrem Forge checkout: " + ENGINE + "\r\n"]]) {
       const m2 = machine();
       fs.mkdirSync(m2.bin, { recursive: true });

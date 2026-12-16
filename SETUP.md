@@ -77,7 +77,15 @@ Command Prompt and Git Bash. What differs:
   which passes every name as typed.
 
 Forge already set up inside WSL keeps working there, and `forge open` there
-now opens the page in the Windows browser.
+now opens the page in the Windows browser (with `xdg-open`, as before, when
+WSL leaves the Windows folders off its PATH). WSL puts a Windows install's
+`forge` (the Git Bash one) on its PATH too, where it stops with one line. An
+installer from Forge 0.1.3 or earlier takes that file for another program
+and installs the command as `forgee`, so inside WSL bring the clone up to
+date (`git -C "$HOME/forge-artifacts" pull --ff-only`) before running its
+installer after a Windows install; if it already said `forgee`,
+`node "$HOME/forge-artifacts/bin/install" --command forge` takes the name
+back.
 
 ## 2. Install the command
 

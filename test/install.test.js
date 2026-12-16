@@ -212,6 +212,20 @@ const OURS = {
     assert.strictEqual(settingsOf(home), null, "nothing to record");
   });
 
+  // WSL puts the Windows PATH after its own, so a Windows install's Git Bash
+  // launcher (whose text install-windows.test.js pins to this fixture) is a
+  // program named forge there; run under Linux it refuses with nothing on stdout.
+  await check("a Forge launcher on PATH (the Windows one, as WSL sees it) is this tool, read and never run: installs as forge, names no other program, records nothing", () => {
+    const home = tmp("home");
+    const win = tmp("winbin");
+    fs.writeFileSync(path.join(win, "forge"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture")), { mode: 0o755 });
+    const r = install(home, [win]);
+    assert.strictEqual(r.status, 0, r.err);
+    assert.deepStrictEqual(state(home), OURS);
+    assert.ok(!fs.existsSync(forgee(home)) && !r.out.includes("another program"), r.out);
+    assert.strictEqual(settingsOf(home), null, "nothing to record");
+  });
+
   await check("--command forge|forgee chooses explicitly and is recorded; anything else is refused", () => {
     let home = tmp("home");
     let r = install(home, "--command", "forgee");

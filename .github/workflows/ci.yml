@@ -151,6 +151,8 @@ jobs:
         run: |
           set -e
           echo "forge is: $(command -v forge)"
+          # What the Git Bash launcher reads (it refuses only under Linux and Darwin).
+          echo "uname -s here: $(uname -s); with MSYSTEM=UCRT64: $(MSYSTEM=UCRT64 uname -s); with MSYSTEM=CLANGARM64: $(MSYSTEM=CLANGARM64 uname -s)"
           printed="$(forge --version)"
           echo "forge --version: $printed"
           case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
