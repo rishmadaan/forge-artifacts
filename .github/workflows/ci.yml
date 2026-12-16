@@ -336,12 +336,10 @@ jobs:
           Invoke-Expression $said[1]; ok $said[1]
           Write-Output ("after the pull, lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
           # An agent that installs now, without SETUP.md's two Windows commands: the installer refuses and prints them.
-          # (A console shows node's UTF-8 as written; read through a pipe, PowerShell 5.1 needs telling.)
+          # Its output is read through node, as written (UTF-8, both streams), not through PowerShell's error records.
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          $ErrorActionPreference = 'Continue'
-          $out = @(& node "$HOME/forge-artifacts/bin/install" 2>&1 | ForEach-Object { "$_" })
+          $out = @(node -e "const r = require('child_process').spawnSync(process.execPath, [process.argv[1]], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); process.exit(r.status)" "$HOME/forge-artifacts/bin/install")
           $code = $LASTEXITCODE
-          $ErrorActionPreference = 'Stop'
           $out | Write-Output
           if ($code -ne 1) { throw "the installer did not refuse the clone with CRLF line ends (exit $code)" }
           $fix = @($out | Where-Object { $_ -match '^\s+git -C ' } | ForEach-Object { $_.Trim() })
