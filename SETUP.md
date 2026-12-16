@@ -34,22 +34,34 @@ new terminal and check again.
 
 ### On Windows
 
-Forge runs in plain Windows PowerShell, the one Windows opens by default
-(PowerShell 7 and the Command Prompt work too); it needs no WSL. Every step
-below works there as written. Three things differ:
+Forge runs natively on Windows; it needs no WSL. Do the setup in Windows
+PowerShell, the one Windows opens by default: steps 1 to 4 below were walked
+there as written. Once installed, `forge` also runs from PowerShell 7, the
+Command Prompt and Git Bash. What differs:
 
 - Type the install commands exactly as step 2 shows them: `node` first, then
   the path in double quotes. Typed without `node`, PowerShell hands the file
   `bin/install` to Windows, which does not run it, and nothing is installed.
-- `bin/install` writes the command as a small file, `forge.cmd`, into
-  `%USERPROFILE%\.local\bin`, and adds that folder to their user PATH (the
-  list of folders Windows keeps for their account); it says so when it does.
-  Only a terminal opened afterwards finds `forge`: after step 2, they close
-  the terminal and open a new PowerShell window (an editor's built-in
-  terminal needs the editor restarted). `bin/install --uninstall` removes
-  that folder from the user PATH again, only if it added it.
+  The same goes for every `bin/install ...` in this guide: on Windows type
+  `node "$HOME/forge-artifacts/bin/install" ...` (Forge's own messages there
+  print it that way, with the full path).
+- `bin/install` writes the command as two small files in
+  `%USERPROFILE%\.local\bin`: `forge.cmd`, which PowerShell and the Command
+  Prompt run, and `forge`, which Git Bash runs (Claude Code on Windows runs
+  its commands in Git Bash). It adds that folder to their user PATH (the list
+  of folders Windows keeps for their account) and says so. Only a terminal
+  opened afterwards finds `forge`: after step 2, they close the terminal and
+  open a new PowerShell window (an editor's built-in terminal needs the editor
+  restarted). `bin/install --uninstall` removes that folder from the user
+  PATH again, only if it added it.
 - The skill folders are junctions, Windows' folder links, which need no
   administrator rights.
+- Make pages with a text editor, the agent's own file tool, or PowerShell's
+  `Set-Content`, never with `>`: Windows PowerShell writes UTF-16 that way,
+  and Forge reads a page as UTF-8.
+- Keep the clone under their home folder (step 2's default): from a folder
+  outside it whose name holds a letter outside ASCII (such as `ë`), the
+  Command Prompt misreads `forge.cmd`.
 
 Forge already set up inside WSL keeps working there, and `forge open` there
 now opens the page in the Windows browser.
@@ -60,6 +72,13 @@ These commands work as written in bash, zsh and Windows PowerShell.
 
 1. Clone this repository somewhere they will keep it, for example
    `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
+   If that folder is already there (an earlier attempt), do not clone again:
+   when `git -C "$HOME/forge-artifacts" remote get-url origin` prints this
+   repository's address, bring the clone up to date with
+   `git -C "$HOME/forge-artifacts" pull --ff-only` and go on with it. If git
+   refuses that pull, or the folder holds something else, say so, and clone
+   into a new folder instead (for example `"$HOME/forge-artifacts-2"`, then
+   use that path below).
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
    If the agent already has Forge's `publish` skill from a plugin store (a
@@ -71,7 +90,12 @@ These commands work as written in bash, zsh and Windows PowerShell.
    it to their shell profile (for example `export PATH="$HOME/.local/bin:$PATH"`
    in `~/.zshrc` or `~/.bashrc`) and open a new terminal. On Windows the
    installer added it to the user PATH (`--check` says `user PATH: ok`); have
-   them open a new PowerShell window now, and run the steps below there.
+   them open a new PowerShell window now, and run the steps below there. An
+   agent's own session keeps the PATH it started with: if yours started
+   before the install, add the folder to it for this session
+   (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
+   `export PATH="$HOME/.local/bin:$PATH"`), and tell them that later agent
+   sessions find `forge` once the agent is restarted.
 4. The command's name is the one the installer printed: `bin/install --check`
    says it on its line `command: <name>`. It is `forge`, or `forgee` when
    another program already owns the name `forge`. Do not find out by running
@@ -107,7 +131,8 @@ there that must upload ends `NOT FINISHED`.
 A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
-1. Make a small page, for example `hello.html` with a `<title>Hello</title>`.
+1. Make a small page, for example `hello.html` with a `<title>Hello</title>`
+   (on Windows, never with PowerShell's `>`; see "On Windows").
 2. `forge publish hello.html`. It prints `published hello v1 (private)` and a
    `private:` link: the page's file on this machine. `forge open hello`
    opens it in the browser. Forge adds a dark-mode switch (unless the page
@@ -190,17 +215,28 @@ environment, or from their secret manager. Offer the two:
 
 - **Environment:** they add `export FORGE_CLOUDFLARE_TOKEN=<token>` (their
   host's name) to their shell profile themselves (you do not see the value),
-  then open a new terminal: a profile change reaches only new terminals.
+  then open a new terminal: a profile change reaches only new terminals. On
+  Windows they run this in PowerShell themselves; it asks for the token
+  without showing it and keeps it as a variable of their account, which
+  only new terminals see:
+  `$t = Read-Host 'token' -AsSecureString; [Environment]::SetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', [Net.NetworkCredential]::new('', $t).Password, 'User')`
 - **Secret manager:** they store the token there under that name, then you set
   in the setting file (`$XDG_CONFIG_HOME/forge/settings.json`, else
   `~/.config/forge/settings.json`) the key `"secretCommand"` to the command
   that prints it, with `{name}` where the name goes, for example
-  `"fnox get {name}"` or `"op read op://Private/{name}/credential"`.
+  `"fnox get {name}"` or `"op read op://Private/{name}/credential"`. On
+  Windows the command must start a program (an `.exe`), not a `.cmd` or `.bat`
+  file, named by a path without spaces: give just its name when its folder is
+  on PATH.
 
 Check it without printing the value, by its length: `printenv
 FORGE_CLOUDFLARE_TOKEN | wc -c` for the environment, or the secret command
-with the real name piped to `wc -c`. A number above 1 means it is there.
-If your own length check reads 0 after they changed their shell profile, your
+with the real name piped to `wc -c`; a number above 1 means it is there. In
+PowerShell: `$env:FORGE_CLOUDFLARE_TOKEN.Length`, or
+`"$(fnox get FORGE_CLOUDFLARE_TOKEN)".Length` for the secret command; a number
+above 0 means it is there.
+If your own length check reads 0 after they changed their shell profile (on
+Windows, their account's variables), your
 session started before the change and does not see it: ask them to restart
 the agent's session from a new terminal, then check again. For an agent, the
 secret manager with the default name is the smoother route: the secret
@@ -224,7 +260,9 @@ saved in `config.json`, committed and printed. Never put a token there.
    there by mistake would otherwise reach another program's command line).
    For a token kept in a secret manager under another name, put it in the
    environment for that one run: `NAME="$(fnox get NAME)" forge host ...
-   --token-name NAME`. The name is saved, and every later share and deploy
+   --token-name NAME` (in PowerShell: `$env:NAME = (fnox get NAME); forge
+   host ... --token-name NAME`, which keeps it in that terminal until it
+   closes). The name is saved, and every later share and deploy
    reads it from the environment, then from the secret command, so a
    later deploy needs NAME in the environment again, or a secretCommand that
    answers NAME. forge never prints what was typed; if what was typed was the

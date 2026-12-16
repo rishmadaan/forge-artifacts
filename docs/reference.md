@@ -213,9 +213,15 @@ changing nothing; a taken skill path is skipped with a note.
 | `--check` | Report, changing nothing: `ok:` or `MISSING:` for the command, `linked:`, `skipped:` (another tool's `publish` skill is there) or `not linked, by choice:` (`--no-skill`; it cannot tell a store's copy of Forge's skill from another tool's) for each skill link, then `command: <name>`. Exit 1 when something is missing. |
 | `--uninstall` | Remove only the links this installer made; leave anything else. |
 
-On Windows, where a link needs administrator rights, the command is a small
-launcher file, `~\.local\bin\forge.cmd` (or `forgee.cmd`), "ours" only when
-its text is exactly what this installer writes; the skill links are
+On Windows, where a link needs administrator rights, the command is two
+small launcher files in `~\.local\bin`: `forge.cmd` (or `forgee.cmd`), which
+PowerShell and the Command Prompt run, and `forge` (or `forgee`), a sh script
+Git Bash runs (run by a Linux shell, as WSL can, it stops with one line
+saying it is the Windows Forge). Each names the clone through `%USERPROFILE%`
+when the clone is under the home folder, and is "ours" when it starts with
+Forge's mark and has the line `Forge checkout: <this clone>`: the installer
+rewrites an earlier installer's text there and refuses another tool's file or
+another clone's launcher. The skill links are
 junctions, which need no administrator rights. The installer adds
 `~\.local\bin` to the user PATH (the folder list Windows keeps for the
 account, read and written as stored, never with `setx`) when it is missing
@@ -225,7 +231,8 @@ terminal opened afterwards finds the command. `--check` also reports
 that PATH entry, only when the installer recorded adding it, leaving every
 other entry as written. Run it as `node <clone>/bin/install` in PowerShell:
 typed without `node`, PowerShell hands the extensionless file to Windows,
-which does not run it.
+which does not run it; its messages there name it that way, with its full
+path.
 
 The choices are kept in the forge setting file (`$XDG_CONFIG_HOME/forge/settings.json`,
 else `~/.config/forge/settings.json`). `forge update` runs `bin/install --check`
@@ -277,10 +284,13 @@ changes Forge itself and has its own codes, in its row of the command table.
    lock, so one left running keeps the store locked until it exits; the
    waiting message names it. On Windows (no `exec`, no perl) the command
    takes the lock itself: it opens the same lock file with exclusive sharing,
-   which Windows refuses to any second opener and releases when the process
-   ends by any means, so the lock still ends with the writer. Programs it
-   starts do not inherit it, and the waiting message names no process
-   (Windows does not say which holds a file open).
+   which Windows refuses to any second opener and frees only when the last
+   handle to it closes. The programs it starts to write the store or its
+   remote (git, the deploy) are handed that handle, and git hands it on to
+   its own hooks and transport, so, as on macOS and Linux, one left running
+   keeps the store locked until it exits, even after the command was ended
+   from Task Manager. The waiting message names no process (Windows does not
+   say which holds a file open).
 2. Refuse when this machine's copy of the store has uncommitted changes, and
    list them. forge only ever changes its copy by fast-forward, so these are
    hand edits: forge never discards them; tell the owner. When `config.json`

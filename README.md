@@ -28,7 +28,7 @@ and every version stay in your own Git repository.
 
 ## Try Forge
 
-macOS and Linux. Your first page stays private on your computer: no hosting
+macOS, Linux and Windows. Your first page stays private on your computer: no hosting
 account needed. Sharing it is a later, separate step.
 
 **Let your agent do it.** Paste this into Claude Code, Codex, Gemini CLI or
@@ -36,8 +36,8 @@ any agent that can run commands on your computer:
 
 ```text
 Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
-~/forge-artifacts (if that folder exists, stop and ask me), then follow its
-SETUP.md steps 1 to 4 only, making the test page in a new empty folder.
+~/forge-artifacts (if that folder exists, follow SETUP.md step 2 for it), then
+follow its SETUP.md steps 1 to 4 only, making the test page in a new empty folder.
 Explain each step, run the commands yourself, and stop once the private page
 opens. Do not set up a host or share anything until I ask.
 ```
@@ -122,8 +122,8 @@ git, and on macOS and Linux perl (for the store lock). No npm packages are insta
 runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
 in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 
-`bin/install` links the command into `~/.local/bin` (on Windows, a `forge.cmd`
-there, its folder added to the user PATH) and the `publish` skill into
+`bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and
+a Git Bash `forge` there, the folder added to the user PATH) and the `publish` skill into
 `~/.agents/skills/publish` and `~/.claude/skills/publish`;
 `bin/install --check` reports what it linked. On a second machine, clone the
 store's remote and run `forge store <path>`. Update with `forge update` when
@@ -300,7 +300,7 @@ says how to add another host.
 ## Limits
 
 - On Windows, a command waiting for the store lock cannot name its holder, and
-  `forge open` knows only that Windows took the link, not that a browser showed it.
+  `forge open` knows only that Windows took the link, not that a browser showed it. A name with `&`, `^` or `%` typed in PowerShell or the Command Prompt can reach Forge changed (through `forge.cmd`): use Git Bash's `forge` for it. Keep the clone under your home folder.
 - Static pages only: no server code, no database, no calls to a model.
 - Cloudflare Pages is tested for real; Vercel and Netlify against a stand-in.
 - A private link without `privateBaseUrl` is a file on this machine.

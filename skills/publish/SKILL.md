@@ -14,15 +14,19 @@ find out by running `forge`: where another program owns that name, that
 starts it. The rule in full: `docs/reference.md`, "The command's name". Every
 example here says `forge`: type `forgee` instead when that is the name it has
 on this machine. forge's own messages print the name it was started as, so a
-command they name can be run as printed.
+command they name can be run as printed. On Windows, PowerShell and the
+Command Prompt start forge through `forge.cmd`, a Command Prompt script, which
+can change a file or page name holding `&`, `^` or `%`; give such a name
+through Git Bash's `forge`, or as `node "<the clone>/bin/forge" ...`.
 
 **Not installed, or no store?** If the command is not found (and
 `bin/install --check` does not say it is installed), look for a Forge clone
 the owner already made (a folder holding `bin/install` and `SETUP.md`): two
 levels up from the target of `~/.local/bin/forge` or `~/.local/bin/forgee`
-(read the link with `readlink`; never run it; on Windows these are the
-files `forge.cmd` and `forgee.cmd` there, whose last line names that target:
-read the file, never run it), or two levels up from this
+(read the link with `readlink`; never run it; on Windows these are small
+files, `forge.cmd` and `forge` or `forgee.cmd` and `forgee`, whose
+`Forge checkout:` line names the clone itself, `%USERPROFILE%` standing for
+the home folder: read the file as text, never run it), or two levels up from this
 skill's real path, unless that is a folder kept by an agent's plugin or
 extension manager (such as one under `~/.claude/plugins` or
 `~/.gemini/extensions`). If there is one, walk the owner through that
