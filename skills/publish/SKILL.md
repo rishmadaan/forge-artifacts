@@ -47,8 +47,9 @@ publish elsewhere meanwhile.
    page has images or other files (the folder needs `index.html` at its top;
    images referenced by relative paths). Write the page as UTF-8: on Windows
    never with PowerShell's `>` or a bare `Set-Content` (in Windows PowerShell
-   they write another encoding; `Set-Content -Encoding UTF8` writes UTF-8). Add `--name <name>` to choose the
-   link's name; republishing the same source updates the same link.
+   they write another encoding; `Set-Content -Encoding UTF8` writes UTF-8).
+   Add `--name <name>` to choose the link's name; republishing the same
+   source updates the same link.
    Updating a page that is already **shared** is refused unless you add
    `--live`, because the new version goes public at once; forge's refusal
    prints the rule. Ask the owner first: "<name> is public at <link>;
