@@ -16,8 +16,9 @@ example here says `forge`: type `forgee` instead when that is the name it has
 on this machine. forge's own messages print the name it was started as, so a
 command they name can be run as printed. On Windows, PowerShell and the
 Command Prompt start forge through `forge.cmd`, a Command Prompt script, which
-can change a file or page name holding `&`, `^` or `%`; give such a name
-through Git Bash's `forge`, or as `node "<the clone>/bin/forge" ...`.
+changes a file or page name with no space that holds `&`, `^` or a `%NAME%`
+pair, quoted or not; give such a name through Git Bash's `forge`, or as
+`node "<the clone>/bin/forge" ...`.
 
 **Not installed, or no store?** If the command is not found (and
 `bin/install --check` does not say it is installed), look for a Forge clone

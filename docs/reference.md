@@ -234,6 +234,14 @@ typed without `node`, PowerShell hands the extensionless file to Windows,
 which does not run it; its messages there name it that way, with its full
 path.
 
+On Windows a deploy starts npm's `npx-cli.js` with Node itself, never through
+a shell, and npm hands the host's tool forge's arguments as given (checked
+with real npm: spaces, `&`, `^`, `%`, quotes). npm starts that tool through a
+Command Prompt script in its own cache folder (`%LocalAppData%\npm-cache` by
+default), so where that folder's path holds `&`, npx starts no package at
+all, Forge's or any other; `npm config set cache <a folder without &>` moves
+it.
+
 The choices are kept in the forge setting file (`$XDG_CONFIG_HOME/forge/settings.json`,
 else `~/.config/forge/settings.json`). `forge update` runs `bin/install --check`
 only, so it reports the links and changes none.

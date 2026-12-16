@@ -166,34 +166,62 @@ jobs:
           Write-Output ("the length check SETUP.md gives: " + $env:FORGE_CLOUDFLARE_TOKEN.Length)
           if ($env:FORGE_CLOUDFLARE_TOKEN.Length -ne 16) { throw "the user variable does not hold the value typed" }
       # What a name typed after forge reaches it as, through forge.cmd: a copy
-      # of the installed launcher that runs a recorder instead of bin/forge.
-      - name: What forge.cmd passes on, typed in PowerShell 5.1, PowerShell 7 and the Command Prompt
+      # of each installed launcher that runs a recorder instead of bin/forge.
+      # The values are the ones SETUP.md ("On Windows") and README (Limits) state.
+      - name: What forge.cmd passes on, typed in PowerShell 5.1, PowerShell 7 and the Command Prompt; and what Git Bash's forge and node pass on
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $bin = Join-Path $env:RUNNER_TEMP 'argv probe'
           New-Item -ItemType Directory $bin -Force | Out-Null
-          Set-Content -Path (Join-Path $bin 'rec.js') -Value 'console.log(JSON.stringify(process.argv.slice(2)))'
-          $launcher = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge.cmd')
-          $target = '%USERPROFILE%\forge-artifacts\bin\forge'
-          if (-not $launcher.Contains($target)) { throw "the launcher does not name $target" }
-          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec.cmd') -Value $launcher.Replace($target, (Join-Path $bin 'rec.js'))
+          $rec = Join-Path $bin 'rec.js'
+          Set-Content -Path $rec -Value 'console.log(JSON.stringify(process.argv.slice(2)))'
+          $cmd = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge.cmd')
+          $sh = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge')
+          if (-not $cmd.Contains('%USERPROFILE%\forge-artifacts\bin\forge')) { throw 'forge.cmd does not name the clone as expected' }
+          if (-not $sh.Contains("`"`$USERPROFILE`"'\forge-artifacts\bin\forge'")) { throw 'the Git Bash launcher does not name the clone as expected' }
+          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec.cmd') -Value $cmd.Replace('%USERPROFILE%\forge-artifacts\bin\forge', $rec)
+          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec') -Value $sh.Replace("`"`$USERPROFILE`"'\forge-artifacts\bin\forge'", "'" + $rec + "'")
           $env:Path = "$bin;$env:Path"
+          $temp = '["publish","' + $env:TEMP.Replace('\', '\\') + '.html"]'
           $ps = @'
+          param($rec)
           $ErrorActionPreference = 'Continue'
-          Write-Output "PowerShell $($PSVersionTable.PSVersion)"
-          Write-Output ("  forge publish 'Q&A.html'    -> " + ((forgerec publish 'Q&A.html' 2>&1) -join ' | '))
-          Write-Output ("  forge publish a^b.html      -> " + ((forgerec publish a^b.html 2>&1) -join ' | '))
-          Write-Output ("  forge publish 'a^b.html'    -> " + ((forgerec publish 'a^b.html' 2>&1) -join ' | '))
-          Write-Output ("  forge publish 100%.html     -> " + ((forgerec publish 100%.html 2>&1) -join ' | '))
-          Write-Output ("  forge publish '%TEMP%.html' -> " + ((forgerec publish '%TEMP%.html' 2>&1) -join ' | '))
-          Write-Output ("  forge publish 'a b&c.html'  -> " + ((forgerec publish 'a b&c.html' 2>&1) -join ' | '))
+          $temp = '["publish","' + $env:TEMP.Replace('\', '\\') + '.html"]'
+          $fail = 0
+          function want($what, $out, $expected) {
+            $got = @($out | Where-Object { "$_".StartsWith('[') })[0]
+            $line = "  $what -> $got"
+            if ($got -ne $expected) { $line += "   EXPECTED $expected"; $script:fail++ }
+            Write-Output $line
+          }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), through forge.cmd:"
+          want "forge publish 'Q&A.html'   " (forgerec publish 'Q&A.html' 2>$null) '["publish","Q"]'
+          want "forge publish a^b.html     " (forgerec publish a^b.html 2>$null) '["publish","ab.html"]'
+          want "forge publish 'a^b.html'   " (forgerec publish 'a^b.html' 2>$null) '["publish","ab.html"]'
+          want "forge publish 100%.html    " (forgerec publish 100%.html 2>$null) '["publish","100%.html"]'
+          want "forge publish '%TEMP%.html'" (forgerec publish '%TEMP%.html' 2>$null) $temp
+          want "forge publish 'a b&c.html' " (forgerec publish 'a b&c.html' 2>$null) '["publish","a b&c.html"]'
+          Write-Output "  node, no forge.cmd:"
+          want "node <clone>/bin/forge publish 'Q&A.html' 'a^b.html' '%TEMP%.html'" (node $rec publish 'Q&A.html' 'a^b.html' '%TEMP%.html') '["publish","Q&A.html","a^b.html","%TEMP%.html"]'
+          exit $fail
           '@
           Set-Content -Path (Join-Path $bin 'typed.ps1') -Value $ps
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'typed.ps1')
-          pwsh -NoProfile -File (Join-Path $bin 'typed.ps1')
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'typed.ps1') $rec
+          $fail = $LASTEXITCODE
+          pwsh -NoProfile -File (Join-Path $bin 'typed.ps1') $rec
+          $fail += $LASTEXITCODE
           # The Command Prompt reads typed lines from its input as it reads them from the keyboard.
-          Write-Output "Command Prompt (typed at the prompt):"
-          "forgerec publish Q&A.html`r`nforgerec publish `"Q&A.html`"`r`nforgerec publish a^b.html`r`nforgerec publish `"a^b.html`"`r`nforgerec publish 100%.html`r`nforgerec publish %TEMP%.html`r`nforgerec publish `"%TEMP%.html`"`r`nexit`r`n" | cmd.exe /d /q 2>&1
+          $typed = @('forgerec publish "Q&A.html"', 'forgerec publish "a^b.html"', 'forgerec publish 100%.html', 'forgerec publish "%TEMP%.html"')
+          $want = @('["publish","Q&A.html"]', '["publish","a^b.html"]', '["publish","100%.html"]', $temp)
+          $got = @((($typed + 'exit') -join "`r`n") + "`r`n" | cmd.exe /d /q 2>$null | ForEach-Object { if ("$_" -match '(\["publish".*\])$') { $Matches[1] } })
+          Write-Output "the Command Prompt, typed at the prompt, through forge.cmd:"
+          for ($i = 0; $i -lt $typed.Count; $i++) { $line = "  " + $typed[$i].Replace('forgerec', 'forge') + " -> " + $got[$i]; if ($got[$i] -ne $want[$i]) { $line += "   EXPECTED " + $want[$i]; $fail++ }; Write-Output $line }
+          $g = & 'C:\Program Files\Git\bin\bash.exe' -c "forgerec publish 'Q&A.html' 'a^b.html' '%TEMP%.html'"
+          $line = "Git Bash, through its forge: forge publish 'Q&A.html' 'a^b.html' '%TEMP%.html' -> $g"
+          if ($g -ne '["publish","Q&A.html","a^b.html","%TEMP%.html"]') { $line += "   EXPECTED every name as typed"; $fail++ }
+          Write-Output $line
+          if ($fail) { throw "$fail of these differ from what SETUP.md and README say" }
       # Forge starts npm's npx-cli.js with no shell (lib/deploy.js); this is
       # what real npm then hands the package's program, from a local package
       # whose program records its arguments.

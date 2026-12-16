@@ -62,6 +62,16 @@ Command Prompt and Git Bash. What differs:
 - Keep the clone under their home folder (step 2's default): from a folder
   outside it whose name holds a letter outside ASCII (such as `ë`), the
   Command Prompt misreads `forge.cmd`.
+- In PowerShell, a file or page name with no space in it that holds `&`, `^`
+  or a `%NAME%` pair reaches Forge changed, quoted or not: PowerShell hands
+  it to `forge.cmd` without quotes, and the Command Prompt reads it.
+  `'Q&A.html'` arrives as `Q` (and the Command Prompt tries to run `A.html` as
+  a command), `a^b.html` as `ab.html`, `'%TEMP%.html'` with the temp folder's
+  path in it; a lone `%` (`100%.html`) and any name with a space arrive as
+  typed. In the Command Prompt, quote such a name (`"Q&A.html"`); a `%NAME%`
+  pair is read there whatever the quotes. For such names use Git Bash's
+  `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
+  which passes every name as typed.
 
 Forge already set up inside WSL keeps working there, and `forge open` there
 now opens the page in the Windows browser.
