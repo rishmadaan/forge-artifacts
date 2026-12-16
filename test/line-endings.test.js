@@ -58,6 +58,19 @@ const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" 
     assert.strictEqual(git(store, ["-c", "core.autocrlf=true", "status", "--porcelain"]), "", "this machine's copy is clean");
   });
 
+  await check("an engine checkout whose files git turned into CRLF (lib/pages.js, lib/icon.svg) stamps the same bytes as one with LF", () => {
+    const pages = require("../lib/pages.js");
+    const lib = path.join(tmp("crlf-engine"), "lib");
+    fs.mkdirSync(lib);
+    for (const f of ["pages.js", "icon.svg"]) fs.writeFileSync(path.join(lib, f), fs.readFileSync(path.join(__dirname, "..", "lib", f), "utf8").replace(/\r?\n/g, "\r\n"));
+    const crlf = require(path.join(lib, "pages.js"));
+    assert.ok(fs.readFileSync(path.join(lib, "pages.js")).includes(13) && crlf.injectMarkdownExport.toString().includes("\r\n"), "the copy really holds CRLF line ends");
+    const s = "<html><head><title>Line ends</title></head><body><p>x</p></body></html>";
+    const stamp = (p) => p.injectIcon(p.injectMarkdownExport(p.injectDarkToggle(s), null), null);
+    assert.strictEqual(stamp(crlf), stamp(pages), "the stamped page differs between a CRLF and an LF checkout");
+    assert.ok(!stamp(crlf).includes("\r"), "no CR byte in the stamped page");
+  });
+
   done();
 })().catch((e) => {
   console.error(e);
