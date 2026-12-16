@@ -59,9 +59,11 @@ Command Prompt and Git Bash. What differs:
 - Make pages with a text editor, the agent's own file tool, or PowerShell's
   `Set-Content`, never with `>`: Windows PowerShell writes UTF-16 that way,
   and Forge reads a page as UTF-8.
-- Keep the clone under their home folder (step 2's default): from a folder
-  outside it whose name holds a letter outside ASCII (such as `ë`), the
-  Command Prompt misreads `forge.cmd`.
+- Keep the clone under their home folder (step 2's default): there
+  `forge.cmd` names it through `%USERPROFILE%` and holds only plain letters.
+  From a folder outside it whose name holds a letter outside ASCII (such as
+  `ë`), the Command Prompt can misread `forge.cmd`, since it reads a batch
+  file in the console's code page.
 - In PowerShell, a file or page name with no space in it that holds `&`, `^`
   or a `%NAME%` pair reaches Forge changed, quoted or not: PowerShell hands
   it to `forge.cmd` without quotes, and the Command Prompt reads it.
