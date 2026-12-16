@@ -249,7 +249,7 @@ async function holdOpen(file, exclusive) {
     git(store, ["commit", "-qm", "an older store"]);
     let r = run(store, ["list"]);
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("missing line in .gitattributes: * -text"), r.err);
+    assert.ok(r.err.includes("missing line in .gitattributes: * -text") && r.err.includes("then clone the store again into a new folder here and run forge store <that folder>"), "the refusal carries the way on:\n" + r.err);
     fs.writeFileSync(path.join(store, ".gitattributes"), "* -text\n");
     git(store, ["add", ".gitattributes"]);
     git(store, ["commit", "-qm", "keep file bytes"]);

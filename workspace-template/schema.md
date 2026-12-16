@@ -85,11 +85,31 @@ so every page is byte-identical on every machine and a republish of an
 unchanged page stays unchanged. Added without a template version change:
 macOS and Linux need no migration. On Windows the loader refuses a store
 without this line, because a copy of it there may already have had its line
-endings changed. To bring an older store to Windows: on the machine where it
-lives, add the file with that one line, commit it
-(`git -C <store> commit -m "keep file bytes" -- .gitattributes`) and push it;
-then clone the store on Windows (a new clone; a copy cloned before then keeps
-changed line endings) and run `forge store <path>` there.
+endings changed.
+
+To bring an older store to Windows:
+
+1. Where the store already works (macOS, Linux or WSL), add the file and
+   save it to the store's history and remote:
+
+   ```
+   printf '* -text\n' > <store>/.gitattributes
+   git -C <store> add .gitattributes
+   git -C <store> commit -m "keep file bytes" -- .gitattributes
+   git -C <store> push
+   ```
+
+   (`git add` first: a new file is not tracked yet, and `git commit --
+   <path>` refuses an untracked one.) If the store already has a
+   `.gitattributes`, it was edited by hand, since Forge writes only this
+   line: replace its content with this one line, or ask whoever added the
+   other lines first; Forge supports a store whose file holds only this rule.
+2. On Windows, clone the store into a new folder, never one cloned before
+   step 1 (its files may already have changed line endings), and use it:
+   `git clone <the store's remote> "$HOME/forge-store"`, then
+   `forge store "$HOME/forge-store"`.
+3. Run `forge check` there. Keep any earlier copy on Windows until it says
+   `forge check OK`; then that earlier copy can go.
 
 ## Folders
 
