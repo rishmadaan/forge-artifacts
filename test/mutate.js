@@ -3364,7 +3364,7 @@ const MUTANTS = [
     replace: "const { PS } = cmd; const q = (s) => \"'\" + String(s).split(\"'\").join(\"'\\\\''\") + \"'\";",
     os: "win32",
     test: "windows.test.js",
-    expect: /PowerShell 5\.1 runs as printed a publish retry line carrying a path with a quote/,
+    expect: /PowerShell 5\.1 runs as printed, through an installed forge\.cmd, a publish retry line carrying a path with a quote/,
   },
   {
     id: "windows-full-path-name",

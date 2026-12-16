@@ -319,7 +319,7 @@ async function holdOpen(file, exclusive) {
 
   // Built by git's plumbing, since no Windows folder holds both names; then a
   // real clone, as a store moved here would be.
-  await check("a store holding two names that differ only in case (Logo.svg, logo.svg), cloned on Windows: git keeps one file, and the loader refuses the clone naming both; the store where it was made still lists both", () => {
+  await check("a store holding two names that differ only in case (Logo.svg, logo.svg), cloned on Windows: the clone's index lists both, one file is on disk, and the loader refuses the clone naming both", () => {
     const store = makeStore();
     const dir = "private/d/qzcasepair1/v1/";
     for (const [name, body] of [["Logo.svg", "upper"], ["logo.svg", "lower"]]) {
@@ -524,7 +524,10 @@ async function holdOpen(file, exclusive) {
     assert.ok(x.all.includes("nothing published yet"), "forge used the store the line names:\n" + x.all);
   });
 
-  await check("PowerShell 5.1 runs as printed a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html), said to be a PowerShell line, and forge receives that path exactly", () => {
+  // Through the installed forge.cmd, the way a person's PowerShell runs it (the
+  // launcher hands the line to the Command Prompt): the page is published from
+  // that path, so forge received it exactly.
+  await check("PowerShell 5.1 runs as printed, through an installed forge.cmd, a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html), said to be a PowerShell line, and forge publishes that file", () => {
     const store = path.join(tmp("ps"), "store");
     let r = run(store, ["init", store]);
     assert.strictEqual(r.status, 0, r.all);
@@ -535,12 +538,20 @@ async function holdOpen(file, exclusive) {
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("Pick a name that fits (in PowerShell):\n"), r.err);
     const line = r.err.split("\n").find((l) => /^\s+forge publish .* --name 'bad-name'$/.test(l)).trim();
-    const rec = path.join(tmp("rec"), "rec.js");
-    fs.writeFileSync(rec, "console.log(JSON.stringify(process.argv.slice(2)));\n");
-    const script = "function forge { & node '" + rec.split("'").join("''") + "' @args }\n" + line + "\nexit $LASTEXITCODE";
-    const x = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd: src.dir, encoding: "utf8" });
-    assert.strictEqual(x.status, 0, line + "\n" + x.stdout + x.stderr);
-    assert.deepStrictEqual(JSON.parse(x.stdout.trim()), ["publish", typed, "--name", "bad-name"], "as printed: " + line);
+    // forge installed in a scratch home (its user PATH a scratch file), its folder first on this terminal's PATH.
+    const home = tmp("pshome");
+    const homeEnv = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: path.join(home, "user-path.txt") };
+    const i = spawnSync(process.execPath, [path.join(path.dirname(FORGE), "install")], { env: { ...process.env, ...homeEnv }, encoding: "utf8" });
+    assert.strictEqual(i.status, 0, i.stdout + i.stderr);
+    const bin = path.join(home, ".local", "bin");
+    const script = "if ((Get-Command forge).Source -ne '" + path.join(bin, "forge.cmd").split("'").join("''") + "') { exit 9 }\n" + line + "\nexit $LASTEXITCODE";
+    const e = env(store, homeEnv);
+    for (const k of Object.keys(e)) if (/^path$/i.test(k)) delete e[k];
+    e.PATH = bin + ";" + process.env.PATH;
+    const x = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd: src.dir, encoding: "utf8", env: e });
+    assert.strictEqual(x.status, 0, "as printed, through forge.cmd: " + line + "\n" + x.stdout + x.stderr);
+    assert.ok(x.stdout.includes("published bad-name v1 (private)"), x.stdout + x.stderr);
+    assert.strictEqual(manifest(store).deliverables["bad-name"].source.split(/[\\/]/).slice(-2).join("\\"), typed, "the source forge recorded is the typed path");
   });
 
   await check("PowerShell 5.1 runs the printed one-run --token-name line, its placeholders filled in", () => {
