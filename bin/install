@@ -291,9 +291,9 @@ if (mode === "--check") {
   // Windows: the command runs from a new terminal only while its folder is on the user PATH.
   const onPath = WIN ? onUserPath() : true;
   if (onPath === true && WIN) console.log("user PATH: ok: " + BIN + (pathAdded ? " (added by bin/install)" : ""));
-  if (onPath === true && oldTerminal()) console.log(OLD_TERMINAL);
   else if (onPath === false) console.log("user PATH: MISSING: " + BIN + " is not on your user PATH, so a new terminal cannot find `" + command + "`; " + INSTALL + " adds it");
   else if (WIN) console.log("user PATH: NOT KNOWN: it could not be read: " + onPath);
+  if (onPath === true && oldTerminal()) console.log(OLD_TERMINAL);
   process.exit(onPath === true && states.every((l) => l.s === "ours" || skipped(l) || notLinked(l)) ? 0 : 1);
 }
 

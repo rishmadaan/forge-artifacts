@@ -264,6 +264,8 @@ function runInBash(file, args, opts = {}) {
       r = m.install([m.bin], ...args);
       assert.strictEqual(r.status, 0, r.out + r.err);
       assert.ok(!r.out.includes("this terminal was opened before"), (args[0] || "install") + " in a terminal with the folder on its PATH:\n" + r.out);
+      // One user PATH line, the true one (the old-terminal line once made a second, false one).
+      if (args[0] === "--check") assert.deepStrictEqual(r.out.split("\n").filter((l) => l.startsWith("user PATH: ")), ["user PATH: ok: " + m.bin + " (added by bin/install)"], r.out);
     }
   });
 
