@@ -75,10 +75,15 @@ These commands work as written in bash, zsh and Windows PowerShell.
    If that folder is already there (an earlier attempt), do not clone again:
    when `git -C "$HOME/forge-artifacts" remote get-url origin` prints this
    repository's address, bring the clone up to date with
-   `git -C "$HOME/forge-artifacts" pull --ff-only` and go on with it. If git
-   refuses that pull, or the folder holds something else, say so, and clone
-   into a new folder instead (for example `"$HOME/forge-artifacts-2"`, then
-   use that path below).
+   `git -C "$HOME/forge-artifacts" pull --ff-only`, then have git write every
+   file again exactly as committed (Git for Windows may have changed their
+   line endings in the earlier clone, and a pull rewrites only the files it
+   changes): `git -C "$HOME/forge-artifacts" rm -r -q --cached .`, then
+   `git -C "$HOME/forge-artifacts" reset -q --hard`. Those two discard any
+   edit made inside that folder, so ask first whether they changed anything
+   there. If git refuses the pull, or the folder holds something else, say
+   so, and clone into a new folder instead (for example
+   `"$HOME/forge-artifacts-2"`, then use that path below).
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
    If the agent already has Forge's `publish` skill from a plugin store (a
