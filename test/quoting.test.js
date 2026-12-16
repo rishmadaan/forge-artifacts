@@ -43,7 +43,27 @@ function spacedStore() {
 }
 const brandOn = (bare) => JSON.parse(git(bare, ["show", "main:config.json"])).brand.name;
 
+// A forge that records the arguments it received, as JSON, for a printed line run with it.
+const recBin = tmp("recbin");
+fs.writeFileSync(path.join(recBin, "rec.js"), "console.log(JSON.stringify(process.argv.slice(2)));\n");
+fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execPath + "' '" + path.join(recBin, "rec.js") + "' \"$@\"\n", { mode: 0o755 });
+
 (async () => {
+  await check("a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html) runs as printed in bash, and forge receives that path exactly", () => {
+    const store = path.join(tmp("hostile"), "store");
+    let r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    const src = makeSrc();
+    const typed = "O'Brien & Notes\\Plan.html";
+    src.page(typed, "Plan", "p");
+    r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
+    assert.strictEqual(r.status, 1, r.all);
+    const line = lineOf(r.err, /^\s+forge publish .* --name 'bad-name'$/);
+    const x = spawnSync("bash", ["-c", line], { cwd: src.dir, encoding: "utf8", env: { ...process.env, PATH: recBin + path.delimiter + process.env.PATH } });
+    assert.strictEqual(x.status, 0, line + "\n" + x.stderr);
+    assert.deepStrictEqual(JSON.parse(x.stdout), ["publish", typed, "--name", "bad-name"], "as printed: " + line);
+  });
+
   await check("config.json alone changed by hand: the refusal leads with the commit-and-push line, says no 'do not run git', and the line works as printed at a path with a space", () => {
     const { store, bare } = spacedStore();
     const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));

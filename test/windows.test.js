@@ -480,6 +480,25 @@ async function holdOpen(file, exclusive) {
     assert.ok(x.all.includes("nothing published yet"), "forge used the store the line names:\n" + x.all);
   });
 
+  await check("PowerShell 5.1 runs as printed a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html), said to be a PowerShell line, and forge receives that path exactly", () => {
+    const store = path.join(tmp("ps"), "store");
+    let r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    const src = makeSrc();
+    const typed = "O'Brien & Notes\\Plan.html";
+    src.page(typed, "Plan", "p");
+    r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("Pick a name that fits (in PowerShell):\n"), r.err);
+    const line = r.err.split("\n").find((l) => /^\s+forge publish .* --name 'bad-name'$/.test(l)).trim();
+    const rec = path.join(tmp("rec"), "rec.js");
+    fs.writeFileSync(rec, "console.log(JSON.stringify(process.argv.slice(2)));\n");
+    const script = "function forge { & node '" + rec.split("'").join("''") + "' @args }\n" + line + "\nexit $LASTEXITCODE";
+    const x = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd: src.dir, encoding: "utf8" });
+    assert.strictEqual(x.status, 0, line + "\n" + x.stdout + x.stderr);
+    assert.deepStrictEqual(JSON.parse(x.stdout.trim()), ["publish", typed, "--name", "bad-name"], "as printed: " + line);
+  });
+
   await check("PowerShell 5.1 runs the printed one-run --token-name line, its placeholders filled in", () => {
     const store = path.join(tmp("ps"), "store");
     let r = run(store, ["init", store]);

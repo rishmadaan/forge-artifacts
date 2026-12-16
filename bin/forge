@@ -65,9 +65,8 @@ if (!process.env.FORGE_INVOKED_AS) {
   process.env.FORGE_INVOKED_AS = /^[A-Za-z0-9._-]+$/.test(n) ? n : "forge";
 }
 const CMD = require(path.join(ENGINE, "lib", "command.js"))();
-const { shq } = require(path.join(ENGINE, "lib", "command.js"));
-// Said before a printed command line on Windows, where it is a PowerShell line (lib/command.js).
-const PS = process.platform === "win32" ? " (in PowerShell)" : "";
+// Said before a printed command line on Windows, where it is a PowerShell line (PS).
+const { shq, PS } = require(path.join(ENGINE, "lib", "command.js"));
 // Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
 const WIN = process.platform === "win32";
 
@@ -615,7 +614,7 @@ function cmdPublish(root, args) {
     lines.push(...superseded(d, r.version));
     lines.push("private: " + u.priv);
     // From the config of the commit reported: with no host, share would refuse.
-    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + name : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + name);
+    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + shq(name));
     else if (siteOk) lines.push("public: " + u.pub);
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
     // Worked out before the commit (core.publish), never by reading the source again.
@@ -672,7 +671,7 @@ function cmdUnshare(root, args) {
     // From the final entry, whatever the command found at its start (r.already).
     const fv = version ? d.versions.find((x) => x.n === Number(version)) : null;
     if (d.visibility === "shared" && (!version || (fv && !fv.takenDown))) {
-      raced = (version ? now + " v" + version : now) + " is public: another machine has since shared it; if the owner still wants it down, run: " + CMD + " unshare " + now + (version ? " --version " + version : "");
+      raced = (version ? now + " v" + version : now) + " is public: another machine has since shared it; if the owner still wants it down, run: " + CMD + " unshare " + shq(now) + (version ? " --version " + version : "");
       return { lines: [raced, ...renamed, "private: " + u.priv, ...(siteOk ? ["public: " + u.pub] : [])], priv: u.priv };
     }
     // A version marked on a page that is not shared: nothing public changed.

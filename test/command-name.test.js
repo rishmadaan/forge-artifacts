@@ -47,7 +47,7 @@ const WRONG = /(^|[^\w-])forge (publish|share|unshare|rename|list|check|regenera
     go(["share", "plan"], "finish with: forgee deploy", { env: { FORGE_TEST_THROW: "pushed" } });
     go(["list"], "master index:");
     src.page("plan.html", "Plan", "p2");
-    go(["publish", "plan.html"], "on yes:  forgee publish 'plan.html' --live", { cwd: src.dir });
+    go(["publish", "plan.html"], "forgee publish 'plan.html' --live", { cwd: src.dir });
     const none = forgee(path.join(tmp("none"), "x"), ["list"]);
     runs.push(["no store", none]);
     assert.ok(none.err.includes("forgee init") && none.err.includes("forgee store <path>"), none.err);

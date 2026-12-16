@@ -44,7 +44,27 @@ const COVERED = [
   ["lib/workspace.js", "git -C <store> add .gitattributes", { template: "<store> is the folder where the store already works" }],
 ];
 
+// One quoting function for every command forge prints (lib/command.js): a
+// second one is how a fix to the first missed the lines that used the other.
+// A line of source that quotes for a shell: the POSIX quote-in-quote, a quote
+// split out to be doubled or escaped, or a replace of quotes.
+const QUOTER = /'\\\\''|split\("'"\)|replace\(\/'\/g|"''"/;
+// bin/install's sq writes the Git Bash launcher's own text (a file, not a printed line).
+const QUOTER_EXEMPT = [["bin/install", "const sq = (s) => "]];
+
 (async () => {
+  await check("one quoting function: no line outside lib/command.js quotes for a shell, but the listed exemptions", () => {
+    const hits = [];
+    for (const f of SOURCES.filter((x) => x !== "lib/command.js")) {
+      fs.readFileSync(path.join(ENGINE, f), "utf8").split("\n").forEach((l, i) => {
+        if (/^\s*\/\//.test(l) || !QUOTER.test(l) || QUOTER_EXEMPT.some(([file, text]) => file === f && l.includes(text))) return;
+        hits.push(f + ":" + (i + 1) + ": " + l.trim());
+      });
+    }
+    assert.deepStrictEqual(hits, [], "quoting outside lib/command.js:\n" + hits.join("\n"));
+    assert.ok(QUOTER.test(fs.readFileSync(path.join(ENGINE, "lib", "command.js"), "utf8")), "the rule finds the quoting in lib/command.js itself");
+  });
+
   await check("every line the programs print that runs something other than forge is run as printed by a named check, or is a listed template", () => {
     const unlisted = [];
     const used = new Set();
