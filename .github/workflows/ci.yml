@@ -124,6 +124,10 @@ jobs:
           forge list; ok 'forge list'
           forge check; ok 'forge check'
           forge open hello; ok 'forge open'
+          # forge feedback, its copy by the real clip.exe on its own line (stderr).
+          $fb = forge feedback | Out-String; ok 'forge feedback'
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^Forge feedback' -or $fb -notmatch '(?m)^shell: likely Windows PowerShell \(from PSModulePath\)') { throw 'forge feedback: no block, or its shell line is not Windows PowerShell' }
           '@
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
@@ -151,6 +155,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "forge list exited $LASTEXITCODE" }
           forge check
           if ($LASTEXITCODE -ne 0) { throw "forge check exited $LASTEXITCODE" }
+          $fb = forge feedback | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "forge feedback exited $LASTEXITCODE" }
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^shell: likely PowerShell 7 \(from PSModulePath\)') { throw 'forge feedback: its shell line is not PowerShell 7' }
       - name: The same store from the Command Prompt
         shell: cmd
         run: |
@@ -158,6 +166,7 @@ jobs:
           call forge --version | findstr /b /c:"Forge " || exit /b 1
           call forge list || exit /b 1
           call forge check || exit /b 1
+          call forge feedback || exit /b 1
       - name: The same store from Git Bash, by the plain name
         shell: bash
         run: |
@@ -170,6 +179,9 @@ jobs:
           case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
           forge list
           forge check
+          fb="$(forge feedback)"
+          echo "$fb"
+          case "$fb" in *"shell: Git Bash (from MSYSTEM)"*) ;; *) echo "forge feedback: its shell line is not Git Bash"; exit 1 ;; esac
       # SETUP.md step 5's line for keeping a token as a user variable, as
       # written there, with the prompt for the token replaced by a fixed value.
       - name: SETUP.md's token line, in Windows PowerShell 5.1

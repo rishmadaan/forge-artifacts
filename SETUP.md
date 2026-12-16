@@ -12,6 +12,12 @@ Forge publishes HTML pages to a link site the person owns. A new page is
 private; one more command shares it. Read `README.md` in this repository, and
 `docs/reference.md` for each command in full, if you need detail.
 
+**If something goes wrong** and the person wants help, run `forge feedback`
+(before the command is installed: `node "$HOME/forge-artifacts/bin/forge" feedback`).
+It prints what someone helping needs, with no token and no page names, and
+copies it to the clipboard; the person pastes it, with a screenshot, where
+they ask for help.
+
 ## 1. Check the prerequisites
 
 macOS, Linux, or Windows 10 or 11, with:

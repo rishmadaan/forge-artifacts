@@ -83,6 +83,10 @@ publish elsewhere meanwhile.
    Claude's Artifact tool) unless the owner asks for that vendor's by name.
 
 Other commands: `forge list` (every page and its links), `forge check`.
+When a forge command fails and the owner wants to report it, run
+`forge feedback` and give them the block it prints (it holds no token and no
+page names; it is also copied to their clipboard), to paste, with a
+screenshot, where they ask for help.
 
 **Running it safely:**
 - Give every `forge` command a timeout of at least 10 minutes, and never stop it
