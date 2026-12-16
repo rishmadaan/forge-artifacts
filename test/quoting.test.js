@@ -11,6 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { check, done, run, git, tmp, env, makeSrc, FORGE, CONFIG } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("it runs printed commands with sh");
 
 const STOP = "Do not edit the store or run git in it; tell the owner and quote this message.";
 // A folder with forge on it, so a printed "forge ..." line runs this engine.

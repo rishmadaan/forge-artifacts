@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { check, done, tmp, ENGINE } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("macOS and Linux: links and a POSIX home folder; install-windows.test.js covers Windows");
 
 const INSTALL = path.join(ENGINE, "bin", "install");
 // pathDirs: folders put before /usr/bin:/bin on PATH (where a test's other "forge" lives).

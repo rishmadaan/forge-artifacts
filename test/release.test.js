@@ -11,6 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { check, done, tmp, git, env, ENGINE, treeState } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("scripts/release.sh is a bash script, run on Linux by the release workflow");
 
 const VLINE = /^const VERSION = "\d+\.\d+\.\d+";$/m;
 const BASE = "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-11-25\n\n- the first release\n\n[0.1.0]: https://example.invalid/v0.1.0\n";

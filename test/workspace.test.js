@@ -167,7 +167,7 @@ function expectRefused(store, problem) {
     assert.strictEqual(git(store, ["symbolic-ref", "--short", "HEAD"]), "main");
     assert.strictEqual(git(store, ["log", "--format=%s"]), "init: store from template v1");
     assert.deepStrictEqual(git(store, ["ls-files"]).split("\n").sort(), [
-      ".gitignore", "README.md", "TEMPLATE_VERSION", "config.example.json", "config.json", "manifest.json",
+      ".gitattributes", ".gitignore", "README.md", "TEMPLATE_VERSION", "config.example.json", "config.json", "manifest.json",
       "private/.gitkeep", "public/404.html", "public/_headers", "public/index.html", "schema.md",
     ]);
   });

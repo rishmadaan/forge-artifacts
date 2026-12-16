@@ -17,7 +17,7 @@ function home(opts = {}) {
   const h = tmp("storehome");
   const xdg = opts.xdg ? path.join(tmp("xdg"), "cfg") : null;
   const settings = path.join(xdg || path.join(h, ".config"), "forge", "settings.json");
-  const env = { ...process.env, ...GIT_ENV, HOME: h, FORGE_DEPLOY: "0" };
+  const env = { ...process.env, ...GIT_ENV, HOME: h, USERPROFILE: h, FORGE_DEPLOY: "0" };
   delete env.FORGE_WORKSPACE;
   delete env.FORGE_LOCK_HELD;
   delete env.FORGE_LOCK_FD;

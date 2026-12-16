@@ -10,6 +10,14 @@ const { spawnSync, spawn } = require("node:child_process");
 
 const ENGINE = path.resolve(__dirname, "..");
 const FORGE = path.join(ENGINE, "bin", "forge");
+const WIN = process.platform === "win32";
+
+// A test file or check that cannot run on this operating system says so on a
+// line of its own (run.js prints every SKIPPED line), never silently.
+function skipFile(why) {
+  console.log("SKIPPED " + path.basename(require.main.filename) + ": " + why);
+  process.exit(0);
+}
 
 // FORGE_TEST_KEEP_GOING=1 runs every check and reports each failure (for
 // showing a whole file's failing checks at once); by default the first
@@ -29,6 +37,11 @@ async function check(name, fn) {
   passed++;
   console.log("  ok - " + name);
 }
+// A check that cannot run on Windows, with the reason, printed there instead.
+check.notOnWindows = (why, name, fn) => {
+  if (!WIN) return check(name, fn);
+  console.log("SKIPPED on Windows: " + name + " (" + why + ")");
+};
 const done = () => {
   console.log(passed + " checks passed" + (failed ? ", " + failed + " failed" : ""));
   if (failed) process.exitCode = 1;
@@ -44,14 +57,19 @@ function tmp(prefix) {
   return d;
 }
 
-// Every child (bin/forge, git) gets a home folder this test run owns, and git
-// reads no global or system configuration (no owner identity, hooks or
-// aliases); the author is explicit.
+// Every child (bin/forge, git) gets a home folder this test run owns (HOME,
+// and USERPROFILE, which Node reads on Windows), and git reads no global or
+// system configuration (no owner identity, hooks or aliases); the author is
+// explicit. The Windows user PATH is a scratch file (lib/userpath.js), so no
+// child reads or changes the real one.
 const HOME = tmp("home");
 const GIT_ENV = {
-  HOME, XDG_CONFIG_HOME: path.join(HOME, ".config"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+  HOME, USERPROFILE: HOME, XDG_CONFIG_HOME: path.join(HOME, ".config"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
+  FORGE_TEST_USER_PATH: path.join(HOME, "user-path.txt"),
 };
+// The temp folder a child uses: TMPDIR on macOS and Linux, TEMP and TMP on Windows.
+const tempEnv = (dir) => ({ TMPDIR: dir, TEMP: dir, TMP: dir });
 
 // The children's temp folder (where forge makes its temporary worktrees) is one
 // this test run owns too, so a killed command's leftovers go with it.
@@ -60,7 +78,7 @@ function env(store, extra = {}) {
   const base = { ...process.env };
   delete base.FORGE_LOCK_HELD; // never inherit a lock claim from the shell running the tests
   delete base.FORGE_LOCK_FD;
-  return { ...base, ...GIT_ENV, TMPDIR: CHILD_TMP, FORGE_DEPLOY: "0", FORGE_WORKSPACE: store, ...extra };
+  return { ...base, ...GIT_ENV, ...tempEnv(CHILD_TMP), FORGE_DEPLOY: "0", FORGE_WORKSPACE: store, ...extra };
 }
 
 function run(store, args, opts = {}) {
@@ -163,8 +181,9 @@ function start(store, args, opts = {}) {
       const t = setTimeout(() => bad(new Error("timed out waiting for " + re + "; output so far:\n" + all)), 20000);
       waiters.push({ re, ok: () => { clearTimeout(t); ok(); } });
     }),
-    // The process forge started to run the command under the lock.
-    holder: () => Number(require("node:child_process").execFileSync("pgrep", ["-P", String(c.pid)], { encoding: "utf8" }).trim()),
+    // The process that runs the command under the lock: the one forge
+    // started on macOS and Linux, forge itself on Windows (lib/lock.js).
+    holder: () => (WIN ? c.pid : Number(require("node:child_process").execFileSync("pgrep", ["-P", String(c.pid)], { encoding: "utf8" }).trim())),
   };
 }
 
@@ -181,4 +200,4 @@ function twoMachines(makeA = makeStore) {
   return { a, b, bare };
 }
 
-module.exports = { start, twoMachines, HOME, ENGINE, FORGE, check, done, tmp, run, runAsync, git, env, makeStore, makeSrc, manifest, treeState, CONFIG, GIT_ENV };
+module.exports = { start, twoMachines, HOME, ENGINE, FORGE, WIN, skipFile, tempEnv, check, done, tmp, run, runAsync, git, env, makeStore, makeSrc, manifest, treeState, CONFIG, GIT_ENV };

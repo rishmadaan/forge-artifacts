@@ -313,7 +313,7 @@ function identity(store) {
 
   const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
 
-  await check("lock: the writer holds the lock itself; killing it before it writes frees the store, and a competitor lands alone", async () => {
+  await check.notOnWindows("it names the holder with ps; windows.test.js checks taskkill /F on the writer", "lock: the writer holds the lock itself; killing it before it writes frees the store, and a competitor lands alone", async () => {
     const store = makeStore();
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
@@ -334,7 +334,7 @@ function identity(store) {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  await check("lock: killing the forge process that launched the writer does not unlock; a competitor waits, told who holds the lock", async () => {
+  await check.notOnWindows("on Windows no process launches the writer: forge holds the lock itself", "lock: killing the forge process that launched the writer does not unlock; a competitor waits, told who holds the lock", async () => {
     const store = makeStore();
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
@@ -355,7 +355,7 @@ function identity(store) {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  await check("lock: Ctrl-C while waiting changes nothing and releases the lock", async () => {
+  await check.notOnWindows("it sends SIGINT to a process group", "lock: Ctrl-C while waiting changes nothing and releases the lock", async () => {
     const store = makeStore();
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");

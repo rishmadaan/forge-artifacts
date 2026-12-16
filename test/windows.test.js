@@ -1,0 +1,235 @@
+// Runnable test: node test/windows.test.js
+// Windows only (elsewhere it says so and stops): each mechanism Forge uses on
+// Windows in place of the macOS and Linux one, observed at its boundary.
+//  - the store lock: the writer holds it itself, a second writer waits or is
+//    refused (exit 75), and a writer killed with taskkill /F frees it;
+//  - recover --set-aside: git's index lock held open by another process is
+//    never moved;
+//  - npx and the secret command start with no shell: arguments with spaces,
+//    &, ^, % and quotes arrive as typed, and a deploy works from a store and
+//    a home folder whose paths have spaces;
+//  - the loader refuses a store without the line-ending rule;
+//  - forge init onto an empty folder works, and never replaces a file;
+//  - forge open hands the page's file:// link, spaces encoded, to Windows'
+//    own opener (a stand-in for rundll32.exe records it).
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
+const h = require("./helpers.js");
+const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, CONFIG, WIN, skipFile } = h;
+
+if (!WIN) skipFile("Windows only");
+
+const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
+const EXLOCK = 0x10000000;
+// A process that holds a file open (exclusively when asked) until killed.
+async function holdOpen(file, exclusive) {
+  const c = spawn(process.execPath, ["-e", "const fs = require('fs'); fs.openSync(process.argv[1], " + (exclusive ? "fs.constants.O_RDWR | fs.constants.O_CREAT | " + EXLOCK : "'r+'") + "); console.log('held'); setInterval(() => {}, 1000)", file], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((ok, bad) => { c.stdout.once("data", ok); c.once("exit", () => bad(new Error("the holder ended early"))); });
+  return { kill: () => new Promise((ok) => { c.once("exit", ok); spawnSync("taskkill", ["/F", "/PID", String(c.pid)]); }) };
+}
+
+(async () => {
+  await check("lock: the writer holds the store lock itself; a second writer is refused (75, nothing changed); taskkill /F on the writer frees the store, it wrote nothing, and a competitor lands alone", async () => {
+    const store = makeStore();
+    const src = makeSrc();
+    src.page("alpha.html", "Alpha", "a");
+    src.page("bravo.html", "Bravo", "b");
+    const head = git(store, ["rev-parse", "HEAD"]);
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:15000" } });
+    await a.waitFor(/forge-test: paused at before/);
+    const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
+    assert.strictEqual(refused.status, 75, refused.all);
+    assert.ok(refused.err.includes("forge: refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again"), refused.err);
+    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
+    const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
+    assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+    await a.closed;
+    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "10" } });
+    assert.strictEqual(b.status, 0, b.all);
+    await new Promise((r) => setTimeout(r, 300)); // anything the killed writer could still do
+    assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed writer wrote nothing, the competitor landed");
+    assert.strictEqual(git(store, ["rev-list", "--count", head + "..HEAD"]), "1");
+    assert.strictEqual(run(store, ["check"]).status, 0);
+    assert.strictEqual(git(store, ["status", "--porcelain"]), "");
+  });
+
+  await check("lock: a writer that has to wait says so, naming no process, and runs once the holder ends; both land", async () => {
+    const store = makeStore();
+    const src = makeSrc();
+    src.page("alpha.html", "Alpha", "a");
+    src.page("bravo.html", "Bravo", "b");
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:3000" } });
+    await a.waitFor(/forge-test: paused at before/);
+    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir });
+    assert.strictEqual(b.status, 0, b.all);
+    assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\n"), b.err);
+    assert.ok(!/pid \d/.test(b.err), "no holder is named:\n" + b.err);
+    assert.strictEqual((await a.closed).status, 0);
+    assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
+    assert.strictEqual(git(store, ["status", "--porcelain"]), "");
+  });
+
+  await check("recover --set-aside never moves git's index lock while another process has it open, and moves it once that process has ended", async () => {
+    const store = makeStore();
+    const lock = path.join(store, ".git", "index.lock");
+    fs.writeFileSync(lock, "");
+    const holder = await holdOpen(lock, false);
+    let r;
+    try {
+      r = run(store, ["recover", "--set-aside"]);
+    } finally {
+      await holder.kill();
+    }
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("a process has git's index lock open in this copy of the store (Windows does not say which); nothing was set aside"), r.err);
+    assert.ok(fs.existsSync(lock), "the lock was not moved");
+    assert.ok(!fs.existsSync(path.join(store, ".git", "forge-hand-edits")), "nothing was set aside");
+    r = run(store, ["recover", "--set-aside"]);
+    assert.strictEqual(r.status, 0, r.all);
+    assert.ok(!fs.existsSync(lock), "the lock was moved");
+    const moved = (r.out.match(/kept at (.*)$/m) || [])[1];
+    assert.ok(moved && fs.existsSync(moved), r.out);
+  });
+
+  await check("npx starts with no shell: arguments with spaces, &, ^, %, quotes and a trailing backslash reach npm's npx-cli.js exactly as given", () => {
+    const bin = tmp("npxbin");
+    fs.writeFileSync(path.join(bin, "npx.cmd"), "@rem a stand-in: forge never runs this file\r\n");
+    const cli = path.join(bin, "node_modules", "npm", "bin", "npx-cli.js");
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    const rec = path.join(bin, "argv.json");
+    fs.writeFileSync(cli, "require('fs').writeFileSync(process.env.REC, JSON.stringify(process.argv.slice(2)));\n");
+    const was = process.env.PATH;
+    process.env.PATH = bin + path.delimiter + was;
+    let npx;
+    try {
+      npx = require("../lib/deploy.js").npxCommand();
+    } finally {
+      process.env.PATH = was;
+    }
+    assert.deepStrictEqual(npx, { file: process.execPath, pre: [cli] });
+    const weird = ["a b", "a&b", "x^y", "100%", "%PATH%", "say \"hi\" & bye", "C:\\dir with space\\", "'q'"];
+    const r = spawnSync(npx.file, [...npx.pre, "--yes", "pkg@latest", ...weird], { env: { ...process.env, REC: rec }, encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(rec, "utf8")), ["--yes", "pkg@latest", ...weird]);
+  });
+
+  await check("a deploy through the fake host works from a store, a home folder and a temp folder whose paths have spaces, & and %", async () => {
+    const host = await require("./fakehost.js").startFakeHost();
+    try {
+      const odd = path.join(tmp("odd"), "First R S & 100%");
+      const home = path.join(odd, "home");
+      const temp = path.join(odd, "temp");
+      fs.mkdirSync(home, { recursive: true });
+      fs.mkdirSync(temp, { recursive: true });
+      const store = path.join(odd, "my store");
+      const where = { HOME: home, USERPROFILE: home, TEMP: temp, TMP: temp, TMPDIR: temp };
+      let r = run(store, ["init", store], { env: where });
+      assert.strictEqual(r.status, 0, r.all);
+      fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, baseUrl: host.baseUrl("spaced"), host: { kind: "cloudflare-pages", project: "spaced", accountId: "a", tokenSecret: "FORGE_FAKE_HOST_TOKEN" } }, null, 2) + "\n");
+      git(store, ["commit", "-qam", "configure"]);
+      const src = path.join(home, "pages & notes");
+      fs.mkdirSync(src);
+      fs.writeFileSync(path.join(src, "plan.html"), "<html><head><title>Plan</title></head><body>p</body></html>");
+      r = run(store, ["publish", path.join(src, "plan.html")], { env: { ...where, ...host.env() } });
+      assert.strictEqual(r.status, 0, r.all);
+      r = run(store, ["share", "plan"], { env: { ...where, ...host.env() } });
+      assert.strictEqual(r.status, 0, r.all);
+      assert.match(r.out, /^public: /m, r.all);
+      const slug = manifest(store).deliverables.plan.slug;
+      const up = host.uploads(store);
+      assert.ok(up.length >= 1 && up[up.length - 1].files.includes("d/" + slug + "/index.html"), JSON.stringify(up).slice(0, 400));
+      assert.strictEqual(host.get(store, "/d/" + slug + "/").status, 200);
+    } finally {
+      host.stop();
+    }
+  });
+
+  await check("the secret command starts with no shell: a program (node) is read; a .cmd file is refused with the reason, never run", () => {
+    const cfg = tmp("cfg");
+    const dir = tmp("secret");
+    fs.writeFileSync(path.join(dir, "secret.js"), "process.stdout.write('value-for-' + process.argv[2])");
+    fs.writeFileSync(path.join(dir, "secret.cmd"), "@echo should-never-run\r\n");
+    const { readSecret } = require("../lib/secrets.js");
+    const was = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = cfg;
+    try {
+      const set = (cmd) => { fs.mkdirSync(path.join(cfg, "forge"), { recursive: true }); fs.writeFileSync(path.join(cfg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd })); };
+      set("node " + path.join(dir, "secret.js") + " {name}");
+      assert.deepStrictEqual(readSecret("FORGE_WIN_TEST_NAME"), { value: "value-for-FORGE_WIN_TEST_NAME" });
+      set(path.join(dir, "secret.cmd") + " {name}");
+      const r = readSecret("FORGE_WIN_TEST_NAME");
+      assert.strictEqual(r.value, null);
+      assert.match(r.why, /^could not be started \(\w+\); on Windows it must name a program \(\.exe\), not a \.cmd or \.bat file$/, r.why);
+    } finally {
+      if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = was;
+    }
+  });
+
+  await check("the loader refuses a store without the .gitattributes line (* -text), naming it; with it back, the store loads", () => {
+    const store = makeStore();
+    git(store, ["rm", "-q", ".gitattributes"]);
+    git(store, ["commit", "-qm", "an older store"]);
+    let r = run(store, ["list"]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("missing line in .gitattributes: * -text"), r.err);
+    fs.writeFileSync(path.join(store, ".gitattributes"), "* -text\n");
+    git(store, ["add", ".gitattributes"]);
+    git(store, ["commit", "-qm", "keep file bytes"]);
+    r = run(store, ["list"]);
+    assert.strictEqual(r.status, 0, r.all);
+  });
+
+  await check("init onto an empty folder makes the store there; init onto a file refuses, and the file survives", () => {
+    const empty = path.join(tmp("init"), "empty");
+    fs.mkdirSync(empty);
+    let r = run(empty, ["init", empty]);
+    assert.strictEqual(r.status, 0, r.all);
+    assert.ok(fs.existsSync(path.join(empty, "manifest.json")) && fs.existsSync(path.join(empty, ".gitattributes")));
+    const file = path.join(tmp("init"), "taken");
+    fs.writeFileSync(file, "someone's file\n");
+    r = run(file, ["init", file]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.strictEqual(fs.readFileSync(file, "utf8"), "someone's file\n");
+  });
+
+  await check("forge open hands Windows' opener the page's file:// link with its spaces encoded, as one argument; its failure is exit 1 with the link to open by hand", () => {
+    const dir = tmp("opener");
+    const exe = path.join(dir, "rundll32.exe");
+    // A stand-in for rundll32.exe: this node under that name, which a preloaded
+    // script turns into a recorder (it does nothing in any other node).
+    try { fs.linkSync(process.execPath, exe); } catch { fs.copyFileSync(process.execPath, exe); }
+    const recorder = path.join(dir, "recorder.js");
+    const log = path.join(dir, "opened.log");
+    fs.writeFileSync(recorder, "if (require('path').basename(process.execPath).toLowerCase() === 'rundll32.exe') { require('fs').appendFileSync(process.env.FAKE_OPENER_LOG, JSON.stringify([require('path').basename(process.argv[1]), ...process.argv.slice(2)]) + '\\n'); process.exit(Number(process.env.FAKE_OPENER_CODE || 0)); }\n");
+    const opener = (code) => ({ PATH: dir + path.delimiter + process.env.PATH, NODE_OPTIONS: "--require \"" + recorder + "\"", FAKE_OPENER_LOG: log, FAKE_OPENER_CODE: String(code) });
+    const base = path.join(tmp("open"), "with space");
+    fs.mkdirSync(base);
+    const store = path.join(base, "store");
+    let r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    const src = makeSrc();
+    r = run(store, ["publish", src.page("plan.html", "Plan", "p")]);
+    assert.strictEqual(r.status, 0, r.all);
+    const slug = manifest(store).deliverables.plan.slug;
+    const link = pathToFileURL(path.join(store, "private", "d", slug, "index.html")).href;
+    assert.ok(link.includes("with%20space") && !link.includes(" "), link);
+    r = run(store, ["open", "plan"], { env: opener(0) });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.ok(r.out.includes("private: " + link), r.out);
+    const seen = () => fs.readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    for (let i = 0; i < 50 && !fs.existsSync(log); i++) spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 100)"]);
+    assert.deepStrictEqual(seen(), [["url.dll,FileProtocolHandler", link]]);
+    r = run(store, ["open", "plan"], { env: opener(1) });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("could not open a browser (rundll32.exe: exit 1); open the link above by hand"), r.err);
+  });
+
+  done();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

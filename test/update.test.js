@@ -229,8 +229,11 @@ function refused(e, args, re, file, store) {
     const store = path.join(tmp("upd-store"), "store");
     git(path.dirname(store), ["init", "-q", store]);
     const lockFile = path.join(store, ".git", "forge.lock");
-    // Holds the same OS lock the writing commands take, until killed.
-    const holder = spawn("perl", ["-MFcntl=:flock", "-e", 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\\n"; sleep 60', lockFile]);
+    // Holds the same OS lock the writing commands take, until killed: flock
+    // on macOS and Linux, an exclusive-sharing open on Windows (lib/lock.js).
+    const holder = process.platform === "win32"
+      ? spawn(process.execPath, ["-e", "const fs = require('fs'); fs.openSync(process.argv[1], fs.constants.O_RDWR | fs.constants.O_CREAT | 0x10000000); console.log('held'); setTimeout(() => {}, 60000)", lockFile])
+      : spawn("perl", ["-MFcntl=:flock", "-e", 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\\n"; sleep 60', lockFile]);
     await new Promise((resolve, reject) => {
       holder.stdout.on("data", (d) => String(d).includes("held") && resolve());
       holder.on("exit", () => reject(new Error("the lock holder ended early")));

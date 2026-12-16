@@ -7,6 +7,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { check, done, run, tmp, makeSrc } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("its stand-in secret commands are shell scripts; windows.test.js checks the secret command on Windows");
 const { startFakeHost } = require("./fakehost.js");
 
 const VALUE = "s3cr3t-VALUE-never-printed";

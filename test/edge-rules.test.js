@@ -16,6 +16,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { check, done, run, git, tmp, env, makeStore, makeSrc, manifest, start, twoMachines, FORGE } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("its stand-ins (a wrapped git, lsof, a /proc tree, printed commands run by sh) are POSIX shell scripts; windows.test.js checks the Windows open-file check");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
 

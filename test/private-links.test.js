@@ -67,7 +67,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.match(b.err, /privateBaseUrl/);
   });
 
-  await check("forge open <name> opens the private link in the default browser and prints it; an unknown name or a failed opener is exit 1", () => {
+  await check.notOnWindows("its stand-in openers are shell scripts; windows.test.js checks Windows' opener", "forge open <name> opens the private link in the default browser and prints it; an unknown name or a failed opener is exit 1", () => {
     const op = fakeOpener();
     const store = makeStore(NO_PRIVATE_BASE_URL);
     const src = makeSrc();
@@ -91,7 +91,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.match(r.err, /could not open a browser \((xdg-)?open: ENOENT\)/);
   });
 
-  await check("forge open with an opener still running after 5 s: exit 0, and stderr says it is not known whether a browser opened", () => {
+  await check.notOnWindows("its stand-in openers are shell scripts; windows.test.js checks Windows' opener", "forge open with an opener still running after 5 s: exit 0, and stderr says it is not known whether a browser opened", () => {
     const store = makeStore();
     const src = makeSrc();
     assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")]).status, 0);
@@ -103,7 +103,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.match(r.err, /still running after 5 s, so it is not known whether a browser opened; if none did, open the link above by hand/);
   });
 
-  await check("forge open with a privateBaseUrl opens that address", () => {
+  await check.notOnWindows("its stand-in openers are shell scripts; windows.test.js checks Windows' opener", "forge open with a privateBaseUrl opens that address", () => {
     const op = fakeOpener();
     const store = makeStore();
     const src = makeSrc();

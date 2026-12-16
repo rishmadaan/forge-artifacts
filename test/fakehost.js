@@ -1,7 +1,8 @@
 // A fake link site for tests: the real deploy path runs against it, with no
 // test mode inside the engine (so nothing in a store's config can select it).
 //
-// - A fake `npx` (put first on PATH) stands in for each host's CLI (wrangler,
+// - A fake `npx` (put first on PATH; on Windows npm's npx-cli.js beside a
+//   stand-in npx.cmd, as forge runs it there) stands in for each host's CLI (wrangler,
 //   vercel, netlify-cli), reading the arguments and environment that CLI's
 //   documentation names (lib/hosts/*.js cite them) and refusing a call that
 //   lacks its token or a required flag. It copies the folder it is asked to
@@ -154,6 +155,11 @@ async function startFakeHost() {
   const bin = path.join(root, ".bin");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "npx"), NPX, { mode: 0o755 });
+  // Windows: forge runs npm's npx-cli.js found beside npx.cmd (lib/deploy.js),
+  // so the stand-in is there; the npx.cmd itself is never run.
+  fs.writeFileSync(path.join(bin, "npx.cmd"), "@rem the fake host's stand-in; forge runs node_modules\\npm\\bin\\npx-cli.js beside it\r\n");
+  fs.mkdirSync(path.join(bin, "node_modules", "npm", "bin"), { recursive: true });
+  fs.writeFileSync(path.join(bin, "node_modules", "npm", "bin", "npx-cli.js"), NPX);
   const server = spawn(process.execPath, ["-e", SERVER, root], { stdio: ["ignore", "pipe", "inherit"] });
   const port = await new Promise((ok, bad) => {
     server.stdout.once("data", (d) => ok(Number(String(d).trim())));

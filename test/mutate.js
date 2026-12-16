@@ -3,7 +3,11 @@
 // that test to FAIL on the expected check. The real engine is never edited.
 //   node test/mutate.js            all mutants
 //   node test/mutate.js <id> ...   only those
-// Prints each mutant's failing check and its first error lines.
+//   node test/mutate.js --windows  the ones that concern Windows (os "win32",
+//                                  or windows: true), for a Windows machine
+// Prints each mutant's failing check and its first error lines. A mutant of a
+// Windows-only guard (os "win32") is reported SKIPPED elsewhere: its test
+// cannot run there.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -19,7 +23,8 @@ const RELEASE_TESTS = "\n# The tests run on exactly the commit to be tagged, and
 const MUTANTS = [
   {
     id: "lock",
-    what: "the store lock: write commands no longer re-launch under the OS lock",
+    what: "the store lock: write commands no longer re-launch under the OS lock (on Windows: no longer take it)",
+    windows: true,
     file: "bin/forge",
     find: "if (LOCKED.has(cmd) && !lock.weHoldIt(root)) {",
     replace: "if (false) {",
@@ -29,6 +34,7 @@ const MUTANTS = [
   {
     id: "lock-claim",
     what: "a command claiming the lock without holding it is no longer refused",
+    windows: true,
     file: "bin/forge",
     find: 'if (process.env.FORGE_LOCK_HELD) die("refusing: started as the lock holder',
     replace: 'if (false) die("refusing: started as the lock holder',
@@ -1299,9 +1305,10 @@ const MUTANTS = [
   {
     id: "init-target-taken",
     what: "a forge init whose target was filled meanwhile fails with a raw error instead of a refusal naming the target",
+    windows: true,
     file: "bin/forge",
-    find: "      if ([\"ENOTEMPTY\", \"EEXIST\", \"ENOTDIR\", \"EISDIR\"].includes(e.code)) die(",
-    replace: "      if (false) die(",
+    find: "      if ([\"ENOTEMPTY\", \"EEXIST\", \"ENOTDIR\", \"EISDIR\"].includes(e.code) || (e.code === \"EPERM\" && fs.existsSync(target))) die(taken);",
+    replace: "      if (false) die(taken);",
     test: "init-race.test.js",
     expect: /two inits at one nested absent target/,
   },
@@ -2382,7 +2389,7 @@ const MUTANTS = [
     id: "update-not-checkout",
     what: "forge update no longer refuses a copy that is not a git checkout",
     file: "bin/forge",
-    find: "if (!top.ok || fs.realpathSync(top.out) !== ENGINE) {",
+    find: "if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {",
     replace: "if (false) {",
     test: "update.test.js",
     expect: /update refuses a copy that is not its own git checkout/,
@@ -2391,7 +2398,7 @@ const MUTANTS = [
     id: "update-own-checkout",
     what: "forge update accepts a copy inside another repository, and would fetch and move that repository",
     file: "bin/forge",
-    find: "if (!top.ok || fs.realpathSync(top.out) !== ENGINE) {",
+    find: "if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {",
     replace: "if (!top.ok) {",
     test: "update.test.js",
     expect: /update refuses a copy that is not its own git checkout/,
@@ -2774,10 +2781,151 @@ const MUTANTS = [
     test: "release.test.js",
     expect: /release refuses a CHANGELOG section with no notes|changelog-section prints one section's notes/,
   },
+  {
+    id: "line-endings",
+    what: "a new store no longer carries the .gitattributes rule, so git changes its files' line endings under core.autocrlf",
+    file: "workspace-template/.gitattributes",
+    find: "* -text",
+    replace: "",
+    windows: true,
+    test: "line-endings.test.js",
+    expect: /under core\.autocrlf true, a folder page's files keep their bytes/,
+  },
+  {
+    id: "recover-kept-realpath",
+    what: "recover's sweep compares folders as git and the OS spell them again, so on Windows a kept temporary copy reads as stray and is removed",
+    file: "lib/git.js",
+    find: "const known = new Set(listed.map((p) => real(path.dirname(p))));\n  return fs.readdirSync(os.tmpdir()).filter((e) => e.startsWith(WT_MARK)).map((e) => path.join(os.tmpdir(), e))\n    .filter((p) => !known.has(real(p)) &&",
+    replace: "const known = new Set(listed.map((p) => path.dirname(p)));\n  return fs.readdirSync(os.tmpdir()).filter((e) => e.startsWith(WT_MARK)).map((e) => path.join(os.tmpdir(), e))\n    .filter((p) => !known.has(p) &&",
+    os: "win32",
+    test: "recover-kept.test.js",
+    expect: /an interrupted change recover cannot check is kept/,
+  },
+  {
+    id: "windows-lock-exclusive",
+    what: "Windows: the store lock file is opened without exclusive sharing, so a second writer opens it too",
+    file: "lib/lock.js",
+    find: "return fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_CREAT | EXLOCK);",
+    replace: "return fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_CREAT);",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /lock: the writer holds the store lock itself; a second writer is refused/,
+  },
+  {
+    id: "windows-lock-wait-limit",
+    what: "Windows: a writer waits for the lock without end, never refusing with exit 75",
+    file: "lib/lock.js",
+    find: "if ((Date.now() - t0) / 1000 >= wait) return",
+    replace: "if (false) return",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /lock: the writer holds the store lock itself; a second writer is refused/,
+  },
+  {
+    id: "windows-lock-claim",
+    what: "Windows: a process says it holds the lock without holding it, so the command runs unlocked",
+    file: "lib/lock.js",
+    find: "if (!held || held.file !== lockFile(root)) return false;",
+    replace: "return true;",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /lock: the writer holds the store lock itself; a second writer is refused/,
+  },
+  {
+    id: "windows-openby-exclusive",
+    what: "Windows: recover's open-file check opens git's index lock without exclusive sharing, so a file another process has open reads as free",
+    file: "lib/git.js",
+    find: "fd = fs.openSync(file, fs.constants.O_RDONLY | 0x10000000); // UV_FS_O_EXLOCK",
+    replace: "fd = fs.openSync(file, fs.constants.O_RDONLY);",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /recover --set-aside never moves git's index lock while another process has it open/,
+  },
+  {
+    id: "windows-openby-refusal",
+    what: "Windows: recover --set-aside moves git's index lock although another process has it open",
+    file: "lib/git.js",
+    find: "if (users.unnamed) return { refused:",
+    replace: "if (false) return { refused:",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /recover --set-aside never moves git's index lock while another process has it open/,
+  },
+  {
+    id: "windows-npx",
+    what: "Windows: npx is started by name again (npx.cmd, which Node starts only through a shell)",
+    file: "lib/deploy.js",
+    find: 'if (process.platform !== "win32") return { file: "npx", pre: [] };',
+    replace: 'return { file: "npx", pre: [] };',
+    os: "win32",
+    test: "windows.test.js",
+    expect: /npx starts with no shell/,
+  },
+  {
+    id: "windows-store-gitattributes",
+    what: "Windows: the loader no longer refuses a store without the .gitattributes rule",
+    file: "lib/workspace.js",
+    find: 'if (process.platform === "win32" && !keepsBytes(root)) {',
+    replace: 'if (false) {',
+    os: "win32",
+    test: "windows.test.js",
+    expect: /the loader refuses a store without the \.gitattributes line/,
+  },
+  {
+    id: "windows-init-file",
+    what: "Windows: forge init renames its store onto a file put at the target, replacing it",
+    file: "bin/forge",
+    find: "if (st && !st.isDirectory()) die(taken);",
+    replace: "if (false) die(taken);",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /init onto an empty folder makes the store there; init onto a file refuses, and the file survives/,
+  },
+  {
+    id: "windows-userpath-route",
+    what: "Windows: a user PATH write no longer reaches the route a test points it at",
+    file: "lib/userpath.js",
+    find: "if (t) return fs.writeFileSync(t, value);",
+    replace: "if (t) return;",
+    os: "win32",
+    test: "install-windows.test.js",
+    expect: /install writes the launcher, links the skill by junctions, adds the command folder to the user PATH once/,
+  },
+  {
+    id: "windows-userpath-own-entry",
+    what: "Windows: bin/install --uninstall removes the command folder from the user PATH even when it did not add it",
+    file: "bin/install",
+    find: "if (WIN && pathAdded) {\n    try {\n      console.log(userpath.remove(pathAdded)",
+    replace: "if (WIN) {\n    try {\n      console.log(userpath.remove(BIN)",
+    os: "win32",
+    test: "install-windows.test.js",
+    expect: /a command folder already on the user PATH is not added or recorded, and --uninstall leaves it there/,
+  },
+  {
+    id: "windows-launcher-ours",
+    what: "Windows: any forge.cmd counts as the installer's own launcher, so one it did not write is kept and reported as linked",
+    file: "bin/install",
+    find: 'return text === l.text ? "ours" : "foreign";',
+    replace: 'return text !== null ? "ours" : "foreign";',
+    os: "win32",
+    test: "install-windows.test.js",
+    expect: /install refuses a forge\.cmd it did not write, changing nothing/,
+  },
+  {
+    id: "windows-other-forge",
+    what: "Windows: another program's forge.cmd on PATH no longer counts, so this one takes the name forge",
+    file: "bin/install",
+    find: "if (LAUNCHER_MARK.test(text)) continue;\n        return p;",
+    replace: "continue;",
+    os: "win32",
+    test: "install-windows.test.js",
+    expect: /another program's forge\.cmd on PATH keeps its name/,
+  },
 ];
 
-const only = process.argv.slice(2);
-const list = only.length ? MUTANTS.filter((m) => only.includes(m.id)) : MUTANTS;
+const windowsSet = process.argv[2] === "--windows";
+const only = windowsSet ? [] : process.argv.slice(2);
+const list = windowsSet ? MUTANTS.filter((m) => m.os === "win32" || m.windows) : only.length ? MUTANTS.filter((m) => only.includes(m.id)) : MUTANTS;
 if (only.length && list.length !== only.length) {
   console.error("unknown mutant id; known: " + MUTANTS.map((m) => m.id).join(", "));
   process.exit(1);
@@ -2790,7 +2938,16 @@ process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
 
 let survived = 0;
+let skipped = 0;
+// The children's home folder on Windows (Node reads USERPROFILE there).
+const winHome = process.platform === "win32" ? fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-home-")) : null;
+if (winHome) process.on("exit", () => fs.rmSync(winHome, { recursive: true, force: true }));
 for (const m of list) {
+  if (m.os && m.os !== process.platform) {
+    console.log("mutant " + m.id + ": SKIPPED (its guard and test are " + m.os + " only)");
+    skipped++;
+    continue;
+  }
   copy = fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-" + m.id + "-"));
   fs.cpSync(ENGINE, copy, { recursive: true, filter: (src) => !/[/\\](\.git|workspace)$/.test(src) });
   const file = path.join(copy, m.file);
@@ -2807,7 +2964,7 @@ for (const m of list) {
   const scratch = path.join(copy, ".tmp");
   fs.mkdirSync(scratch);
   const run = m.test.endsWith(".py") ? "python3" : process.execPath;
-  const r = spawnSync(run, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, env: { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch } });
+  const r = spawnSync(run, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, env: { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(winHome ? { USERPROFILE: winHome, HOME: winHome } : {}) } });
   const out = (r.stdout || "") + (r.stderr || "");
   const failed = (out.match(/^ {2}not ok - (.*)$/m) || [])[1];
   const after = out.split(/^ {2}not ok - .*$/m)[1] || "";
@@ -2822,5 +2979,5 @@ for (const m of list) {
   } else console.log("  KILLED");
   fs.rmSync(copy, { recursive: true, force: true });
 }
-console.log(list.length + " mutants, " + (list.length - survived) + " killed, " + survived + " survived");
+console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
 process.exit(survived ? 1 : 0);
