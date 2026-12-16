@@ -13,14 +13,16 @@
 //  - the loader refuses a store without the line-ending rule;
 //  - forge init onto an empty folder works, and never replaces a file;
 //  - forge open hands the page's file:// link, spaces encoded, to Windows'
-//    own opener (a stand-in for rundll32.exe records it).
+//    own opener (a stand-in for rundll32.exe records it);
+//  - the commands forge prints for someone to run work as printed in
+//    Windows PowerShell 5.1 (quoting.test.js does the same in sh elsewhere).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const h = require("./helpers.js");
-const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, CONFIG, WIN, skipFile } = h;
+const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, CONFIG, WIN, skipFile } = h;
 
 if (!WIN) skipFile("Windows only");
 
@@ -299,6 +301,57 @@ async function holdOpen(file, exclusive) {
     r = run(store, ["open", "plan"], { env: opener(1) });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("could not open a browser (rundll32.exe: exit 1); open the link above by hand"), r.err);
+  });
+
+  // One printed line, run as printed in Windows PowerShell 5.1 (passed encoded,
+  // so nothing re-reads it on the way), with forge standing for this engine.
+  const ps = (line, store) => {
+    const script = "function forge { & node '" + FORGE.split("'").join("''") + "' @args }\n" + line + "\nexit $LASTEXITCODE";
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8", env: env(store) });
+    return { status: r.status, all: r.stdout + r.stderr };
+  };
+  await check("PowerShell 5.1 runs as printed the lines that commit a hand-edited config.json (two lines, no &&) in a store whose path holds a space, an apostrophe, & and %", () => {
+    const store = path.join(tmp("ps"), "Pat O'Brien & 100%", "store");
+    let r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
+    git(store, ["commit", "-qam", "configure"]);
+    const bare = path.join(tmp("remote"), "store.git");
+    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
+    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(store, ["remote", "add", "origin", bare]);
+    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, brand: { ...CONFIG.brand, name: "Own look" } }, null, 2) + "\n");
+    const src = makeSrc();
+    src.page("hello.html", "Hello", "hi");
+    r = run(store, ["publish", "hello.html"], { cwd: src.dir });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(!r.err.includes("&&"), r.err);
+    const lines = r.err.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
+    assert.strictEqual(lines.length, 2, r.err);
+    for (const l of lines) {
+      const x = ps(l, store);
+      assert.strictEqual(x.status, 0, l + "\n" + x.all);
+    }
+    assert.strictEqual(git(store, ["status", "--porcelain"]), "", "committed");
+    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "and pushed");
+    r = run(store, ["publish", "hello.html"], { cwd: src.dir });
+    assert.strictEqual(r.status, 0, r.all);
+  });
+
+  await check("PowerShell 5.1 runs the printed one-run --token-name line, its placeholders filled in", () => {
+    const store = path.join(tmp("ps"), "store");
+    let r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    const args = "--project p --account a --url https://p.example.invalid";
+    r = run(store, ["host", "cloudflare-pages", ...args.split(" "), "--token-name", "FORGE_PS_HINT_TOKEN"]);
+    assert.strictEqual(r.status, 1, r.all);
+    const hint = r.err.split("\n").find((l) => l.includes("$env:NAME = (<your secret command> NAME); forge host cloudflare-pages ... --token-name NAME"));
+    assert.ok(hint, r.err);
+    const line = hint.slice(hint.indexOf("$env:NAME")).split("<your secret command> NAME").join("Write-Output not-a-real-token").split("NAME").join("FORGE_PS_HINT_TOKEN").split(" ... ").join(" " + args + " ");
+    const x = ps(line, store);
+    assert.strictEqual(x.status, 0, line + "\n" + x.all);
+    assert.ok(x.all.includes("host set (dry run: not proven)"), x.all);
   });
 
   done();

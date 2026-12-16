@@ -7,7 +7,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
+const { check, done, run, git, makeSrc, twoMachines, WIN } = require("./helpers.js");
 
 (async () => {
   await check("commits the remote lacks: publish and sync refuse naming git -C <store> push, nothing changes; after the push, publish works", () => {
@@ -46,7 +46,8 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     let r = run(a, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     const q = require("../lib/command.js").shq(a); // quoted where a path needs it (a backslash, a space)
-    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with this line, then run the same command again:\n  git -C " + q + " commit -m \"store setting\" config.json && git -C " + q + " push"), r.err);
+    // Windows: two lines, since Windows PowerShell 5.1 has no && (windows.test.js runs them there).
+    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with " + (WIN ? "these lines" : "this line") + ", then run the same command again:\n  git -C " + q + " commit -m \"store setting\" config.json" + (WIN ? "\n  " : " && ") + "git -C " + q + " push"), r.err);
     git(a, ["checkout", "--", "config.json"]);
     fs.writeFileSync(path.join(a, "stray.txt"), "x");
     r = run(a, ["publish", "hello.html"], { cwd: src.dir });

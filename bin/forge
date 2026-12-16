@@ -66,6 +66,8 @@ if (!process.env.FORGE_INVOKED_AS) {
 }
 const CMD = require(path.join(ENGINE, "lib", "command.js"))();
 const { shq } = require(path.join(ENGINE, "lib", "command.js"));
+// Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
+const WIN = process.platform === "win32";
 
 // The two next steps every surface carries word for word (USAGE, docs/reference.md, the skill).
 
@@ -180,16 +182,17 @@ function refuseHandEdits(root) {
     // config.json is the one file a person edits by hand on purpose (the store's look, say).
     const lines = edits.split("\n");
     const config = lines.some((l) => /(^|\s)config\.json$/.test(l));
-    const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? " && git -C " + shq(root) + " push" : "");
+    const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? (WIN ? "\n  " : " && ") + "git -C " + shq(root) + " push" : "");
+    const lineWord = commit.includes("\n") ? "these lines" : "this line";
     const refusing = "refusing: this machine's copy of the store has changes no forge command made, so nothing was changed:\n" + indent(edits) + "\n";
     // Only config.json: the commit is the way on, so no "do not run git" before it.
     if (config && lines.length === 1) {
-      die(refusing + "if you changed config.json on purpose, commit it with this line, then run the same command again:\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
+      die(refusing + "if you changed config.json on purpose, commit it with " + lineWord + ", then run the same command again:\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
         "If not, tell the owner: forge never discards hand edits. " + CLEARING);
     }
     die(
       refusing + "forge never edits this machine's copy of the store by hand and never discards hand edits; tell the owner. " + CLEARING + " " + git.STOP +
-      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with this line (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : ""),
+      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with " + lineWord + " (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : ""),
     );
   }
   // Commits made here by hand (a config.json change, say) and not pushed:
@@ -993,7 +996,7 @@ function hostArgs(args) {
       die("refusing: the --token-name you gave is not set in the environment; nothing was changed. A name typed here is looked up in the environment only, never handed to the secretCommand: " +
         "if it were a token pasted by mistake, that would put it on another program's command line.\n" +
         "Two ways on: store the token under the default name " + adapter.tokenName + " (in the environment, or in the secret manager secretCommand reads) and leave --token-name out; " +
-        "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" " + CMD + " host " + kind + " ... --token-name NAME\n" +
+        (WIN ? "or put it in this terminal's environment first: $env:NAME = (<your secret command> NAME); " : "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" ") + CMD + " host " + kind + " ... --token-name NAME\n" +
         REVOKE + "\n" + guide);
     }
   }
@@ -1007,7 +1010,7 @@ function cmdHost(root, args) {
       die("refusing: the token name " + tokenName + " (the default for " + adapter.name + ")" +
         " resolves to no secret: it is not set in the environment" + (secret.why ? ", and the secretCommand " + secret.why : ", and no secretCommand is set in " + settings.file()) +
         "; nothing was changed. Store the token under that name first (in the environment, or in a secret manager read by secretCommand), check it by its length, then run this again" +
-        " (a variable added to a shell profile reaches only a new terminal, or export it here).\n" + guide);
+        (WIN ? " (a variable set for your account reaches only a new terminal, or set it in this one with $env:" + tokenName + ").\n" : " (a variable added to a shell profile reaches only a new terminal, or export it here).\n") + guide);
     }
   }
   // The host this run writes, to tell whether the commit reported still has it.
@@ -1135,7 +1138,7 @@ function cmdInit(args) {
       settings.write({ store: target });
     } catch (e) {
       die("NOT FINISHED: the store was created at " + target + ", but recording it in " + settings.file() + " failed (" + (e.code || e.message) + "), so forge does not use it yet.\n" +
-        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or set FORGE_WORKSPACE=" + shq(target), NOT_FINISHED);
+        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or " + (WIN ? "set it in this terminal: $env:FORGE_WORKSPACE = " : "set FORGE_WORKSPACE=") + shq(target), NOT_FINISHED);
     }
     console.log("recorded in " + settings.file() + ": forge uses this store from now on");
   }
@@ -1199,7 +1202,7 @@ function cmdUpdate(args) {
   // Real paths in the operating system's own form: git prints C:/... on Windows, and a temp folder may have a short name there.
   if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {
     die("refusing: this copy of Forge (" + ENGINE + ") is not a git checkout, so " + CMD + " update cannot update it; nothing was changed.\n" +
-      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run bin/install there, or download the latest release from " + RELEASES);
+      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run " + (WIN ? "node \"<that clone>\\bin\\install\"" : "bin/install") + " there, or download the latest release from " + RELEASES);
   }
   const f = spawnSync("git", ["fetch", "--quiet", "--tags", "origin"], { cwd: ENGINE, encoding: "utf8", timeout: 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (f.status !== 0) {
