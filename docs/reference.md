@@ -24,7 +24,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge host <kind> --project <p> [--account <id>] --url <https://...> [--token-name <NAME>] [--replace]` | Set the link site's host (`cloudflare-pages`, `vercel` or `netlify`), so pages can be shared. It deploys the link site and reads it back (exit 3 when not proven); a host already set needs `--replace` (see [forge host](#forge-host) below for its rules). |
 | `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty. |
 | `forge store [<path>]` | Print the store in use and where that came from (`FORGE_WORKSPACE`, the setting file, or the default). With a path: use that store from now on (recorded in your setting file); the folder must hold a store. |
-| `forge open <name>` | Print a page's private link and open it in the default browser (`open` on macOS, `xdg-open` elsewhere), waiting up to 5 seconds for that opener's answer. Exit 1 when the opener cannot be started or reports a failure; the link is printed to open by hand. Exit 0 when it reports success, or is still running after 5 seconds (some openers wait for the browser to close): then stderr says it is not known whether a browser opened. |
+| `forge open <name>` | Print a page's private link and open it in the default browser (`open` on macOS, `xdg-open` on Linux, Windows' own `rundll32 url.dll,FileProtocolHandler` on Windows and inside WSL, where the page opens in the Windows browser; that one answers once Windows has the link), waiting up to 5 seconds for that opener's answer. Exit 1 when the opener cannot be started or reports a failure; the link is printed to open by hand. Exit 0 when it reports success, or is still running after 5 seconds (some openers wait for the browser to close): then stderr says it is not known whether a browser opened. |
 | `forge update [--check]` | Update this copy of Forge to the latest release, when it is a git checkout (the folder `bin/forge` lives in). Needs no store: it never loads, locks or changes one; when it finds one, it only looks whether another forge command holds that store's lock. It fetches the tags of the remote it was cloned from (`git remote origin`) and takes the highest `vX.Y.Z` whose `bin/forge` at that tag says that version (a tag that says another is not a release: it is skipped, and `--check` names it on its own line); when none is newer than this copy, it says `Forge <version> is the latest release`. `--check` says `Forge <new> is available (you have <old>); update with: forge update` and lists the newer CHANGELOG headings, changing nothing. Without it, forge fast-forwards the checkout to the release tag, asks the updated `forge --version` for its version, and only when it prints the new one says `updated Forge <old> -> <new>` and the newer CHANGELOG sections (otherwise it says what it found and the `git reset --keep` line that goes back, exit 1), then what `bin/install --check` says (the command, and skill links made by `bin/install`, are links into this folder, so they update with it; a skill installed through a plugin store updates only through that store: `claude plugin update forge-artifacts@forge-artifacts`, `gemini extensions update forge-artifacts`, or `npx skills update`). Refused, changing nothing (exit 1): this copy is not its own git checkout (clone it again, or download a release); the remote it was cloned from (`git remote origin`) cannot be reached (the message ends with git's own first line, after `git said: `); a tracked file has an uncommitted change; this checkout has commits the release lacks; another forge command holds the store lock (run `forge update` again when it finishes). A command started in the second the files change may still load a mix of the two versions, so run `forge update` when no forge command is running. Exit codes: 0 up to date, checked or updated; 1 refused, the remote not reachable, or the updated copy not answering with its new version (above). |
 | `forge --version` | Print `Forge <version>`; how `bin/install` tells this tool from another program named `forge`. Not how an agent learns the command's name (see "The command's name" below). |
 
@@ -130,8 +130,8 @@ default is looked up in the environment only, never handed to `secretCommand`:
 a value typed on the command line never goes on another program's argument
 list, where a token pasted as the name would land. The argument checks and
 the environment check of a typed name need no store and run before the store
-is loaded and before the store lock is taken (the lock's perl program is
-started with the whole argument list); the default name's lookup runs after
+is loaded and before the store lock is taken (on macOS and Linux the lock's
+perl program is started with the whole argument list); the default name's lookup runs after
 the store is loaded, inside the lock, and hands `secretCommand` only that
 fixed name. And
 `--token-name` given to any other command is refused, so a refused value
@@ -213,6 +213,20 @@ changing nothing; a taken skill path is skipped with a note.
 | `--check` | Report, changing nothing: `ok:` or `MISSING:` for the command, `linked:`, `skipped:` (another tool's `publish` skill is there) or `not linked, by choice:` (`--no-skill`; it cannot tell a store's copy of Forge's skill from another tool's) for each skill link, then `command: <name>`. Exit 1 when something is missing. |
 | `--uninstall` | Remove only the links this installer made; leave anything else. |
 
+On Windows, where a link needs administrator rights, the command is a small
+launcher file, `~\.local\bin\forge.cmd` (or `forgee.cmd`), "ours" only when
+its text is exactly what this installer writes; the skill links are
+junctions, which need no administrator rights. The installer adds
+`~\.local\bin` to the user PATH (the folder list Windows keeps for the
+account, read and written as stored, never with `setx`) when it is missing
+there, records that in the setting file (`"pathAdded"`), and says that only a
+terminal opened afterwards finds the command. `--check` also reports
+`user PATH: ok:` or `user PATH: MISSING:` (exit 1). `--uninstall` also removes
+that PATH entry, only when the installer recorded adding it, leaving every
+other entry as written. Run it as `node <clone>/bin/install` in PowerShell:
+typed without `node`, PowerShell hands the extensionless file to Windows,
+which does not run it.
+
 The choices are kept in the forge setting file (`$XDG_CONFIG_HOME/forge/settings.json`,
 else `~/.config/forge/settings.json`). `forge update` runs `bin/install --check`
 only, so it reports the links and changes none.
@@ -261,7 +275,12 @@ changes Forge itself and has its own codes, in its row of the command table.
    file open, by pid and program name (`pid <n>: <program>`), never its
    command line. A program the command starts (git, the deploy) inherits the
    lock, so one left running keeps the store locked until it exits; the
-   waiting message names it.
+   waiting message names it. On Windows (no `exec`, no perl) the command
+   takes the lock itself: it opens the same lock file with exclusive sharing,
+   which Windows refuses to any second opener and releases when the process
+   ends by any means, so the lock still ends with the writer. Programs it
+   starts do not inherit it, and the waiting message names no process
+   (Windows does not say which holds a file open).
 2. Refuse when this machine's copy of the store has uncommitted changes, and
    list them. forge only ever changes its copy by fast-forward, so these are
    hand edits: forge never discards them; tell the owner. When `config.json`
@@ -370,7 +389,9 @@ lock as another user is not seen; that refusal says it is usually a
 short-lived git run and to run `forge recover --set-aside` again in a minute.
 On macOS forge asks lsof instead, run without root, and takes what lsof
 lists as the whole answer: other users' processes that lsof does not show
-never block set-aside there. Then run `forge sync`. Nothing is discarded: a
+never block set-aside there. On Windows forge opens the lock with exclusive
+sharing, which Windows grants only while no other process has it open; a
+refusal there cannot name the process. Then run `forge sync`. Nothing is discarded: a
 developer brings the changes back with `git stash apply --index
 refs/forge/hand-edits/<time>`. If the stash is made but naming it fails, the
 command exits 3 and prints the stash entry's commit: the hand edits are kept

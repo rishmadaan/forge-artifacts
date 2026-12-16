@@ -14,11 +14,11 @@ const read = (f) => fs.readFileSync(path.join(ENGINE, f), "utf8");
 const flat = (s) => s.replace(/\s+/g, " ");
 
 (async () => {
-  await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS and Linux only", () => {
+  await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS, Linux and Windows", () => {
     const r = flat(read("README.md"));
     for (const s of [
       "a private-by-default page publisher any AI agent can use",
-      "## Install", "macOS and Linux only", "bin/install",
+      "## Install", "macOS, Linux and Windows (in PowerShell, no WSL", "bin/install",
       "## Where the store lives", "FORGE_WORKSPACE", "~/.forge", "forge store <path>",
       "### `forge` or `forgee`", "bin/install --command forgee", "prints `Forge <version>`",
       "| `cloudflare-pages` |", "| `vercel` |", "| `netlify` |", "for real", "against a stand-in host only",
@@ -114,6 +114,17 @@ const flat = (s) => s.replace(/\s+/g, " ");
     };
     walk(ENGINE, "");
     assert.deepStrictEqual(hits, [], "labels found:\n" + hits.join("\n"));
+  });
+
+  await check("SETUP's install commands work as written in bash, zsh and Windows PowerShell: node runs bin/install, the path in double quotes from $HOME; Windows needs no perl and a new terminal", () => {
+    const s = flat(read("SETUP.md"));
+    const two = s.split("## 2. Install the command")[1].split("## 3.")[0];
+    assert.ok(two.includes('`git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`'), "the clone line");
+    for (const x of ['`node "$HOME/forge-artifacts/bin/install"`', '`node "$HOME/forge-artifacts/bin/install" --check`', '`node "$HOME/forge-artifacts/bin/install" --no-skill`']) assert.ok(two.includes(x), "step 2 lacks " + x);
+    assert.ok(!/`~\/forge-artifacts\/bin\/install/.test(two), "no bare ~/... path PowerShell would hand to Windows");
+    const win = s.split("### On Windows")[1].split("## 2.")[0];
+    for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", "bin/install --uninstall"]) assert.ok(s.includes(x), "SETUP lacks: " + x);
+    assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
   });
 
   await check("SETUP never has an agent run forge --version to learn the name (another program may own it): the installer's line or bin/install --check says it", () => {

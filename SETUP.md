@@ -14,70 +14,64 @@ private; one more command shares it. Read `README.md` in this repository, and
 
 ## 1. Check the prerequisites
 
-macOS or Linux, with:
+macOS, Linux, or Windows 10 or 11, with:
 
 - Node 22 or newer: `node --version` (it brings `npx`, which runs the host's
   upload tool).
-- git: `git --version`, with a name and email set, since every change to the
-  store is a git commit: `git config --global user.name` and
-  `git config --global user.email` must each print a value. If one is empty,
-  ask for it and set it with `git config --global user.name "Their Name"`
-  and `git config --global user.email "their@email"`.
-- perl: `perl -v` (the store lock uses it).
+- git: `git --version` (on Windows, Git for Windows), with a name and email
+  set, since every change to the store is a git commit:
+  `git config --global user.name` and `git config --global user.email` must
+  each print a value. If one is empty, ask for it and set it with
+  `git config --global user.name "Their Name"` and
+  `git config --global user.email "their@email"`.
+- On macOS and Linux, perl: `perl -v` (the store lock uses it there). Windows
+  needs no perl.
 
 If one is missing, help them install it with their system's usual package
-manager, then check again.
+manager (on Windows, the installers from nodejs.org and git-scm.com, or
+`winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`), then open a
+new terminal and check again.
 
 ### On Windows
 
-This version of Forge does not run in PowerShell or the Command Prompt.
-Running `bin/install` there prints nothing and installs nothing, so the first
-error is `forge` not being found, two steps later. On Windows, Forge runs
-inside WSL, Microsoft's Linux system for Windows:
+Forge runs in plain Windows PowerShell, the one Windows opens by default
+(PowerShell 7 and the Command Prompt work too); it needs no WSL. Every step
+below works there as written. Three things differ:
 
-1. Look for a WSL Linux that already has Forge before adding one, since an
-   earlier session may have set it up: `wsl -l -q` lists them, and for each
-   name `wsl -d <name> -- bash -lc 'ls -l ~/.local/bin/forge ~/.local/bin/forgee'`
-   shows where the installer's link points. A link into a Forge checkout's
-   `bin/forge` means Forge is there: use that Linux, run that checkout's
-   `bin/install --check` in it for the command's name and `forge store` for
-   its store, and go on from the first step not yet done there.
-2. If none has it, ask before adding one (it adds a Linux system and may need
-   a restart): `wsl --install -d Ubuntu`, then open it once to create its
-   user. If that shows no progress for several minutes and `Ubuntu` never
-   appears in `wsl -l -q`, try `wsl --install -d Ubuntu --web-download`.
-   If that stalls too, `wsl --import` brings in an official Ubuntu WSL image;
-   an imported one starts as root, so add a normal user and set it as the
-   default in `/etc/wsl.conf` (`[user]`, `default=<user>`).
-3. Do every step of this guide inside that Linux: open it with
-   `wsl -d <name>`, or run one command from Windows with
-   `wsl -d <name> -- bash -lc '<command>'`. Windows files are under `/mnt/c`
-   there: `C:\Users\you\page.html` is `/mnt/c/Users/you/page.html`.
-4. A `private:` link there is a file inside the Linux, which a Windows
-   browser cannot open as printed, and `forge open` has no browser to start.
-   Open a page in the Windows browser with
-   `explorer.exe "$(wslpath -w <file>)"`, where `<file>` is the link without
-   its `file://` start.
-5. The agents that will publish run on Windows, outside the Linux, so the
-   skill links `bin/install` makes inside it do not reach them. In step 6,
-   add this line to the paragraph you paste, so a later session neither
-   searches nor installs Forge a second time: `On this machine Forge runs in
-   WSL: run it as wsl -d <name> -- bash -lc '<command> ...', and open a
-   private: link with explorer.exe and wslpath -w.`
+- Type the install commands exactly as step 2 shows them: `node` first, then
+  the path in double quotes. Typed without `node`, PowerShell hands the file
+  `bin/install` to Windows, which does not run it, and nothing is installed.
+- `bin/install` writes the command as a small file, `forge.cmd`, into
+  `%USERPROFILE%\.local\bin`, and adds that folder to their user PATH (the
+  list of folders Windows keeps for their account); it says so when it does.
+  Only a terminal opened afterwards finds `forge`: after step 2, they close
+  the terminal and open a new PowerShell window (an editor's built-in
+  terminal needs the editor restarted). `bin/install --uninstall` removes
+  that folder from the user PATH again, only if it added it.
+- The skill folders are junctions, Windows' folder links, which need no
+  administrator rights.
+
+Forge already set up inside WSL keeps working there, and `forge open` there
+now opens the page in the Windows browser.
 
 ## 2. Install the command
 
+These commands work as written in bash, zsh and Windows PowerShell.
+
 1. Clone this repository somewhere they will keep it, for example
-   `git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts`.
-2. Run `~/forge-artifacts/bin/install`, then `~/forge-artifacts/bin/install --check`.
+   `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
+2. Run `node "$HOME/forge-artifacts/bin/install"`, then
+   `node "$HOME/forge-artifacts/bin/install" --check`.
    If the agent already has Forge's `publish` skill from a plugin store (a
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
-   `~/forge-artifacts/bin/install --no-skill` instead: it links the command
-   only, and records that choice so later runs keep it
+   `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
+   command only, and records that choice so later runs keep it
    (`bin/install --skill` links the skill again).
-3. If `--check` says `~/.local/bin` is not on `PATH`, add it to their shell
-   profile (for example `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`
-   or `~/.bashrc`) and open a new terminal.
+3. On macOS and Linux: if `--check` says `~/.local/bin` is not on `PATH`, add
+   it to their shell profile (for example `export PATH="$HOME/.local/bin:$PATH"`
+   in `~/.zshrc` or `~/.bashrc`) and open a new terminal. On Windows the
+   installer added it to the user PATH (`--check` says `user PATH: ok`); have
+   them open a new PowerShell window now, and run the steps below there.
 4. The command's name is the one the installer printed: `bin/install --check`
    says it on its line `command: <name>`. It is `forge`, or `forgee` when
    another program already owns the name `forge`. Do not find out by running
