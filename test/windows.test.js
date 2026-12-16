@@ -61,9 +61,9 @@ async function holdOpen(file, exclusive) {
   });
 
   // Forge killed with taskkill /F (no /T) while a program it started is still
-  // writing: a hook git started (with that git killed too, so only the hook
-  // runs on), or the upload tool the deploy started through a shell, as npm
-  // does. While it runs, no second writer may take the store.
+  // writing: its git, paused inside a commit (its pre-commit hook waits), or
+  // the upload tool the deploy started through a shell, as npm does. While it
+  // runs, no second writer may take the store.
   // Every process under pid, from Windows' process list.
   const under = (pid) => {
     const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.Name }"], { encoding: "utf8" });
@@ -75,7 +75,9 @@ async function holdOpen(file, exclusive) {
   };
   const until = (file, ms) => { for (let t = Date.now(); !fs.existsSync(file); ) { if (Date.now() - t > ms) throw new Error("never appeared: " + file); spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 100)"]); } };
   const fwd = (p) => p.split(path.sep).join("/");
-  await check("lock: a git hook still running after its forge and that git were killed keeps the store locked until it ends; the interrupted change was never made, and a later writer lands alone", async () => {
+  // Forge's own end, not its output's: a program it started may hold its output open.
+  const ended = (a) => new Promise((ok) => (a.c.exitCode !== null || a.c.signalCode !== null ? ok() : a.c.once("exit", ok)));
+  await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
@@ -91,27 +93,25 @@ async function holdOpen(file, exclusive) {
       until(mark, 30000);
       const gits = under(a.c.pid).filter((p) => /^git(\.exe)?$/i.test(p.name));
       assert.ok(gits.length >= 1, "the git that runs the hook: " + JSON.stringify(under(a.c.pid)));
-      // Ending forge can end the git it started first (Git for Windows' git.exe starts the real one), so "not found" is fine.
-      for (const p of [{ pid: a.c.pid }, ...gits]) {
-        const k = spawnSync("taskkill", ["/F", "/PID", String(p.pid)], { encoding: "utf8" });
-        assert.ok(k.status === 0 || /not found/.test(k.stdout + k.stderr), k.stdout + k.stderr);
-      }
-      await a.closed;
+      const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
+      assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+      await ended(a);
       const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-      assert.ok(gits.every((p) => !alive(p.pid)), "every git under the killed forge has ended");
+      assert.ok(gits.some((p) => alive(p.pid)), "a git forge started runs on after forge was killed");
       const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-      assert.strictEqual(refused.status, 75, "the hook still runs, so the store is still locked:\n" + refused.all);
+      assert.strictEqual(refused.status, 75, "that git still runs, so the store is still locked:\n" + refused.all);
       assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
     } finally {
       fs.writeFileSync(go, ""); // the hook ends, whatever happened above
     }
+    // That git finishes its commit, in the temporary copy only, and ends; then the store is free.
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "60" } });
     assert.strictEqual(b.status, 0, b.all);
-    assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed writer's change was never made; the later one landed");
+    assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed writer's change never reached the store; the later one landed");
     assert.strictEqual(git(store, ["log", "--format=%s", head + "..HEAD"]), "publish: bravo v1 (private)");
     const r = run(store, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: nothing was committed in it, so nothing was saved/m, r.all);
+    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
@@ -140,7 +140,7 @@ async function holdOpen(file, exclusive) {
       until(mark, 30000);
       const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
       assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-      await a.closed;
+      await ended(a);
       const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
       assert.strictEqual(refused.status, 75, "the upload tool still runs, so the store is still locked:\n" + refused.all);
       assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
