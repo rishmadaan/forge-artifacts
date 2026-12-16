@@ -338,7 +338,8 @@ jobs:
           # An agent that installs now, without SETUP.md's two Windows commands: the installer refuses and prints them.
           # Its output is read through node, as written (UTF-8, both streams), not through PowerShell's error records.
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          $out = @(node -e "const r = require('child_process').spawnSync(process.execPath, [process.argv[1]], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); process.exit(r.status)" "$HOME/forge-artifacts/bin/install")
+          $installer = [IO.Path]::Combine($HOME, 'forge-artifacts', 'bin', 'install')
+          $out = @(node -e "const r = require('child_process').spawnSync(process.execPath, [process.argv[1]], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); process.exit(r.status)" $installer)
           $code = $LASTEXITCODE
           $out | Write-Output
           if ($code -ne 1) { throw "the installer did not refuse the clone with CRLF line ends (exit $code)" }
