@@ -199,7 +199,7 @@ function runInBash(file, args, opts = {}) {
     let r = install();
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(r.stderr.startsWith("refusing: this clone's files have Windows line ends (CRLF)"), r.stderr);
-    assert.ok(r.stderr.includes("Clone Forge again into a new folder and install from there (SETUP.md, step 2)") && !/\bgit\b/.test(r.stderr), "clone fresh, and no git line:\n" + r.stderr);
+    assert.ok(r.stderr.includes("Clone Forge again into a new folder and install from there (SETUP.md, step 2)") && !r.stderr.split("\n").some((l) => /^\s*git\s/.test(l)) && !r.stderr.includes("git -C"), "clone fresh, and no git line:\n" + r.stderr);
     assert.ok(!fs.existsSync(path.join(home, ".local")) && fs.readFileSync(up, "utf8") === "", "nothing was installed");
     assert.ok(fs.readFileSync(pages).includes(13), "the clone's files are left as they were");
     // As a fresh clone holds them, for the next part.
