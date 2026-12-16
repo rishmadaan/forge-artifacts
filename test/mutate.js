@@ -3276,7 +3276,8 @@ const MUTANTS = [
     replace: "if (false) continue;",
     os: "win32",
     test: "install-windows.test.js",
-    expect: /another program's forge\.cmd on PATH keeps its name: this one installs as forgee; a Forge launcher on PATH is this tool/,
+    // Also caught by the old-terminal check, whose second install has this install's own launchers on PATH.
+    expect: /another program's forge\.cmd on PATH keeps its name: this one installs as forgee; a Forge launcher on PATH is this tool|a terminal opened before the install \(its PATH lacks the command folder\) is told so/,
   },
   {
     id: "windows-install-crlf",
