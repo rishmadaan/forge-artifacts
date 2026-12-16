@@ -28,29 +28,30 @@ jobs:
           FORGE_TEST_TAIL: "200"
           FORGE_TEST_KEEP_GOING: "1"
       # The documented install, in bash, from a home folder with a space in
-      # its path. On Windows this is Git Bash, where Node reads the home folder
-      # from USERPROFILE.
+      # its path; then bash runs the command by its plain name. On Windows this
+      # is Git Bash, where Node reads the home folder from USERPROFILE, and the
+      # user PATH is a scratch file (lib/userpath.js), never the runner's own.
       - name: The documented install commands, in bash
         shell: bash
         run: |
           set -e
           export HOME="$RUNNER_TEMP/bash home"
           mkdir -p "$HOME"
-          if [ "$RUNNER_OS" = Windows ]; then export USERPROFILE="$(cygpath -w "$HOME")"; fi
+          if [ "$RUNNER_OS" = Windows ]; then export USERPROFILE="$(cygpath -w "$HOME")" FORGE_TEST_USER_PATH="$RUNNER_TEMP/bash-user-path.txt"; fi
           git -C "$GITHUB_WORKSPACE" branch -f walk HEAD
           git clone --quiet --branch walk "$GITHUB_WORKSPACE" "$HOME/forge-artifacts"
           node "$HOME/forge-artifacts/bin/install"
           node "$HOME/forge-artifacts/bin/install" --check
-          # A fact for the record: does bash find the command by its plain name?
           export PATH="$HOME/.local/bin:$PATH"
-          if command -v forge; then echo "bash finds forge"; else echo "bash does not find forge by its plain name"; fi
-          if [ "$RUNNER_OS" = Windows ]; then forge.cmd --version; fi
+          printed="$(forge --version)"
+          echo "forge --version in bash: $printed"
+          case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
 
   # Windows, walked as a person would, in Windows PowerShell 5.1: a home folder
   # with spaces in its path, the documented commands, a new terminal (its PATH
   # read from the registry, as one opened from the Start menu gets it, with no
-  # perl on it), then the first commands. Then the same store from PowerShell 7
-  # and the Command Prompt.
+  # perl on it), then the first commands. Then the same store from PowerShell 7,
+  # the Command Prompt and Git Bash, each finding forge by its plain name.
   windows-walk:
     runs-on: windows-latest
     steps:
@@ -64,6 +65,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $walkHome = Join-Path $env:RUNNER_TEMP 'Pat Q Doe'
           New-Item -ItemType Directory $walkHome | Out-Null
+          # The later steps, the cleanup included, use this home folder and find forge.
+          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEDRIVE=$(Split-Path $walkHome -Qualifier)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEPATH=$(Split-Path $walkHome -NoQualifier)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          (Join-Path $walkHome '.local\bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           # A new PowerShell takes $HOME from HOMEDRIVE and HOMEPATH (5.1) or USERPROFILE (7); Node and git read these too.
           $env:USERPROFILE = $walkHome
           $env:HOMEDRIVE = Split-Path $walkHome -Qualifier
@@ -90,7 +96,9 @@ jobs:
           function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
           Write-Output "a new terminal: PowerShell $($PSVersionTable.PSVersion), home: $HOME"
           if (Get-Command perl -ErrorAction SilentlyContinue) { throw 'perl is on PATH; the walk must run without it' }
-          Write-Output ("forge is: " + (Get-Command forge).Source)
+          $src = (Get-Command forge).Source
+          Write-Output "forge is: $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
           forge init; ok 'forge init'
           Set-Location $HOME
           Set-Content -Path hello.html -Value '<html><head><title>Hello</title></head><body><p>Hello from Windows.</p></body></html>'
@@ -115,13 +123,12 @@ jobs:
           $browsers = Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.CommandLine -like "*$store*" }
           if (-not $browsers) { throw "forge open: no browser was started with the page in $store" }
           Write-Output ("forge open started the browser: " + ($browsers | Select-Object -First 1).CommandLine)
-          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "HOMEDRIVE=$env:HOMEDRIVE" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "HOMEPATH=$env:HOMEPATH" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          (Join-Path $walkHome '.local\bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - name: The same store from PowerShell 7
         shell: pwsh
         run: |
+          $src = (Get-Command forge).Source
+          Write-Output "PowerShell $($PSVersionTable.PSVersion): forge is $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
           forge list
           if ($LASTEXITCODE -ne 0) { throw "forge list exited $LASTEXITCODE" }
           forge check
@@ -130,9 +137,96 @@ jobs:
         shell: cmd
         run: |
           rem A script runs a .cmd with call, or stops after it (typed at the prompt, forge list works as it is).
+          call forge --version | findstr /b /c:"Forge " || exit /b 1
           call forge list || exit /b 1
           call forge check || exit /b 1
+      - name: The same store from Git Bash, by the plain name
+        shell: bash
+        run: |
+          set -e
+          echo "forge is: $(command -v forge)"
+          printed="$(forge --version)"
+          echo "forge --version: $printed"
+          case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
+          forge list
+          forge check
+      # SETUP.md step 5's line for keeping a token as a user variable, as
+      # written there, with the prompt for the token replaced by a fixed value.
+      - name: SETUP.md's token line, in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = (Select-String -Path SETUP.md -Pattern 'SetEnvironmentVariable\(''FORGE_CLOUDFLARE_TOKEN''').Line.Trim().Trim('`')
+          Write-Output "SETUP.md: $line"
+          $run = $line.Replace("Read-Host 'token' -AsSecureString", "ConvertTo-SecureString 'not-a-real-token' -AsPlainText -Force")
+          if ($run -eq $line) { throw "the prompt for the token was not found in the line" }
+          Invoke-Expression $run
+          $env:FORGE_CLOUDFLARE_TOKEN = [Environment]::GetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', 'User')
+          [Environment]::SetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', $null, 'User')
+          Write-Output ("the length check SETUP.md gives: " + $env:FORGE_CLOUDFLARE_TOKEN.Length)
+          if ($env:FORGE_CLOUDFLARE_TOKEN.Length -ne 16) { throw "the user variable does not hold the value typed" }
+      # What a name typed after forge reaches it as, through forge.cmd: a copy
+      # of the installed launcher that runs a recorder instead of bin/forge.
+      - name: What forge.cmd passes on, typed in PowerShell 5.1, PowerShell 7 and the Command Prompt
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'argv probe'
+          New-Item -ItemType Directory $bin -Force | Out-Null
+          Set-Content -Path (Join-Path $bin 'rec.js') -Value 'console.log(JSON.stringify(process.argv.slice(2)))'
+          $launcher = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge.cmd')
+          $target = '%USERPROFILE%\forge-artifacts\bin\forge'
+          if (-not $launcher.Contains($target)) { throw "the launcher does not name $target" }
+          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec.cmd') -Value $launcher.Replace($target, (Join-Path $bin 'rec.js'))
+          $env:Path = "$bin;$env:Path"
+          $ps = @'
+          $ErrorActionPreference = 'Continue'
+          Write-Output "PowerShell $($PSVersionTable.PSVersion)"
+          Write-Output ("  forge publish 'Q&A.html'    -> " + ((forgerec publish 'Q&A.html' 2>&1) -join ' | '))
+          Write-Output ("  forge publish a^b.html      -> " + ((forgerec publish a^b.html 2>&1) -join ' | '))
+          Write-Output ("  forge publish 'a^b.html'    -> " + ((forgerec publish 'a^b.html' 2>&1) -join ' | '))
+          Write-Output ("  forge publish 100%.html     -> " + ((forgerec publish 100%.html 2>&1) -join ' | '))
+          Write-Output ("  forge publish '%TEMP%.html' -> " + ((forgerec publish '%TEMP%.html' 2>&1) -join ' | '))
+          Write-Output ("  forge publish 'a b&c.html'  -> " + ((forgerec publish 'a b&c.html' 2>&1) -join ' | '))
+          '@
+          Set-Content -Path (Join-Path $bin 'typed.ps1') -Value $ps
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'typed.ps1')
+          pwsh -NoProfile -File (Join-Path $bin 'typed.ps1')
+          # The Command Prompt reads typed lines from its input as it reads them from the keyboard.
+          Write-Output "Command Prompt (typed at the prompt):"
+          "forgerec publish Q&A.html`r`nforgerec publish `"Q&A.html`"`r`nforgerec publish a^b.html`r`nforgerec publish `"a^b.html`"`r`nforgerec publish 100%.html`r`nforgerec publish %TEMP%.html`r`nforgerec publish `"%TEMP%.html`"`r`nexit`r`n" | cmd.exe /d /q 2>&1
+      # Forge starts npm's npx-cli.js with no shell (lib/deploy.js); this is
+      # what real npm then hands the package's program, from a local package
+      # whose program records its arguments.
+      - name: What real npm hands a package's program (npx, as forge starts it)
+        shell: pwsh
+        run: |
+          $js = @'
+          const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
+          const { npxCommand } = require(path.join(process.env.GITHUB_WORKSPACE, "lib", "deploy.js"));
+          const npx = npxCommand();
+          console.log("npx: " + JSON.stringify(npx));
+          for (const where of ["Pat Q Doe", "npm hop & 100% Q"]) {
+            const base = path.join(process.env.RUNNER_TEMP, where);
+            const pkg = path.join(base, "fixture pkg");
+            fs.mkdirSync(pkg, { recursive: true });
+            fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "forge-argv-fixture", version: "1.0.0", bin: { "forge-argv-fixture": "rec.js" } }));
+            fs.writeFileSync(path.join(pkg, "rec.js"), "#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.REC, JSON.stringify(process.argv.slice(2)));\n");
+            const rec = path.join(base, "argv.json");
+            const dir = path.join(base, "export dir");
+            fs.mkdirSync(dir, { recursive: true });
+            const args = [dir, "a&b", "x^y", "100%", "%PATH%", "say \"hi\" & bye", "C:\\dir with space\\"];
+            const r = spawnSync(npx.file, [...npx.pre, "--yes", pkg, ...args], { encoding: "utf8", env: { ...process.env, REC: rec, npm_config_cache: path.join(base, "npm cache"), npm_config_update_notifier: "false", npm_config_audit: "false", npm_config_fund: "false" } });
+            console.log("\nnpm cache and package under " + base + ": npx exit " + r.status + (r.stderr.trim() ? "\n  stderr: " + r.stderr.trim().split("\n").join("\n  stderr: ") : ""));
+            const got = fs.existsSync(rec) ? JSON.parse(fs.readFileSync(rec, "utf8")) : null;
+            if (!got) { console.log("  the program did not run"); continue; }
+            for (let i = 0; i < args.length; i++) console.log((got[i] === args[i] ? "  intact:  " : "  CHANGED: ") + JSON.stringify(args[i]) + (got[i] === args[i] ? "" : " -> " + JSON.stringify(got[i])));
+            if (got.length !== args.length) console.log("  it received " + got.length + " arguments: " + JSON.stringify(got));
+          }
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'npm-hop.js') -Value $js
+          node (Join-Path $env:RUNNER_TEMP 'npm-hop.js')
       - name: The installer's check, then uninstall removes only what it added
+        if: always()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -146,7 +240,95 @@ jobs:
           Write-Output "user PATH before the install: $before"
           Write-Output "user PATH after --uninstall:  $after"
           if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
-          if (Test-Path (Join-Path $bin 'forge.cmd')) { throw "the launcher is still there" }
+          if ((Test-Path (Join-Path $bin 'forge.cmd')) -or (Test-Path (Join-Path $bin 'forge'))) { throw "a launcher is still there" }
+
+  # The person whose first attempt failed: the old guide's clone is still in
+  # her home folder (here named with a letter outside ASCII). SETUP.md step 2
+  # brings that clone up to date instead of cloning again; then a new terminal
+  # finds forge from PowerShell, the Command Prompt and Git Bash.
+  windows-walk-earlier-clone:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: An earlier attempt's clone, brought up to date as SETUP.md step 2 says, in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $walkHome = Join-Path $env:RUNNER_TEMP ('Zo' + [char]0x00EB + ' Q')
+          New-Item -ItemType Directory $walkHome | Out-Null
+          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $env:USERPROFILE = $walkHome
+          $env:HOMEDRIVE = Split-Path $walkHome -Qualifier
+          $env:HOMEPATH = Split-Path $walkHome -NoQualifier
+          Remove-Item Env:HOME -ErrorAction SilentlyContinue
+          [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') | Set-Content -NoNewline -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          git -C $env:GITHUB_WORKSPACE branch -f walk HEAD
+          $node = Split-Path (Get-Command node).Source
+          $one = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          git config --global user.name "Walk Tester"; ok 'git config'
+          git config --global user.email "walk@example.invalid"; ok 'git config'
+          # The earlier attempt: the old guide's clone, checked out at the commit it had then, before
+          # Forge ran on Windows, so Git for Windows wrote its files with CRLF line ends (its install did nothing).
+          git clone --quiet --no-checkout --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
+          git -C "$HOME/forge-artifacts" reset --quiet --hard 4f6ce32; ok 'git reset'
+          if (Test-Path "$HOME/forge-artifacts/lib/userpath.js") { throw 'the earlier clone already runs on Windows' }
+          $pages = Join-Path $HOME 'forge-artifacts\lib\pages.js'
+          Write-Output ("the earlier clone's lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
+          # SETUP.md step 2, for a folder that is already there.
+          git -C "$HOME/forge-artifacts" remote get-url origin; ok 'git remote get-url'
+          git -C "$HOME/forge-artifacts" pull --ff-only; ok 'git pull --ff-only'
+          Write-Output ("after the pull, lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
+          git -C "$HOME/forge-artifacts" rm -r -q --cached .; ok 'git rm --cached'
+          git -C "$HOME/forge-artifacts" reset -q --hard; ok 'git reset --hard'
+          if ([IO.File]::ReadAllBytes($pages) -contains 13) { throw 'lib/pages.js still holds CR bytes' }
+          $dirty = git -C "$HOME/forge-artifacts" status --porcelain; ok 'git status'
+          if ($dirty) { throw "the clone is not clean: $dirty" }
+          Write-Output "the clone's files are as committed, and git status is clean"
+          node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          '@
+          $two = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "a new terminal: home: $HOME"
+          $src = (Get-Command forge).Source
+          Write-Output "forge is: $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
+          forge init; ok 'forge init'
+          Set-Location $HOME
+          Set-Content -Path hello.html -Value '<html><head><title>Hello</title></head><body><p>Hello again.</p></body></html>'
+          forge publish hello.html; ok 'forge publish'
+          forge list; ok 'forge list'
+          forge check; ok 'forge check'
+          cmd.exe /d /c "forge list"; ok 'forge list in the Command Prompt'
+          & 'C:\Program Files\Git\bin\bash.exe' -c 'forge list'; ok 'forge list in Git Bash'
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'one.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the install session failed" }
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ }) -join ';'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'two.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the new-terminal session failed" }
+      - name: Uninstall removes only what it added
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = Get-Content -Raw -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          node "$env:USERPROFILE/forge-artifacts/bin/install" --uninstall
+          if ($LASTEXITCODE -ne 0) { throw "--uninstall exited $LASTEXITCODE" }
+          $after = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
 
   # The guard mutants that concern Windows, on Windows: each guard removed must
   # fail its test there.
