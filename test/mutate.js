@@ -2917,7 +2917,8 @@ const MUTANTS = [
     replace: 'return { file: "npx", pre: [] };',
     os: "win32",
     test: "windows.test.js",
-    expect: /npx starts with no shell/,
+    // The deploy-lock check runs first and starts npm's npx-cli.js as forge does, so it fails first.
+    expect: /npx starts with no shell|lock: a deploy's upload tool, started by real npm/,
   },
   {
     id: "windows-store-gitattributes",
