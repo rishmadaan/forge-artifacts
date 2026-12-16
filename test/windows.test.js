@@ -3,8 +3,8 @@
 // Windows in place of the macOS and Linux one, observed at its boundary.
 //  - the store lock: the writer holds it itself, a second writer waits or is
 //    refused (exit 75), and a writer killed with taskkill /F frees it; a
-//    program the writer started that outlives it (a git hook, the deploy's
-//    upload tool) keeps the store locked until it ends;
+//    git the writer started that outlives it keeps the store locked until it
+//    ends;
 //  - recover --set-aside: git's index lock held open by another process is
 //    never moved;
 //  - npx and the secret command start with no shell: arguments with spaces,
@@ -60,9 +60,8 @@ async function holdOpen(file, exclusive) {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // Forge killed with taskkill /F (no /T) while a program it started is still
-  // writing: its git, paused inside a commit (its pre-commit hook waits), or
-  // the upload tool the deploy started through a shell, as npm does. While it
+  // Forge killed with taskkill /F (no /T) while the git it started is still
+  // writing, paused inside a commit (its pre-commit hook waits). While that git
   // runs, no second writer may take the store.
   // Every process under pid, from Windows' process list.
   const under = (pid) => {
@@ -114,42 +113,6 @@ async function holdOpen(file, exclusive) {
     assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
-  });
-
-  await check("lock: a deploy's upload tool still running after its forge was killed keeps the store locked until it ends", async () => {
-    // The fake host's server answers the read before the upload (a local address); the upload is this test's own.
-    const host = await require("./fakehost.js").startFakeHost(); // stopped when this test ends
-    const store = makeStore({ ...CONFIG, baseUrl: host.baseUrl("lockdeploy"), host: { ...CONFIG.host, project: "lockdeploy", tokenSecret: "FORGE_WIN_LOCK_TOKEN" } });
-    const src = makeSrc();
-    src.page("bravo.html", "Bravo", "b");
-    const dir = tmp("upload");
-    const mark = path.join(dir, "uploading");
-    const go = path.join(dir, "go");
-    // npm's own shape: npx-cli.js starts the package's tool through cmd.exe and waits for it.
-    const bin = path.join(dir, "bin");
-    const cli = path.join(bin, "node_modules", "npm", "bin", "npx-cli.js");
-    fs.mkdirSync(path.dirname(cli), { recursive: true });
-    fs.writeFileSync(path.join(bin, "npx.cmd"), "@rem a stand-in: forge never runs this file\r\n");
-    const tool = path.join(dir, "upload.js");
-    fs.writeFileSync(tool, "const fs = require('fs'); fs.writeFileSync(process.env.MARK, ''); const t = Date.now(); (function wait() { if (fs.existsSync(process.env.GO) || Date.now() - t > 120000) process.exit(1); setTimeout(wait, 100); })();\n");
-    fs.writeFileSync(cli, "process.exit(require('child_process').spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'node', process.env.TOOL], { stdio: 'inherit' }).status || 0);\n");
-    const env = { FORGE_DEPLOY: "1", FORGE_WIN_LOCK_TOKEN: "t", PATH: bin + path.delimiter + process.env.PATH, MARK: mark, GO: go, TOOL: tool, FORGE_READBACK_SECONDS: "1" };
-    const a = start(store, ["deploy"], { env });
-    const head = git(store, ["rev-parse", "HEAD"]);
-    try {
-      until(mark, 30000);
-      const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
-      assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-      await ended(a);
-      const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-      assert.strictEqual(refused.status, 75, "the upload tool still runs, so the store is still locked:\n" + refused.all);
-      assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
-    } finally {
-      fs.writeFileSync(go, ""); // the upload tool ends, whatever happened above
-    }
-    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "60" } });
-    assert.strictEqual(b.status, 0, b.all);
-    assert.deepStrictEqual(docs(store), { bravo: [1] });
   });
 
   await check("lock: a writer that has to wait says so, naming no process, and runs once the holder ends; both land", async () => {

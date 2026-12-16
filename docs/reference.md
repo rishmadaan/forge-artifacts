@@ -293,13 +293,13 @@ changes Forge itself and has its own codes, in its row of the command table.
    waiting message names it. On Windows (no `exec`, no perl) the command
    takes the lock itself: it opens the same lock file with exclusive sharing,
    which Windows refuses to any second opener and frees only when the last
-   handle to it closes. The programs it starts to write the store or its
-   remote (git, the deploy and the upload tool npm starts for it) are handed
-   that handle, so, as on macOS and Linux, one left running keeps the store
-   locked until it exits, even after the command was ended from Task
-   Manager. Unlike there, a program git itself starts (a hook, the push's
-   transport) is not handed it: one that outlives its own git too runs
-   unlocked. The waiting message names no process (Windows does not
+   handle to it closes. git, which the command starts to write the store
+   and its remote, is handed that handle, so, as on macOS and Linux, a git
+   left running keeps the store locked until it exits, even after the
+   command was ended from Task Manager. Unlike there, what git itself starts
+   (a hook, the push's transport) and the host's upload tool (npm starts it
+   through the Command Prompt) do not get it: one of them still running after
+   the command, and its git, were ended runs unlocked. The waiting message names no process (Windows does not
    say which holds a file open).
 2. Refuse when this machine's copy of the store has uncommitted changes, and
    list them. forge only ever changes its copy by fast-forward, so these are
