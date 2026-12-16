@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +24,130 @@ jobs:
           git config --global user.email "ci@example.invalid"
       - name: Test
         run: node test/run.js
+      # The documented install, in bash, from a home folder with a space in
+      # its path. On Windows this is Git Bash, where Node reads the home folder
+      # from USERPROFILE.
+      - name: The documented install commands, in bash
+        shell: bash
+        run: |
+          set -e
+          export HOME="$RUNNER_TEMP/bash home"
+          mkdir -p "$HOME"
+          if [ "$RUNNER_OS" = Windows ]; then export USERPROFILE="$(cygpath -w "$HOME")"; fi
+          git -C "$GITHUB_WORKSPACE" branch -f walk HEAD
+          git clone --quiet --branch walk "$GITHUB_WORKSPACE" "$HOME/forge-artifacts"
+          node "$HOME/forge-artifacts/bin/install"
+          node "$HOME/forge-artifacts/bin/install" --check
+
+  # Windows, walked as a person would, in Windows PowerShell 5.1: a home folder
+  # with spaces in its path, the documented commands, a new terminal (its PATH
+  # read from the registry, as one opened from the Start menu gets it, with no
+  # perl on it), then the first commands. Then the same store from PowerShell 7
+  # and the Command Prompt.
+  windows-walk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Walk the setup guide in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $walkHome = Join-Path $env:RUNNER_TEMP 'First R S'
+          New-Item -ItemType Directory $walkHome | Out-Null
+          # A new PowerShell takes $HOME from HOMEDRIVE and HOMEPATH (5.1) or USERPROFILE (7); Node and git read these too.
+          $env:USERPROFILE = $walkHome
+          $env:HOMEDRIVE = Split-Path $walkHome -Qualifier
+          $env:HOMEPATH = Split-Path $walkHome -NoQualifier
+          Remove-Item Env:HOME -ErrorAction SilentlyContinue
+          # The user PATH before the install, for the uninstall step to compare with.
+          [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') | Set-Content -NoNewline -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          git -C $env:GITHUB_WORKSPACE branch -f walk HEAD
+          $node = Split-Path (Get-Command node).Source
+          $one = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          node --version; ok 'node --version'
+          git --version; ok 'git --version'
+          git config --global user.name "Walk Tester"; ok 'git config'
+          git config --global user.email "walk@example.invalid"; ok 'git config'
+          # The guide clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
+          node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          '@
+          $two = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "a new terminal: PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          if (Get-Command perl -ErrorAction SilentlyContinue) { throw 'perl is on PATH; the walk must run without it' }
+          Write-Output ("forge is: " + (Get-Command forge).Source)
+          forge init; ok 'forge init'
+          Set-Location $HOME
+          Set-Content -Path hello.html -Value '<html><head><title>Hello</title></head><body><p>Hello from Windows.</p></body></html>'
+          forge publish hello.html; ok 'forge publish'
+          forge list; ok 'forge list'
+          forge check; ok 'forge check'
+          forge open hello; ok 'forge open'
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'one.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the install session failed" }
+          # A new terminal: PATH as Windows builds it for one (machine, then user, from the registry),
+          # with Node where its installer puts it and no folder that holds perl.
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'perl.exe')) }) -join ';'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'two.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the new-terminal session failed" }
+          Start-Sleep -Seconds 8
+          $store = Join-Path $walkHome '.forge'
+          $browsers = Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.CommandLine -like "*$store*" }
+          if (-not $browsers) { throw "forge open: no browser was started with the page in $store" }
+          Write-Output ("forge open started the browser: " + ($browsers | Select-Object -First 1).CommandLine)
+          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEDRIVE=$env:HOMEDRIVE" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEPATH=$env:HOMEPATH" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          (Join-Path $walkHome '.local\bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: The same store from PowerShell 7
+        shell: pwsh
+        run: |
+          forge list
+          if ($LASTEXITCODE -ne 0) { throw "forge list exited $LASTEXITCODE" }
+          forge check
+          if ($LASTEXITCODE -ne 0) { throw "forge check exited $LASTEXITCODE" }
+      - name: The same store from the Command Prompt
+        shell: cmd
+        run: |
+          forge list || exit /b 1
+          forge check || exit /b 1
+      - name: The installer's check, then uninstall removes only what it added
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = Get-Content -Raw -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          node "$env:USERPROFILE/forge-artifacts/bin/install" --check
+          if ($LASTEXITCODE -ne 0) { throw "--check exited $LASTEXITCODE" }
+          node "$env:USERPROFILE/forge-artifacts/bin/install" --uninstall
+          if ($LASTEXITCODE -ne 0) { throw "--uninstall exited $LASTEXITCODE" }
+          $after = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          $bin = Join-Path $env:USERPROFILE '.local\bin'
+          Write-Output "user PATH before the install: $before"
+          Write-Output "user PATH after --uninstall:  $after"
+          if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
+          if (Test-Path (Join-Path $bin 'forge.cmd')) { throw "the launcher is still there" }
+
+  # The guard mutants that concern Windows, on Windows: each guard removed must
+  # fail its test there.
+  windows-mutants:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Windows guard mutants
+        run: node test/mutate.js --windows
