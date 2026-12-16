@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync, spawn } = require("node:child_process");
-const { check, done, tmp, git, env, ENGINE, HOME } = require("./helpers.js");
+const { check, done, tmp, git, env, ENGINE, HOME, WIN, GIT_ENV } = require("./helpers.js");
 
 // The engine's files without its git folder, a store, or a test run's scratch
 // (entry by entry: the scratch folder may be inside the engine, and cpSync
@@ -218,10 +218,16 @@ function refused(e, args, re, file, store) {
     assert.match(r.err, /moved to v0\.2\.0 \([0-9a-f]{12}\), but the updated forge --version failed[\s\S]*a broken release[\s\S]*instead of printing Forge 0\.2\.0/);
     assert.ok(!/nothing was changed/.test(r.err), "the checkout did change");
     assert.strictEqual(head(e), o.second, "HEAD is where the message says");
-    const back = /git -C (\S+) reset --keep ([0-9a-f]{40})/.exec(r.err);
+    // The line as printed: a PowerShell line on Windows (it says so), sh's elsewhere.
+    const back = /To go back to [^:\n]*: (git -C .* reset --keep ([0-9a-f]{40}))$/m.exec(r.err);
     assert.ok(back, r.err);
     assert.strictEqual(back[2], was);
-    git(e, ["reset", "-q", "--keep", back[2]]);
+    assert.strictEqual(r.err.includes("(in PowerShell): git -C "), WIN, r.err);
+    const genv = { ...process.env, ...GIT_ENV };
+    const x = WIN
+      ? spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(back[1] + "\nexit $LASTEXITCODE", "utf16le").toString("base64")], { encoding: "utf8", env: genv })
+      : spawnSync("sh", ["-c", back[1]], { encoding: "utf8", env: genv });
+    assert.strictEqual(x.status, 0, back[1] + "\n" + x.stdout + x.stderr);
     assert.strictEqual(head(e), was, "the printed command goes back");
   });
 

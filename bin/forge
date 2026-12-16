@@ -66,6 +66,8 @@ if (!process.env.FORGE_INVOKED_AS) {
 }
 const CMD = require(path.join(ENGINE, "lib", "command.js"))();
 const { shq } = require(path.join(ENGINE, "lib", "command.js"));
+// Said before a printed command line on Windows, where it is a PowerShell line (lib/command.js).
+const PS = process.platform === "win32" ? " (in PowerShell)" : "";
 // Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
 const WIN = process.platform === "win32";
 
@@ -183,7 +185,8 @@ function refuseHandEdits(root) {
     const lines = edits.split("\n");
     const config = lines.some((l) => /(^|\s)config\.json$/.test(l));
     const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? (WIN ? "\n  " : " && ") + "git -C " + shq(root) + " push" : "");
-    const lineWord = commit.includes("\n") ? "these lines" : "this line";
+    // On Windows a printed line is for PowerShell (lib/command.js): it says so.
+    const lineWord = (commit.includes("\n") ? "these lines" : "this line") + PS;
     const refusing = "refusing: this machine's copy of the store has changes no forge command made, so nothing was changed:\n" + indent(edits) + "\n";
     // Only config.json: the commit is the way on, so no "do not run git" before it.
     if (config && lines.length === 1) {
@@ -201,8 +204,8 @@ function refuseHandEdits(root) {
   const ahead = git.aheadOfRemote(root);
   if (ahead) {
     die("refusing: this machine's copy of the store has " + ahead + " commit(s) its remote lacks (made outside forge, for example a config.json change), so nothing was changed. " +
-      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then run the same command again:\n  git -C " + shq(root) + " push\n" +
-      "If git refuses the push because the remote has moved on, put them on top of it first, then push:\n  git -C " + shq(root) + " pull --rebase");
+      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then run the same command again" + PS + ":\n  git -C " + shq(root) + " push\n" +
+      "If git refuses the push because the remote has moved on, put them on top of it first, then push" + PS + ":\n  git -C " + shq(root) + " pull --rebase");
   }
 }
 
@@ -996,7 +999,7 @@ function hostArgs(args) {
       die("refusing: the --token-name you gave is not set in the environment; nothing was changed. A name typed here is looked up in the environment only, never handed to the secretCommand: " +
         "if it were a token pasted by mistake, that would put it on another program's command line.\n" +
         "Two ways on: store the token under the default name " + adapter.tokenName + " (in the environment, or in the secret manager secretCommand reads) and leave --token-name out; " +
-        (WIN ? "or put it in this terminal's environment first: $env:NAME = (<your secret command> NAME); " : "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" ") + CMD + " host " + kind + " ... --token-name NAME\n" +
+        (WIN ? "or put it in this terminal's environment first (in PowerShell): $env:NAME = (<your secret command> NAME); " : "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" ") + CMD + " host " + kind + " ... --token-name NAME\n" +
         REVOKE + "\n" + guide);
     }
   }
@@ -1139,7 +1142,7 @@ function cmdInit(args) {
       settings.write({ store: target });
     } catch (e) {
       die("NOT FINISHED: the store was created at " + target + ", but recording it in " + settings.file() + " failed (" + (e.code || e.message) + "), so forge does not use it yet.\n" +
-        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or " + (WIN ? "set it in this terminal: $env:FORGE_WORKSPACE = " : "set FORGE_WORKSPACE=") + shq(target), NOT_FINISHED);
+        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or " + (WIN ? "set it in this terminal (in PowerShell): $env:FORGE_WORKSPACE = " : "set FORGE_WORKSPACE=") + shq(target), NOT_FINISHED);
     }
     console.log("recorded in " + settings.file() + ": forge uses this store from now on");
   }
@@ -1270,7 +1273,7 @@ function cmdUpdate(args) {
   if (ver.status !== 0 || said !== "Forge " + latest) {
     const why = ver.status === 0 ? "printed '" + said + "'" : "failed (" + (((ver.stderr || "").trim().split("\n").find((l) => /Error/.test(l))) || (ver.error ? ver.error.message : "exit " + ver.status)) + ")";
     die("this checkout of Forge moved to " + tag + " (" + short(target.out) + "), but the updated " + CMD + " --version " + why + " instead of printing Forge " + latest + ", so this copy of Forge may not work.\n" +
-      "To go back to " + VERSION + ": git -C " + shq(ENGINE) + " reset --keep " + was.out);
+      "To go back to " + VERSION + PS + ": git -C " + shq(ENGINE) + " reset --keep " + was.out);
   }
   console.log("updated Forge " + VERSION + " -> " + latest);
   for (const s of sections) console.log("\n" + s.text);

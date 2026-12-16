@@ -360,10 +360,34 @@ async function holdOpen(file, exclusive) {
 
   // One printed line, run as printed in Windows PowerShell 5.1 (passed encoded,
   // so nothing re-reads it on the way), with forge standing for this engine.
-  const ps = (line, store) => {
+  const ps = (line, store, cwd) => {
     const script = "function forge { & node '" + FORGE.split("'").join("''") + "' @args }\n" + line + "\nexit $LASTEXITCODE";
-    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8", env: env(store) });
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd, encoding: "utf8", env: env(store) });
     return { status: r.status, all: r.stdout + r.stderr };
+  };
+  // The same in Git Bash, for a line valid in both shells.
+  const BASH = (() => {
+    let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
+    while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
+    return path.join(d, "bin", "bash.exe");
+  })();
+  const gitBash = (line, store, cwd) => {
+    const r = spawnSync(BASH, ["-c", line], { cwd, encoding: "utf8", env: env(store) });
+    return { status: r.status, all: r.stdout + r.stderr };
+  };
+  // A store whose path holds a space, an apostrophe, & and %, with a bare remote.
+  const oddStore = () => {
+    const store = path.join(tmp("ps"), "Pat O'Brien & 100%", "store");
+    const r = run(store, ["init", store]);
+    assert.strictEqual(r.status, 0, r.all);
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
+    git(store, ["commit", "-qam", "configure"]);
+    const bare = path.join(tmp("remote"), "store.git");
+    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
+    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(store, ["remote", "add", "origin", bare]);
+    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+    return { store, bare };
   };
   await check("PowerShell 5.1 runs as printed the lines that commit a hand-edited config.json (two lines, no &&) in a store whose path holds a space, an apostrophe, & and %", () => {
     const store = path.join(tmp("ps"), "Pat O'Brien & 100%", "store");
@@ -392,6 +416,64 @@ async function holdOpen(file, exclusive) {
     assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "and pushed");
     r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 0, r.all);
+  });
+
+  await check("PowerShell 5.1 runs as printed the push and pull --rebase lines of the refusal for commits the remote lacks, in a store whose path holds a space, an apostrophe, & and %", () => {
+    const { store, bare } = oddStore();
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, brand: { ...CONFIG.brand, name: "Own look" } }, null, 2) + "\n");
+    git(store, ["commit", "-qam", "own look"]);
+    const src = makeSrc();
+    src.page("hello.html", "Hello", "hi");
+    let r = run(store, ["publish", "hello.html"], { cwd: src.dir });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("Push them first, then run the same command again (in PowerShell):") && r.err.includes("then push (in PowerShell):"), r.err);
+    const lines = r.err.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
+    assert.deepStrictEqual(lines.map((l) => l.split(" ").pop()), ["push", "--rebase"], r.err);
+    for (const l of lines) {
+      const x = ps(l, store);
+      assert.strictEqual(x.status, 0, l + "\n" + x.all);
+    }
+    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "pushed");
+    r = run(store, ["publish", "hello.html"], { cwd: src.dir });
+    assert.strictEqual(r.status, 0, r.all);
+  });
+
+  await check("the line recover --set-aside prints to bring hand edits back runs as printed in the store, in PowerShell 5.1 and in Git Bash", () => {
+    for (const [name, sh] of [["PowerShell", ps], ["Git Bash", gitBash]]) {
+      const store = makeStore();
+      fs.writeFileSync(path.join(store, "notes.txt"), "a hand edit\n");
+      const r = run(store, ["recover", "--set-aside"]);
+      assert.strictEqual(r.status, 0, r.all);
+      assert.ok(!fs.existsSync(path.join(store, "notes.txt")), "set aside");
+      const line = (r.out.match(/a developer brings it back with: (git stash apply --index \S+)$/m) || [])[1];
+      assert.ok(line, r.out);
+      const x = sh(line, store, store);
+      assert.strictEqual(x.status, 0, name + ": " + line + "\n" + x.all);
+      assert.strictEqual(fs.readFileSync(path.join(store, "notes.txt"), "utf8"), "a hand edit\n", name + ": the edit is back");
+    }
+  });
+
+  await check("PowerShell 5.1 runs as printed the line forge init prints when it cannot record the store, and forge then uses that store in that terminal", () => {
+    const cfg = tmp("cfg");
+    const dir = path.join(cfg, "forge");
+    fs.mkdirSync(dir);
+    const target = path.join(tmp("ps"), "Pat O'Brien & 100%", "pages");
+    // The setting file cannot be written: the folder denies this user writing in it.
+    const deny = spawnSync("icacls", [dir, "/deny", process.env.USERNAME + ":(W)"], { encoding: "utf8" });
+    assert.strictEqual(deny.status, 0, deny.stdout + deny.stderr);
+    let r;
+    try {
+      r = run(target, ["init", target], { env: { XDG_CONFIG_HOME: cfg, FORGE_WORKSPACE: "" } });
+    } finally {
+      spawnSync("icacls", [dir, "/remove:d", process.env.USERNAME]);
+    }
+    assert.strictEqual(r.status, 3, r.all);
+    const at = r.err.indexOf("set it in this terminal (in PowerShell): ");
+    assert.ok(at >= 0 && fs.existsSync(path.join(target, "manifest.json")), r.err);
+    const line = r.err.slice(at + "set it in this terminal (in PowerShell): ".length).split("\n")[0];
+    const x = ps(line + "\nforge list", "");
+    assert.strictEqual(x.status, 0, line + "\n" + x.all);
+    assert.ok(x.all.includes("nothing published yet"), "forge used the store the line names:\n" + x.all);
   });
 
   await check("PowerShell 5.1 runs the printed one-run --token-name line, its placeholders filled in", () => {
