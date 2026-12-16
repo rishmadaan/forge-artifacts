@@ -201,7 +201,8 @@ const onUserPath = () => {
     return e.message;
   }
 };
-const states = LINKS.map((l) => ({ ...l, s: state(l) }));
+// state() first: it marks an earlier text of ours (stale) on the entry it reads.
+const states = LINKS.map((l) => { const s = state(l); return { ...l, s }; });
 // The claude link reads as ours by its text alone; through another tool's
 // agents folder it serves that tool's skill, so it is that tool's: never
 // reported linked, never removed.

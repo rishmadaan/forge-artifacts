@@ -122,7 +122,8 @@ function runInBash(file, args, opts = {}) {
     fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho node-was-started\n");
     r = runInBash(m.shLauncher(), "--version", { first: fake });
     assert.strictEqual(r.status, 1, r.out + r.err);
-    assert.strictEqual(r.err, "forge: this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)\n");
+    // (bash may add warnings of its own on stderr)
+    assert.ok(r.err.split("\n").includes("forge: this is the Windows Forge, for Git Bash; to use Forge in this Linux, install it inside it (SETUP.md, step 2)"), r.err);
     assert.strictEqual(r.out, "", "nothing was started");
   });
 
@@ -278,10 +279,10 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(r.out.includes("another program named forge is on PATH: " + path.join(other, "forge.cmd")), r.out);
     assert.ok(ours(m.launcher("forgee")) && ours(m.shLauncher("forgee")) && !fs.existsSync(m.launcher("forge")));
-    const ours = machine();
-    assert.strictEqual(ours.install().status, 0);
+    const mine = machine();
+    assert.strictEqual(mine.install().status, 0);
     const m2 = machine();
-    r = m2.install([ours.bin]);
+    r = m2.install([mine.bin]);
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(fs.existsSync(m2.launcher("forge")) && !r.out.includes("another program"), r.out);
   });

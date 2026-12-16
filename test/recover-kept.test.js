@@ -60,7 +60,8 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const left = g.leftoverWorktrees(a);
     assert.strictEqual(left.length, 1, JSON.stringify(left));
     const folder = path.dirname(left[0].path);
-    assert.ok(fs.existsSync(folder) && fs.realpathSync(path.dirname(folder)) === fs.realpathSync(temp), "git's listing, as read, names the real folder: " + left[0].path);
+    // native: Windows' short folder names (RUNNER~1) resolved too.
+    assert.ok(fs.existsSync(folder) && fs.realpathSync.native(path.dirname(folder)) === fs.realpathSync.native(temp), "git's listing, as read, names the real folder: " + left[0].path);
     const commit = left[0].head;
     const files = treeState(left[0].path);
     assert.ok(files["manifest.json"], "the interrupted copy holds the store");
