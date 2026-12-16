@@ -35,6 +35,13 @@ of a date. Open an issue to suggest one, or to say which you need first.
   answer is lost, push to every push address, bring the checked-out branch
   up only when it is main, and say "kept off the link site" in `forge list`
   for a version marked before sharing.
+- [ ] **An unshare that a late upload cannot undo.** The store lock covers
+  one machine. If a share or deploy is cut off on one machine while its
+  upload is still running, and the page is unshared from another machine,
+  the late upload can finish last and put the page back on the link site
+  until the next deploy. Each deploy should carry the store revision it was
+  made from, and every command that reads the live site back should deploy
+  again when the site is older than the store.
 
 ## Later
 
