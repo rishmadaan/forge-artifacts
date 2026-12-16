@@ -1335,7 +1335,7 @@ function cmdFeedback(args) {
       if (c) command = c[1];
       else if (u) userPath = u[1];
       else if (/^note: .* is not on PATH; /.test(l)) notOnPath = true;
-      else if (/^this terminal was opened before the install/.test(l)) continue; // the line above says it
+      else if (/^this terminal was opened before the install/.test(l) || /^full path(?:, in [A-Za-z ]+)?: /.test(l)) continue; // said above, or a path
       else if (k) n.set(k[0], n.get(k[0]) + 1);
       else other++;
     }

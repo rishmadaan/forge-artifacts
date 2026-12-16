@@ -30,8 +30,9 @@ if (!WIN) skipFile("Windows only");
 const INSTALL = path.join(ENGINE, "bin", "install");
 const SYSTEM = [path.join(process.env.SystemRoot || "C:\\Windows", "System32"), path.dirname(process.execPath)];
 // One scratch machine: a home folder and a user PATH file holding `user` at the start.
-function machine(user = "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;") {
-  const home = tmp("winhome");
+function machine(user = "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;", sub = "") {
+  const home = sub ? path.join(tmp("winhome"), sub) : tmp("winhome");
+  fs.mkdirSync(home, { recursive: true });
   const up = path.join(home, "user-path.txt");
   fs.writeFileSync(up, user);
   const install = (...args) => {
@@ -263,6 +264,22 @@ function runInBash(file, args, opts = {}) {
       r = m.install([m.bin], ...args);
       assert.strictEqual(r.status, 0, r.out + r.err);
       assert.ok(!r.out.includes("this terminal was opened before"), (args[0] || "install") + " in a terminal with the folder on its PATH:\n" + r.out);
+    }
+  });
+
+  await check("the full-path lines the installer prints (install and --check) name the command it chose and run as printed, in PowerShell 5.1 and in Git Bash, from a home folder with a space and an apostrophe", () => {
+    const m = machine(undefined, "Pat O'Brien");
+    for (const args of [["--command", "forgee"], ["--check"]]) {
+      const r = m.install(...args);
+      assert.strictEqual(r.status, 0, r.out + r.err);
+      const ps = (r.out.split("\n").find((l) => l.startsWith("full path, in PowerShell: ")) || "").slice("full path, in PowerShell: ".length).trim();
+      const sh = (r.out.split("\n").find((l) => l.startsWith("full path, in Git Bash: ")) || "").slice("full path, in Git Bash: ".length).trim();
+      assert.ok(ps.endsWith("\\.local\\bin\\forgee.cmd'") && sh.endsWith("/.local/bin/forgee'"), r.out);
+      const script = ps + " --version\nexit $LASTEXITCODE";
+      let x = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8" });
+      assert.match(x.stdout, /^Forge \d+\.\d+\.\d+/, args[0] + ", PowerShell 5.1: " + ps + "\n" + x.stdout + x.stderr);
+      x = spawnSync(BASH, ["-c", sh + " --version"], { encoding: "utf8" });
+      assert.match(x.stdout, /^Forge \d+\.\d+\.\d+/, args[0] + ", Git Bash: " + sh + "\n" + x.stdout + x.stderr);
     }
   });
 

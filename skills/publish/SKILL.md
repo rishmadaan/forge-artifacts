@@ -26,9 +26,9 @@ or without a space, quoted or not; give such a name through Git Bash's
 `node "<the clone>/bin/install" --check` does not say it is installed), look
 for a Forge clone the owner already made (a folder holding `bin/install` and
 `SETUP.md`): two
-levels up from the target of `~/.local/bin/forge` or `~/.local/bin/forgee`
-(read the link with `readlink`; never run it; on Windows these are small
-files, `forge.cmd` and `forge` or `forgee.cmd` and `forgee`, whose
+levels up from the target of the command's link, `forge` or `forgee` in
+`~/.local/bin` (read the link with `readlink`; never run it; on Windows these
+are small files, `forge.cmd` and `forge` or `forgee.cmd` and `forgee`, whose
 `Forge checkout:` line names the clone itself, `%USERPROFILE%` standing for
 the home folder: read the file as text, never run it), or two levels up from this
 skill's real path, unless that is a folder kept by an agent's plugin or

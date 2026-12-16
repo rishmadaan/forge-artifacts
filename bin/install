@@ -55,7 +55,7 @@ const settings = require(path.join(ENGINE, "lib", "settings.js"));
 const BIN = path.join(HOME, ".local", "bin");
 const WIN = process.platform === "win32";
 const userpath = require(path.join(ENGINE, "lib", "userpath.js"));
-const { shq } = require(path.join(ENGINE, "lib", "command.js"));
+const { shq, q, qsh } = require(path.join(ENGINE, "lib", "command.js"));
 const INSTALL = "node " + shq(path.join(ENGINE, "bin", "install"));
 // Windows: this checkout's folder as the launchers name it, through
 // %USERPROFILE% when it is under the home folder, so a launcher there holds
@@ -265,6 +265,13 @@ const pathNote = () => {
   if (WIN) return;
   if (!(process.env.PATH || "").split(path.delimiter).includes(BIN)) console.log("note: " + BIN + " is not on PATH; add it so `" + command + "` runs from any folder");
 };
+// The command by its full path, for a shell that started before the install
+// or starts fresh for every command (an agent's): each line as that shell
+// runs it, naming the command this installer chose (forge or forgee).
+const fullPath = () => (WIN
+  ? ["full path, in PowerShell: & " + q(path.join(BIN, command + ".cmd")),
+    "full path, in Git Bash: " + qsh(path.join(BIN, command).replace(/^([A-Za-z]):\\/, (m, d) => "/" + d.toLowerCase() + "/").split("\\").join("/"))]
+  : ["full path: " + shq(path.join(BIN, command))]);
 if (mode === "--check") {
   // Each skill link is labelled linked or skipped, so a setup guide can tell
   // whether agents reading that folder get Forge's skill or another tool's.
@@ -279,6 +286,7 @@ if (mode === "--check") {
       (l.s === "ours" && l.stale ? " (an earlier installer's text; " + INSTALL + " rewrites it)" : ""));
   }
   console.log("command: " + command + (recorded ? " (recorded in " + settings.file() + ")" : ""));
+  if (states.slice(0, COMMAND.length).every((l) => l.s === "ours")) for (const l of fullPath()) console.log(l);
   pathNote();
   // Windows: the command runs from a new terminal only while its folder is on the user PATH.
   const onPath = WIN ? onUserPath() : true;
@@ -377,3 +385,4 @@ if (WIN) {
     if (oldTerminal()) console.log(OLD_TERMINAL);
   }
 }
+for (const l of fullPath()) console.log(l);

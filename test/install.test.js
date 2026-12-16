@@ -226,6 +226,21 @@ const OURS = {
     assert.strictEqual(settingsOf(home), null, "nothing to record");
   });
 
+  await check("the full-path line the installer prints (install and --check) names the command it chose and runs as printed in sh, from a home folder with a space and an apostrophe", () => {
+    const home = path.join(tmp("home"), "Pat O'Brien");
+    fs.mkdirSync(home);
+    for (const args of [["--command", "forgee"], ["--check"]]) {
+      const r = install(home, ...args);
+      assert.strictEqual(r.status, 0, r.out + r.err);
+      const lines = r.out.split("\n").filter((l) => l.startsWith("full path: "));
+      assert.strictEqual(lines.length, 1, r.out);
+      const line = lines[0].slice("full path: ".length);
+      assert.ok(line.endsWith("/.local/bin/forgee'"), line);
+      const x = spawnSync("sh", ["-c", line + " --version"], { encoding: "utf8" });
+      assert.match(x.stdout, /^Forge \d+\.\d+\.\d+/, args[0] + ": " + line + "\n" + x.stdout + x.stderr);
+    }
+  });
+
   await check("--command forge|forgee chooses explicitly and is recorded; anything else is refused", () => {
     let home = tmp("home");
     let r = install(home, "--command", "forgee");

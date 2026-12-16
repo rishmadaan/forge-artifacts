@@ -145,9 +145,12 @@ These commands work as written in bash, zsh and Windows PowerShell.
      (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
      `export PATH="$HOME/.local/bin:$PATH"`). If your shell starts fresh for
      every command (Claude Code's does), that is gone by the next one: run
-     forge by its full path instead, `~/.local/bin/forge` (in PowerShell
-     `& "$HOME\.local\bin\forge.cmd"`). Tell them that later agent sessions
-     find `forge` by its name once the agent is restarted.
+     forge by the full path the installer printed instead, on its line
+     `full path:` (on Windows, `full path, in PowerShell:` and
+     `full path, in Git Bash:`; `--check` prints them again). That line names
+     the command the installer chose, `forge` or `forgee`. Tell them that
+     later agent sessions find the command by its name once the agent is
+     restarted.
 4. The command's name is the one the installer printed:
    `node "$HOME/forge-artifacts/bin/install" --check` says it on its line
    `command: <name>`. It is `forge`, or `forgee` when

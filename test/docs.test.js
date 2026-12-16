@@ -160,6 +160,19 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
   });
 
+  // The command's full path depends on the name the installer chose (forge or
+  // forgee), so the guides never write it as a line to run: the installer
+  // prints it ("full path"), and the guides point there.
+  await check("SETUP, README and the skill never give the command's full path as a line to run; SETUP points at the installer's full path line", () => {
+    const RUNNABLE = /^(?:&\s*)?["']?(?:~|\$HOME|%USERPROFILE%)[\/\\]\.local[\/\\]bin[\/\\]forgee?(?:\.cmd)?["']?(?:\s|$)/;
+    const hits = [];
+    for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
+      for (const m of flat(read(f)).matchAll(/`([^`]+)`/g)) if (RUNNABLE.test(m[1])) hits.push(f + ": `" + m[1] + "`");
+    }
+    assert.deepStrictEqual(hits, [], "the command's full path written as a line to run:\n" + hits.join("\n"));
+    assert.ok(flat(read("SETUP.md")).includes("run forge by the full path the installer printed instead, on its line `full path:`"), "SETUP points at the installer's line");
+  });
+
   await check("SETUP never has an agent run forge --version to learn the name (another program may own it): the installer's line or bin/install --check says it", () => {
     const s = flat(read("SETUP.md"));
     assert.ok(!s.includes("forge --version") && !s.includes("forgee --version"), "SETUP runs --version");
