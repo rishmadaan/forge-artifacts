@@ -110,12 +110,12 @@ jobs:
           $zoe = 'Zo' + [char]0x00EB
           Set-Content -Encoding UTF8 -Path hello.html -Value "<html><head><title>Hello</title></head><body><p>Hello from Windows, $zoe.</p></body></html>"
           Set-Content -Path bare.html -Value $zoe
-          Write-Output ("a bare Set-Content writes $zoe as the bytes: " + (([IO.File]::ReadAllBytes((Join-Path $HOME 'bare.html')) | ForEach-Object { '{0:X2}' -f $_ }) -join ' '))
+          Write-Output ("a bare Set-Content writes $zoe as the bytes: " + (([IO.File]::ReadAllBytes((Join-Path $HOME 'bare.html')) | ForEach-Object { '{0:x2}' -f $_ }) -join ' '))
           forge publish hello.html; ok 'forge publish'
           $page = Get-ChildItem -Recurse -Filter index.html (Join-Path $HOME '.forge\private\d') | Select-Object -First 1
-          $hex = ([IO.File]::ReadAllBytes($page.FullName) | ForEach-Object { '{0:X2}' -f $_ }) -join ''
-          if (-not $hex.Contains('5A6FC3AB')) { throw "the published page does not hold $zoe as UTF-8" }
-          Write-Output "the published page holds $zoe as UTF-8 (5A 6F C3 AB), its first bytes: $($hex.Substring(0, 12))"
+          $hex = ([IO.File]::ReadAllBytes($page.FullName) | ForEach-Object { '{0:x2}' -f $_ }) -join ''
+          if (-not $hex.Contains('5a6fc3ab')) { throw "the published page does not hold $zoe as UTF-8" }
+          Write-Output "the published page holds $zoe as UTF-8 (bytes 5a 6f c3 ab), its first bytes: $($hex.Substring(0, 12))"
           forge list; ok 'forge list'
           forge check; ok 'forge check'
           forge open hello; ok 'forge open'

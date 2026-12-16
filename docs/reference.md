@@ -233,7 +233,10 @@ there, records that in the setting file (`"pathAdded"`), and says that only a
 terminal opened afterwards finds the command. `--check` also reports
 `user PATH: ok:` or `user PATH: MISSING:` (exit 1). `--uninstall` also removes
 that PATH entry, only when the installer recorded adding it, leaving every
-other entry as written.
+other entry as written. On Windows the installer refuses a clone whose
+`lib/pages.js` holds CRLF line ends (a clone made before Forge ran on
+Windows, then brought up to date with a pull), printing the two git lines
+that write every file again as committed (SETUP.md step 2).
 
 On Windows a deploy starts npm's `npx-cli.js` with Node itself, never through
 a shell, and npm hands the host's tool forge's arguments as given (checked
