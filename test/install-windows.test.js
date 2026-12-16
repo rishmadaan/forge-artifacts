@@ -143,17 +143,6 @@ function runInBash(file, args, opts = {}) {
     }
   });
 
-  await check("the Git Bash launcher for a clone at %USERPROFILE%\\forge-artifacts is exactly the fixture install.test.js puts on a Linux PATH", () => {
-    const home = tmp("winhome");
-    const engine = path.join(home, "forge-artifacts");
-    for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
-    const up = path.join(home, "user-path.txt");
-    fs.writeFileSync(up, "");
-    const r = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
-    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.strictEqual(fs.readFileSync(path.join(home, ".local", "bin", "forge"), "utf8"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture"), "utf8"));
-  });
-
   await check("a checkout under a home folder named with a letter outside ASCII, in a folder named with $ and a backtick: both launchers start it (the Command Prompt does not read the batch file as UTF-8)", () => {
     const home = path.join(tmp("winhome"), "Zo\u00eb Q");
     const engine = path.join(home, "forge $x `y`");
@@ -172,6 +161,17 @@ function runInBash(file, args, opts = {}) {
     r = runInBash(path.join(bin, "forge"), "--version", { env: { USERPROFILE: home } });
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
+  });
+
+  await check("the Git Bash launcher for a clone at %USERPROFILE%\\forge-artifacts is exactly the fixture install.test.js puts on a Linux PATH", () => {
+    const home = tmp("winhome");
+    const engine = path.join(home, "forge-artifacts");
+    for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
+    const up = path.join(home, "user-path.txt");
+    fs.writeFileSync(up, "");
+    const r = spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.strictEqual(fs.readFileSync(path.join(home, ".local", "bin", "forge"), "utf8"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture"), "utf8"));
   });
 
   await check("an earlier clone whose files have CRLF line ends (lib/pages.js among them) is refused, installing nothing; the two lines it prints, run as printed in PowerShell 5.1 from a folder named with an apostrophe, & and %, write the files again as committed; the installer's own line (--command forgee) runs as printed there too", () => {
