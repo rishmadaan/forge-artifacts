@@ -51,6 +51,8 @@ jobs:
           printed="$(forge --version)"
           echo "forge --version in bash: $printed"
           case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
+          # forge feedback with this runner's own clipboard tool, if it has one (pbcopy on macOS).
+          forge feedback
 
   # Windows, walked as a person would, in Windows PowerShell 5.1: a home folder
   # with spaces in its path, the documented commands, a new terminal (its PATH
