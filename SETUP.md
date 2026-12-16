@@ -13,10 +13,14 @@ private; one more command shares it. Read `README.md` in this repository, and
 `docs/reference.md` for each command in full, if you need detail.
 
 **If something goes wrong** and the person wants help, run `forge feedback`
-(before the command is installed: `node "$HOME/forge-artifacts/bin/forge" feedback`).
-It prints what someone helping needs, with no token and no page names, and
-copies it to the clipboard; the person pastes it, with a screenshot, where
-they ask for help.
+(when `forge` is not found, before the install or in a terminal opened before
+it: `node "$HOME/forge-artifacts/bin/forge" feedback`). It prints only
+versions, counts and yes/no facts, with no names, paths, tokens or error text,
+and never runs their secret command. It copies the block to the clipboard when
+the system has a clipboard tool, and its last line says whether it did; the
+person pastes it, with a screenshot of the error, where they ask for help. A
+helper who needs more asks for a screenshot of `forge check`, which the person
+reads before sending.
 
 ## 1. Check the prerequisites
 

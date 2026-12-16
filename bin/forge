@@ -103,8 +103,8 @@ const USAGE = `usage: ${CMD} <command> [args]
   store [<path>]                                 say which store forge uses and why; with a path, use that store from now on
   update [--check]                               update this copy of Forge (a git checkout) to the latest release;
                                                  --check only says whether a newer release exists. Needs no store.
-  feedback                                       print what someone helping you needs (versions, system, store, check;
-                                                 no token, no page names) and copy it to the clipboard
+  feedback                                       print what someone helping you needs (versions, counts and yes/no facts;
+                                                 no names, paths, tokens or error text) and copy it to the clipboard
 
 The store is FORGE_WORKSPACE, else the store named in ~/.config/forge/settings.json, else ~/.forge.
 FORGE_DEPLOY=0 makes deploys a dry run.
@@ -1173,41 +1173,84 @@ function cmdStore(args) {
 }
 
 // forge feedback: one block for whoever helps when something goes wrong,
-// printed, and copied to the clipboard when a clipboard tool takes it. It
-// only reads: no network, no lock. Never in it: a token or secret value, the
-// secret command, config.json beyond the host kind, page names, titles or
-// slugs (a count of pages only), environment variables beyond the shell's.
-// Each thing it cannot find out is a line saying so; it always exits 0.
+// printed, and copied to the clipboard when a clipboard tool takes it. Every
+// line is built from parts Forge writes itself: a fixed phrase, a version that
+// matches a version's shape, a count, or a yes/no fact. No error text, path,
+// name, token or config value ever reaches it, whatever goes wrong, so nothing
+// private can; the secret command is never run. A helper who needs more asks
+// for a screenshot of forge check, which the person reads before sending.
+// It only reads: no network, no lock. It always exits 0.
 function cmdFeedback(args) {
   if (args.length) die("usage: " + CMD + " feedback");
   const os = require("node:os");
   const { inWsl } = require(path.join(ENGINE, "lib", "opener.js"));
-  const first = (s) => String(s).trim().split("\n")[0];
+  // The installed command's name, as a fixed word.
+  let set = null;
+  try { set = settings.read(); } catch { /* the setting file line says why */ }
+  const NAME = (set && set.command === "forgee") || CMD === "forgee" ? "forgee" : "forge";
+  const code = (e) => (e && /^[A-Z][A-Z0-9_]*$/.test(e.code || "") ? e.code : "error");
+  const yn = (b) => (b ? "yes" : "no");
   const lines = ["Forge feedback"];
   const say = (k, f) => {
     let v;
-    try { v = f(); } catch (e) { v = "NOT KNOWN: " + first(e.message); }
+    try { v = f(); } catch (e) { v = "NOT KNOWN: " + (e instanceof settings.SettingsError ? e.kind : code(e)); }
     lines.push(k + ": " + v);
   };
   const run = (file, a) => spawnSync(file, a, { encoding: "utf8", timeout: 15000 });
   say("forge", () => {
     const top = git.git(ENGINE, ["rev-parse", "--show-toplevel"]);
-    if (!top.ok) return "Forge " + VERSION + ", commit NOT KNOWN: not a git checkout (" + first(top.err) + ")";
-    if (fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) return "Forge " + VERSION + ", commit NOT KNOWN: not its own git checkout";
-    return "Forge " + VERSION + ", commit " + git.git(ENGINE, ["rev-parse", "--short=12", "HEAD"]).out;
+    if (!top.ok) return "Forge " + VERSION + ", commit NOT KNOWN (not a git checkout)";
+    if (fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) return "Forge " + VERSION + ", commit NOT KNOWN (not its own checkout)";
+    const c = git.git(ENGINE, ["rev-parse", "--short=12", "HEAD"]).out;
+    return "Forge " + VERSION + ", commit " + (/^[0-9a-f]{12}$/.test(c) ? c : "NOT KNOWN (not read)");
   });
-  say("command", () => CMD);
+  say("command", () => (CMD === "forge" || CMD === "forgee" ? CMD : "other"));
+  // This terminal's own PATH (the one this process inherited), not the account's:
+  // a terminal opened before the install does not find the command.
+  say("this terminal finds " + NAME, () => {
+    const exts = WIN ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((e) => e.toLowerCase()) : [""];
+    const names = [...(WIN && process.env.MSYSTEM ? [NAME] : []), ...exts.map((e) => NAME + e)];
+    const mine = fs.realpathSync(path.join(ENGINE, "bin", "forge"));
+    const same = (a, b) => (WIN ? a.toLowerCase() === b.toLowerCase() : a === b);
+    for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+      if (!dir) continue;
+      for (const n of names) {
+        const p = path.join(dir, n);
+        try {
+          fs.accessSync(p, fs.constants.X_OK);
+          if (!fs.statSync(p).isFile()) continue;
+        } catch {
+          continue;
+        }
+        if (same(fs.realpathSync(p), mine)) return "yes, this Forge";
+        // On Windows: a launcher bin/install wrote (its first line) for this checkout (its "Forge checkout:" line).
+        const t = fs.readFileSync(p, "latin1").slice(0, 4096);
+        const id = /^(?:rem|#) Forge checkout: (.+?)\r?$/m.exec(t);
+        const launcher = /^(?:@echo off\r\nrem|#!\/bin\/sh\n#) Forge's command, written by Forge's bin\/install;/.test(t);
+        return launcher && id && same(path.resolve(id[1].replace(/^%USERPROFILE%/i, () => os.homedir())), ENGINE) ? "yes, this Forge" : "yes, but another program";
+      }
+    }
+    return "no (a terminal opened before the install, or not installed)";
+  });
   say("system", () => {
-    if (WIN) return os.version() + " " + os.release();
-    if (process.platform === "darwin") return "macOS, Darwin " + os.release();
-    if (process.platform !== "linux") return process.platform + " " + os.release();
-    let name = "Linux";
-    try { name = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))[1]; } catch { /* the kernel alone */ }
-    return name + ", kernel " + os.release() + (inWsl() ? ", WSL" : "");
+    let s;
+    if (WIN) s = os.version() + " " + os.release();
+    else if (process.platform === "darwin") s = "macOS, Darwin " + os.release();
+    else if (process.platform !== "linux") s = process.platform + " " + os.release();
+    else {
+      let name = "Linux";
+      try { name = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))[1]; } catch { /* the kernel alone */ }
+      s = name + ", kernel " + os.release() + (inWsl() ? ", WSL" : "");
+    }
+    return s.replace(/[^A-Za-z0-9 ._()\/+,-]/g, "?");
   });
   say("shell", () => {
     const e = process.env;
-    if (!WIN) return e.SHELL ? path.basename(e.SHELL) + " (the login shell, from SHELL)" : "unknown";
+    if (!WIN) {
+      if (!e.SHELL) return "unknown";
+      const b = path.basename(e.SHELL);
+      return (["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "csh", "pwsh", "nu"].includes(b) ? b : "other") + " (the login shell, from SHELL)";
+    }
     if (e.MSYSTEM) return "Git Bash (from MSYSTEM)";
     // PowerShell puts its user module folder in PSModulePath, and whatever it starts inherits it
     // (on the CI runner the Command Prompt did): so only that much is said.
@@ -1215,66 +1258,90 @@ function cmdFeedback(args) {
     if (/\\Documents\\WindowsPowerShell\\Modules/i.test(e.PSModulePath || "")) return "Windows PowerShell, or a program started from it (from PSModulePath)";
     return "unknown";
   });
-  say("node", () => process.version);
-  say("git", () => { const r = run("git", ["--version"]); return r.status === 0 ? first(r.stdout) : "NOT FOUND (" + (r.error ? r.error.code || r.error.message : "exit " + r.status) + ")"; });
-  if (!WIN) say("perl", () => { const r = run("perl", ["-e", "print $^V"]); return r.status === 0 ? "found (" + r.stdout.trim() + ")" : "NOT FOUND (" + (r.error ? r.error.code || r.error.message : "exit " + r.status) + "): the store lock needs it"; });
+  say("node", () => (/^v\d+\.\d+\.\d+$/.test(process.version) ? process.version : "version not read"));
+  // A program's version, when its output has a version's shape; never its other text.
+  const version = (file, a, re, found, what) => {
+    const r = run(file, a);
+    if (r.error || r.status !== 0) return "NOT FOUND (" + (r.error ? code(r.error) : "exit " + r.status) + ")" + what;
+    const m = re.exec(r.stdout || "");
+    return m ? found(m[0]) : "found, version not read";
+  };
+  say("git", () => version("git", ["--version"], /^git version \d+(\.[0-9A-Za-z]+)*/, (v) => v, ""));
+  if (!WIN) say("perl", () => version("perl", ["-e", "print $^V"], /^v\d+\.\d+\.\d+$/, (v) => "found (" + v + ")", ": the store lock needs it"));
+  say("setting file", () => {
+    settings.read();
+    return fs.existsSync(settings.file()) ? "ok" : "none";
+  });
+  // Where the store is, by fixed facts about its path; the path itself is never printed.
   let where = null;
   say("store", () => {
-    const w = workspace.whereStore();
-    where = workspace.holdsStore(w.root) ? w : null;
-    return w.root + " (from " + w.from + ")" + (where ? "" : ": no store there");
+    let w;
+    try { w = workspace.whereStore(); } catch { return "NOT KNOWN (the setting file cannot be used)"; }
+    const from = w.from === "FORGE_WORKSPACE" ? "from FORGE_WORKSPACE" : w.from.startsWith("the default") ? "the default" : "from the setting file";
+    let state = "absent";
+    if (fs.existsSync(w.root) && fs.statSync(w.root).isDirectory()) {
+      where = w;
+      const missing = ["manifest.json", "TEMPLATE_VERSION", ".git"].filter((f) => !fs.existsSync(path.join(w.root, f)));
+      state = missing.length ? "incomplete (missing: " + missing.join(", ") + ")" : "present";
+    }
+    const home = os.homedir() + path.sep;
+    const inHome = WIN ? w.root.toLowerCase().startsWith(home.toLowerCase()) : w.root.startsWith(home);
+    return from + "; " + state + "; in the home folder: " + yn(inHome) + "; spaces: " + yn(/\s/.test(w.root)) +
+      "; non-ASCII letters: " + yn(/[^\x00-\x7f]/.test(w.root)) + "; OneDrive: " + yn(/onedrive/i.test(w.root));
   });
-  // What the store holds by name: page names, titles, slugs, sources, and
-  // every config.json value but the host kind. None is printed.
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(path.join(where.root, f), "utf8")); } catch { return null; } };
   const manifest = where && readJson("manifest.json");
   const config = where && readJson("config.json");
-  const words = new Set();
-  const collect = (v) => {
-    if (typeof v === "string" && v.length > 2 && v !== "private" && v !== "shared") words.add(v);
-    else if (v && typeof v === "object") for (const x of Object.values(v)) collect(x);
-  };
-  if (manifest && manifest.deliverables && typeof manifest.deliverables === "object") {
-    for (const [name, d] of Object.entries(manifest.deliverables)) { words.add(name); collect(d); }
-    collect(manifest.indexSlug);
-  }
-  collect(config);
-  if (config && config.host) words.delete(config.host.kind);
-  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const hide = (text) => [...words].sort((a, b) => b.length - a.length)
-    .reduce((t, w) => t.replace(new RegExp("(?<![\\w-])" + esc(w) + "(?![\\w-])", "g"), "<hidden>"), text)
-    .replace(/( is not valid JSON): .*/g, "$1"); // the parser's message quotes the file
   say("check", () => {
     if (!where) return "not run (no store)";
     let problems;
     try {
       problems = core.check(workspace.load(where.root));
-    } catch (e) {
-      const m = String(e.message).split("\n");
-      return "FAIL: " + hide(/ is not usable:$/.test(m[0]) && m[1] ? m[1].trim() : m[0]);
+    } catch {
+      return "not run: the store cannot be loaded (" + NAME + " check says why)";
     }
-    if (!problems.length) return "OK";
-    return "FAIL: " + hide(problems[0]) + (problems.length > 1 ? " (and " + (problems.length - 1) + " more; " + CMD + " check lists them)" : "");
+    // How many, never what: the problems name pages and files.
+    return problems.length ? "FAIL, " + problems.length + " problem" + (problems.length > 1 ? "s" : "") + " (" + NAME + " check lists them)" : "OK";
   });
   say("host", () => {
     if (!where) return "none (no store)";
-    if (!config) return "NOT KNOWN: config.json could not be read";
+    if (!config) return "NOT KNOWN (config.json could not be read)";
     if (!config.host) return "none";
-    return hosts.get(config.host.kind) ? config.host.kind : "a kind Forge does not know";
+    return hosts.kinds.includes(config.host.kind) ? config.host.kind : "a kind Forge does not know";
   });
   if (config && config.host) {
     say("token", () => {
-      if (!config.host.tokenSecret) return "NOT KNOWN: config.json names no token";
-      const s = readSecret(config.host.tokenSecret);
-      // Only whether it was found: the value never goes into the block.
-      return s.value ? "found" : "not found" + (s.why ? " (the secret command " + s.why + ")" : "");
+      const t = config.host.tokenSecret;
+      if (typeof t !== "string" || !t) return "NOT KNOWN (config.json names no token)";
+      // The environment only: the secret command is never run here (it may prompt or use the network).
+      if ((process.env[t] || "").trim()) return "set in the environment";
+      if (!set) return "not in the environment; the setting file cannot be used";
+      return set.secretCommand ? "not in the environment; a secret command is configured (not run)" : "not in the environment, and no secret command is set";
     });
   }
-  if (where) say("pages", () => (manifest && manifest.deliverables ? String(Object.keys(manifest.deliverables).length) : "NOT KNOWN: manifest.json could not be read"));
-  say("install check", () => {
+  if (where) say("pages", () => (manifest && manifest.deliverables && typeof manifest.deliverables === "object" ? String(Object.keys(manifest.deliverables).length) : "NOT KNOWN (manifest.json could not be read)"));
+  say("install", () => {
     const r = run(process.execPath, [path.join(ENGINE, "bin", "install"), "--check"]);
-    if (r.error) return "could not run (" + (r.error.code || r.error.message) + ")";
-    return "exit " + r.status + "\n" + indent(((r.stdout || "") + (r.stderr || "")).trim());
+    if (r.error) return "NOT KNOWN (" + code(r.error) + ")";
+    // Counted by the first words of its lines, the installer's own vocabulary; the rest of a line (a path) is never printed.
+    const KINDS = [["stale", /^ok: .* \(an earlier installer's text; /], ["ok", /^ok: /], ["MISSING", /^MISSING: /], ["NOT OURS", /^NOT OURS /],
+      ["linked", /^linked: /], ["skipped", /^skipped: /], ["not linked by choice", /^not linked, by choice: /]];
+    const n = new Map(KINDS.map(([k]) => [k, 0]));
+    let command = "", userPath = "", notOnPath = false, other = 0;
+    for (const l of ((r.stdout || "") + (r.stderr || "")).split(/\r?\n/)) {
+      if (!l.trim()) continue;
+      const c = /^command: (forge|forgee)(?: |$)/.exec(l);
+      const u = /^user PATH: (ok|MISSING|NOT KNOWN):/.exec(l);
+      const k = KINDS.find(([, re]) => re.test(l));
+      if (c) command = c[1];
+      else if (u) userPath = u[1];
+      else if (/^note: .* is not on PATH; /.test(l)) notOnPath = true;
+      else if (/^this terminal was opened before the install/.test(l)) continue; // the line above says it
+      else if (k) n.set(k[0], n.get(k[0]) + 1);
+      else other++;
+    }
+    return ["exit " + r.status, ...(command ? ["command: " + command] : []), ...KINDS.filter(([k]) => n.get(k)).map(([k]) => n.get(k) + " " + k),
+      ...(userPath ? ["user PATH: " + userPath] : []), ...(notOnPath ? ["the command folder is not on PATH"] : []), ...(other ? ["other lines: " + other] : [])].join("; ");
   });
   const block = lines.join("\n") + "\n";
   process.stdout.write(block);

@@ -308,7 +308,7 @@ says how to add another host.
 
 ## Contributing
 
-When something goes wrong, run `forge feedback` and paste what it prints (it is also copied to the clipboard; it holds no token and no page names), with a screenshot, where you ask for help. Issues and pull requests are welcome; questions, ideas and things you built
+When something goes wrong, run `forge feedback` (if `forge` is not found: `node "$HOME/forge-artifacts/bin/forge" feedback`) and paste the block it prints, with a screenshot of the error, where you ask for help: it holds only versions, counts and yes/no facts, no names, paths, tokens or error text, and it is copied to the clipboard when your system has a clipboard tool (its last line says whether). A helper who needs more asks for a screenshot of `forge check`, which you read before sending. Issues and pull requests are welcome; questions, ideas and things you built
 with Forge go in [Discussions](https://github.com/rishmadaan/forge-artifacts/discussions). Run the tests with `node test/run.js`
 (and `node test/mutate.js`, which checks that every guard's test can fail).
 [AGENTS.md](AGENTS.md) holds the rules the code follows.
