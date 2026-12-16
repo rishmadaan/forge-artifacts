@@ -91,11 +91,14 @@ async function holdOpen(file, exclusive) {
       until(mark, 30000);
       const gits = under(a.c.pid).filter((p) => /^git(\.exe)?$/i.test(p.name));
       assert.ok(gits.length >= 1, "the git that runs the hook: " + JSON.stringify(under(a.c.pid)));
+      // Ending forge can end the git it started first (Git for Windows' git.exe starts the real one), so "not found" is fine.
       for (const p of [{ pid: a.c.pid }, ...gits]) {
         const k = spawnSync("taskkill", ["/F", "/PID", String(p.pid)], { encoding: "utf8" });
-        assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+        assert.ok(k.status === 0 || /not found/.test(k.stdout + k.stderr), k.stdout + k.stderr);
       }
       await a.closed;
+      const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+      assert.ok(gits.every((p) => !alive(p.pid)), "every git under the killed forge has ended");
       const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
       assert.strictEqual(refused.status, 75, "the hook still runs, so the store is still locked:\n" + refused.all);
       assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
