@@ -33,6 +33,8 @@ const COVERED = [
   ["bin/forge", "(git remote origin) to look for a release", { not: "prose" }],
   ["bin/forge", '" reset --keep "', { runs: [["update.test.js", "otherwise it says what it found and how to go back"]] }],
   ["bin/forge", "update this copy of Forge (a git checkout)", { not: "the usage text" }],
+  ["bin/forge", "commit NOT KNOWN: not a git checkout", { not: "prose in forge feedback's block" }],
+  ["bin/forge", "commit NOT KNOWN: not its own git checkout", { not: "prose in forge feedback's block" }],
   ["bin/install", '"node \\"" + (IN_HOME', { not: "the launcher file's own line, run by forge.cmd (install-windows.test.js)" }],
   ["bin/install", '"export FORGE_INVOKED_AS=" + name', { not: "the Git Bash launcher's own line, run by that launcher (install-windows.test.js)" }],
   ["bin/install", 'const g = (rest) => "  git -C "', { runs: [["install-windows.test.js", "the two lines it prints, run as printed in PowerShell 5.1"]] }],
