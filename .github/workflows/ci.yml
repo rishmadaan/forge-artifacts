@@ -98,7 +98,7 @@ jobs:
           git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
           node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
           # This terminal was opened before the install: the installer's check and forge feedback (by its full path) say so.
-          $chk = node "$HOME/forge-artifacts/bin/install" --check | Out-String; ok 'bin/install --check'
+          $chk = node "$HOME/forge-artifacts/bin/install" --check | Out-String; ok 'the installer check'
           Write-Output $chk
           if ($chk -notmatch 'this terminal was opened before the install, so it does not find `forge` yet') { throw '--check in the install terminal does not say it was opened before the install' }
           $fb = node "$HOME/forge-artifacts/bin/forge" feedback | Out-String; ok 'forge feedback by its full path'
