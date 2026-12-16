@@ -23,7 +23,7 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     for (const args of [["publish", "hello.html"], ["sync"]]) {
       const r = run(a, args, { cwd: src.dir });
       assert.strictEqual(r.status, 1, args[0] + ": " + r.all);
-      assert.ok(r.err.includes("git -C " + a + " push"), args[0] + " names the push: " + r.err);
+      assert.ok(r.err.includes("git -C " + require("../lib/command.js").shq(a) + " push"), args[0] + " names the push: " + r.err);
       assert.match(r.err, /1 commit\(s\) its remote lacks/, args[0]);
       assert.strictEqual(git(bare, ["rev-parse", "main"]), remote, args[0] + ": the remote is unchanged");
       assert.strictEqual(git(a, ["rev-parse", "HEAD"]), local, args[0] + ": this copy is unchanged");

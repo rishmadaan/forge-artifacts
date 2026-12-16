@@ -38,7 +38,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     const slug = manifest(store).deliverables.hello.slug;
     assert.deepStrictEqual(r.out.trim().split("\n"), [
       "published hello v1 (private)",
-      "private: file://" + path.join(store, "private", "d", slug, "index.html"),
+      "private: " + require("node:url").pathToFileURL(path.join(store, "private", "d", slug, "index.html")).href,
       "to share it: set a host first with forge host (SETUP.md step 5), then run forge share hello",
     ]);
     assert.ok(!/deploy|upload/i.test(r.err), "nothing deployed: " + r.err);

@@ -102,7 +102,7 @@ function storeAt(x, p) {
     }
   });
 
-  await check("a setting file in a folder forge cannot search or read stops every command, naming the file; never the default store", () => {
+  await check.notOnWindows("it takes read access away with POSIX file modes, which Windows does not have", "a setting file in a folder forge cannot search or read stops every command, naming the file; never the default store", () => {
     if (process.getuid && process.getuid() === 0) return; // root reads through any permission
     const x = home();
     storeAt(x, x.def);

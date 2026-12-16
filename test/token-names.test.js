@@ -27,10 +27,19 @@ const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), config: 
 // string (Cloudflare's shape).
 const TOKENS = ["nfp_Xk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0GaK2eU", "aB3dE5gH7jK9mN1pQ3sT5vX7", "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBa9Zy8"];
 // A user setting file with a secretCommand that answers nothing for any name.
+// On Windows (no sh, no true) the stand-ins are node scripts: a secret
+// command there must name a program, and node is one.
+const WIN = process.platform === "win32";
 const silentCommand = () => {
   const xdg = tmp("xdg");
   fs.mkdirSync(path.join(xdg, "forge"));
-  fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: "true {name}" }));
+  let cmd = "true {name}";
+  if (WIN) {
+    const js = path.join(tmp("silent"), "silent.js");
+    fs.writeFileSync(js, "");
+    cmd = "node " + js + " {name}";
+  }
+  fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd }));
   return { XDG_CONFIG_HOME: xdg };
 };
 
@@ -40,8 +49,12 @@ const silentCommand = () => {
 const recorder = (answer = "") => {
   const dir = tmp("rec");
   const rec = path.join(dir, "args");
-  const cmd = path.join(dir, "secret.sh");
-  fs.writeFileSync(cmd, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + rec + "'\nprintf '%s' '" + answer + "'\n", { mode: 0o755 });
+  let cmd = path.join(dir, "secret.sh");
+  if (WIN) {
+    const js = path.join(dir, "secret.js");
+    fs.writeFileSync(js, "require('fs').appendFileSync(" + JSON.stringify(rec) + ", process.argv.slice(2).join(' ') + '\\n'); process.stdout.write(" + JSON.stringify(answer) + ");\n");
+    cmd = "node " + js;
+  } else fs.writeFileSync(cmd, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + rec + "'\nprintf '%s' '" + answer + "'\n", { mode: 0o755 });
   const xdg = tmp("xdg");
   fs.mkdirSync(path.join(xdg, "forge"));
   fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd + " {name}" }));

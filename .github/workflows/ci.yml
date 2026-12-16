@@ -24,6 +24,9 @@ jobs:
           git config --global user.email "ci@example.invalid"
       - name: Test
         run: node test/run.js
+        env:
+          FORGE_TEST_TAIL: "200"
+          FORGE_TEST_KEEP_GOING: "1"
       # The documented install, in bash, from a home folder with a space in
       # its path. On Windows this is Git Bash, where Node reads the home folder
       # from USERPROFILE.

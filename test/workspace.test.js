@@ -73,7 +73,7 @@ function expectRefused(store, problem) {
   await check("no store at all: says how to create one", () => {
     const r = run(path.join(tmp("none"), "nope"), ["list"]);
     assert.strictEqual(r.status, 1);
-    assert.match(r.err, /^no store at .*nope \(from FORGE_WORKSPACE\)\n  make one there: +forge init .*nope\n  or use a store that exists: +forge store <path>/);
+    assert.match(r.err, /^no store at .*nope \(from FORGE_WORKSPACE\)\n  make one there: +forge init .*nope'?\n  or use a store that exists: +forge store <path>/);
   });
 
   await check("a fresh forge init store loads as it is (private-only); a CHANGE-ME value someone writes still refuses", () => {
