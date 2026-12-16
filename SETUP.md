@@ -12,10 +12,11 @@ Forge publishes HTML pages to a link site the person owns. A new page is
 private; one more command shares it. Read `README.md` in this repository, and
 `docs/reference.md` for each command in full, if you need detail.
 
-**The clone** is the folder this SETUP.md sits in, the one Forge is installed
-from. The lines below write it as `"$HOME/forge-artifacts"`; if step 2 cloned
-it beside an earlier folder (`forge-artifacts-2`, and so on), use its path
-there instead. The installer prints the exact lines that run the command by
+**The clone** is the folder Forge is installed from: the one this SETUP.md
+sits in, or the folder step 2's installer names when it says Forge is
+already installed from another folder. The lines below write it as
+`"$HOME/forge-artifacts"`; if it is another folder (`forge-artifacts-2`,
+and so on), use its path there instead. The installer prints the exact lines that run the command by
 its full path (`full path:`), and the command's name: `forge`, or `forgee`
 when another program owns that name (step 2); the steps say `forge`.
 
