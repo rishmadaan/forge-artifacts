@@ -25,7 +25,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty. |
 | `forge store [<path>]` | Print the store in use and where that came from (`FORGE_WORKSPACE`, the setting file, or the default). With a path: use that store from now on (recorded in your setting file); the folder must hold a store. |
 | `forge open <name>` | Print a page's private link and open it in the default browser (`open` on macOS, `xdg-open` on Linux, Windows' own `rundll32 url.dll,FileProtocolHandler` on Windows and inside WSL, where the page opens in the Windows browser; that one answers once Windows has the link; inside a WSL whose PATH leaves out the Windows folders, `xdg-open`), waiting up to 5 seconds for that opener's answer. Exit 1 when the opener cannot be started or reports a failure; the link is printed to open by hand. Exit 0 when it reports success, or is still running after 5 seconds (some openers wait for the browser to close): then stderr says it is not known whether a browser opened. |
-| `forge update [--check]` | Update this copy of Forge to the latest release, when it is a git checkout (the folder `bin/forge` lives in). Needs no store: it never loads, locks or changes one; when it finds one, it only looks whether another forge command holds that store's lock. It fetches the tags of the remote it was cloned from (`git remote origin`) and takes the highest `vX.Y.Z` whose `bin/forge` at that tag says that version (a tag that says another is not a release: it is skipped, and `--check` names it on its own line); when none is newer than this copy, it says `Forge <version> is the latest release`. `--check` says `Forge <new> is available (you have <old>); update with: forge update` and lists the newer CHANGELOG headings, changing nothing. Without it, forge fast-forwards the checkout to the release tag, asks the updated `forge --version` for its version, and only when it prints the new one says `updated Forge <old> -> <new>` and the newer CHANGELOG sections (otherwise it says what it found and the `git reset --keep` line that goes back, exit 1), then what `bin/install --check` says (the command, and skill links made by `bin/install`, are links into this folder, so they update with it; a skill installed through a plugin store updates only through that store: `claude plugin update forge-artifacts@forge-artifacts`, `gemini extensions update forge-artifacts`, or `npx skills update`). Refused, changing nothing (exit 1): this copy is not its own git checkout (clone it again, or download a release); the remote it was cloned from (`git remote origin`) cannot be reached (the message ends with git's own first line, after `git said: `); a tracked file has an uncommitted change; this checkout has commits the release lacks; another forge command holds the store lock (run `forge update` again when it finishes). A command started in the second the files change may still load a mix of the two versions, so run `forge update` when no forge command is running. Exit codes: 0 up to date, checked or updated; 1 refused, the remote not reachable, or the updated copy not answering with its new version (above). |
+| `forge update [--check]` | Update this copy of Forge to the latest release, when it is a git checkout (the folder `bin/forge` lives in). Needs no store: it never loads, locks or changes one; when it finds one, it only looks whether another forge command holds that store's lock. It fetches the tags of the remote it was cloned from (`git remote origin`) and takes the highest `vX.Y.Z` whose `bin/forge` at that tag says that version (a tag that says another is not a release: it is skipped, and `--check` names it on its own line); when none is newer than this copy, it says `Forge <version> is the latest release`. `--check` says `Forge <new> is available (you have <old>); update with: forge update` and lists the newer CHANGELOG headings, changing nothing. Without it, forge fast-forwards the checkout to the release tag, asks the updated `forge --version` for its version, and only when it prints the new one says `updated Forge <old> -> <new>` and the newer CHANGELOG sections (otherwise it says what it found and the `git reset --keep` line that goes back, exit 1), then what the installer's check (`node "<clone>/bin/install" --check`) says (the command, and skill links made by `bin/install`, are links into this folder, so they update with it; a skill installed through a plugin store updates only through that store: `claude plugin update forge-artifacts@forge-artifacts`, `gemini extensions update forge-artifacts`, or `npx skills update`). Refused, changing nothing (exit 1): this copy is not its own git checkout (clone it again, or download a release); the remote it was cloned from (`git remote origin`) cannot be reached (the message ends with git's own first line, after `git said: `); a tracked file has an uncommitted change; this checkout has commits the release lacks; another forge command holds the store lock (run `forge update` again when it finishes). A command started in the second the files change may still load a mix of the two versions, so run `forge update` when no forge command is running. Exit codes: 0 up to date, checked or updated; 1 refused, the remote not reachable, or the updated copy not answering with its new version (above). |
 | `forge --version` | Print `Forge <version>`; how `bin/install` tells this tool from another program named `forge`. Not how an agent learns the command's name (see "The command's name" below). |
 
 A folder page needs `index.html` at its top. Its regular files are copied
@@ -198,7 +198,10 @@ host's section.
 
 ## The installer
 
-`bin/install` links the engine into the home folder: the command into
+`bin/install`, run as `node "<clone>/bin/install"` on every system (typed
+without `node`, Windows PowerShell hands the extensionless file to Windows,
+which does not run it; its messages name it that way, with its full path),
+links the engine into the home folder: the command into
 `~/.local/bin` (`forge`, or `forgee`; see below) and the `publish` skill into
 `~/.agents/skills/publish` and `~/.claude/skills/publish`. It never replaces
 what it did not make there: a taken command path refuses the whole install,
@@ -230,10 +233,7 @@ there, records that in the setting file (`"pathAdded"`), and says that only a
 terminal opened afterwards finds the command. `--check` also reports
 `user PATH: ok:` or `user PATH: MISSING:` (exit 1). `--uninstall` also removes
 that PATH entry, only when the installer recorded adding it, leaving every
-other entry as written. Run it as `node <clone>/bin/install` in PowerShell:
-typed without `node`, PowerShell hands the extensionless file to Windows,
-which does not run it; its messages there name it that way, with its full
-path.
+other entry as written.
 
 On Windows a deploy starts npm's `npx-cli.js` with Node itself, never through
 a shell, and npm hands the host's tool forge's arguments as given (checked
@@ -244,8 +244,8 @@ all, Forge's or any other; `npm config set cache <a folder without &>` moves
 it.
 
 The choices are kept in the forge setting file (`$XDG_CONFIG_HOME/forge/settings.json`,
-else `~/.config/forge/settings.json`). `forge update` runs `bin/install --check`
-only, so it reports the links and changes none.
+else `~/.config/forge/settings.json`). `forge update` runs the installer with
+`--check` only, so it reports the links and changes none.
 
 ## The command's name
 
@@ -259,8 +259,8 @@ agent takes the name, in this order, from:
    (`$XDG_CONFIG_HOME/forge/settings.json`, else
    `~/.config/forge/settings.json`), which `bin/install` writes when the name
    is `forgee` or was chosen with `--command`;
-3. else `bin/install --check` in the Forge repository: its line
-   `command: <name>`.
+3. else `node "<clone>/bin/install" --check` in the Forge repository: its
+   line `command: <name>`.
 
 Never find out by running `forge`: on a machine where another program owns
 that name, that starts the other program. Every command forge prints for you
@@ -645,7 +645,7 @@ error, retry once.
 The store is static files in git. Any static web host can serve `public/` as it
 is, and every link keeps working if the domain moves with it (on a host that
 ignores `_headers`, send `noindex` another way). To stop using the
-engine: run `bin/install --uninstall` (removes only the links it made), delete
+engine: run `node "<clone>/bin/install" --uninstall` (removes only the links it made), delete
 your setting file if you like, and keep the store repo.
 
 ## Versions and releases

@@ -20,7 +20,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
       "a private-by-default page publisher any AI agent can use",
       "## Install", "macOS, Linux and Windows (in PowerShell, no WSL", "bin/install",
       "## Where the store lives", "FORGE_WORKSPACE", "~/.forge", "forge store <path>",
-      "### `forge` or `forgee`", "bin/install --command forgee", "prints `Forge <version>`",
+      "### `forge` or `forgee`", 'node "$HOME/forge-artifacts/bin/install" --command forgee', "prints `Forge <version>`",
       "| `cloudflare-pages` |", "| `vercel` |", "| `netlify` |", "for real", "against a stand-in host only",
       "secretCommand", "## Page names", "^[a-z0-9][a-z0-9._-]*$",
       "forge open <name>", "## Limits", "SETUP.md", "docs/adding-a-host.md",
@@ -54,7 +54,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
       assert.ok(i > at, "SETUP.md step missing or out of order: " + h);
       at = i;
     }
-    for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", "bin/install --check", "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
+    for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", 'bin/install" --check', "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
   });
 
   await check("the command's name comes from the owner's instructions, else the setting file's command key, else bin/install --check; the reference owns the rule and no document has an agent run forge to find out", () => {
@@ -63,7 +63,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(i >= 0, "the reference owns the rule");
     const rule = ref.slice(i, ref.indexOf("## ", i + 5));
     let at = -1;
-    for (const x of ["the owner's instructions", "the `command` key", "`bin/install --check`"]) {
+    for (const x of ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`']) {
       const j = rule.indexOf(x);
       assert.ok(j > at, "the rule names, in order: " + x + "\n" + rule);
       at = j;
@@ -116,6 +116,39 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.deepStrictEqual(hits, [], "labels found:\n" + hits.join("\n"));
   });
 
+  // One spelling for running the installer, in every shipped file: node and its
+  // path. Typed without node (bin/install --check, ~/forge-artifacts/bin/install),
+  // Windows PowerShell hands the file to Windows, which runs nothing. A command
+  // is bin/install with a flag after it or a path in front of it; the name
+  // alone in a sentence ("bin/install writes ...") is not one.
+  await check("every shipped file runs the installer as node <its path>: no bin/install with a flag after it or a path in front, outside the listed exemptions", () => {
+    // What must not change, and the launchers' marker line (the launcher's text, kept so an installed launcher stays current).
+    const EXEMPT = { "gemini-extension.json": ["(bin/install --no-skill)"], "bin/install": ['" bin/install --uninstall removes it."'] };
+    const NODE = /node\s+(?:\\?"[^"\n]*?|'[^'\n]*?|[^\s"'`]*?)bin[\/\\]+install/g;
+    const RUN = /[^\s"'`(]+[\/\\]+bin[\/\\]+install|bin[\/\\]+install["'`]?\s+\[?--[a-z]|\b[Rr]un\s+["'`]?bin[\/\\]+install/;
+    // Every file in the engine but the tests (which hold the bare form on purpose), the store and images.
+    const files = [];
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
+        const r = rel ? rel + "/" + e.name : e.name;
+        if (!rel && ["workspace", ".git", "node_modules", ".tmp", "test"].includes(e.name)) continue;
+        if (e.isDirectory()) walk(r);
+        else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
+      }
+    };
+    walk("");
+    assert.ok(files.includes("README.md") && files.includes("bin/forge") && files.includes("skills/publish/SKILL.md"), "the walk finds the engine's files");
+    const hits = [];
+    for (const f of files) {
+      let text = read(f);
+      // Released CHANGELOG sections are frozen; the rule reads the Unreleased one.
+      if (f === "CHANGELOG.md") text = text.slice(0, text.indexOf("\n## [", text.indexOf("## [Unreleased]")));
+      for (const e of EXEMPT[f] || []) text = text.split(e).join("");
+      text.split("\n").forEach((l, i) => { if (RUN.test(l.replace(NODE, ""))) hits.push(f + ":" + (i + 1) + ": " + l.trim()); });
+    }
+    assert.deepStrictEqual(hits, [], "the installer run without node:\n" + hits.join("\n"));
+  });
+
   await check("SETUP's install commands work as written in bash, zsh and Windows PowerShell: node runs bin/install, the path in double quotes from $HOME; Windows needs no perl and a new terminal", () => {
     const s = flat(read("SETUP.md"));
     const two = s.split("## 2. Install the command")[1].split("## 3.")[0];
@@ -123,7 +156,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     for (const x of ['`node "$HOME/forge-artifacts/bin/install"`', '`node "$HOME/forge-artifacts/bin/install" --check`', '`node "$HOME/forge-artifacts/bin/install" --no-skill`']) assert.ok(two.includes(x), "step 2 lacks " + x);
     assert.ok(!/`~\/forge-artifacts\/bin\/install/.test(two), "no bare ~/... path PowerShell would hand to Windows");
     const win = s.split("### On Windows")[1].split("## 2.")[0];
-    for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", "bin/install --uninstall"]) assert.ok(s.includes(x), "SETUP lacks: " + x);
+    for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", 'bin/install" --uninstall']) assert.ok(s.includes(x), "SETUP lacks: " + x);
     assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
   });
 

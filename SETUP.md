@@ -42,9 +42,8 @@ Command Prompt and Git Bash. What differs:
 - Type the install commands exactly as step 2 shows them: `node` first, then
   the path in double quotes. Typed without `node`, PowerShell hands the file
   `bin/install` to Windows, which does not run it, and nothing is installed.
-  The same goes for every `bin/install ...` in this guide: on Windows type
-  `node "$HOME/forge-artifacts/bin/install" ...` (Forge's own messages there
-  print it that way, with the full path).
+  Every installer line in this guide, and in Forge's own messages, starts
+  with `node`.
 - `bin/install` writes the command as two small files in
   `%USERPROFILE%\.local\bin`: `forge.cmd`, which PowerShell and the Command
   Prompt run, and `forge`, which Git Bash runs (Claude Code on Windows runs
@@ -52,8 +51,8 @@ Command Prompt and Git Bash. What differs:
   of folders Windows keeps for their account) and says so. Only a terminal
   opened afterwards finds `forge`: after step 2, they close the terminal and
   open a new PowerShell window (an editor's built-in terminal needs the editor
-  restarted). `bin/install --uninstall` removes that folder from the user
-  PATH again, only if it added it.
+  restarted). `node "$HOME/forge-artifacts/bin/install" --uninstall` removes
+  that folder from the user PATH again, only if it added it.
 - The skill folders are junctions, Windows' folder links, which need no
   administrator rights.
 - Make pages with a text editor, the agent's own file tool, or PowerShell's
@@ -111,7 +110,7 @@ These commands work as written in bash, zsh and Windows PowerShell.
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
    `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
    command only, and records that choice so later runs keep it
-   (`bin/install --skill` links the skill again).
+   (`node "$HOME/forge-artifacts/bin/install" --skill` links the skill again).
 3. On macOS and Linux: if `--check` says `~/.local/bin` is not on `PATH`, add
    it to their shell profile (for example `export PATH="$HOME/.local/bin:$PATH"`
    in `~/.zshrc` or `~/.bashrc`) and open a new terminal. On Windows the
@@ -122,8 +121,9 @@ These commands work as written in bash, zsh and Windows PowerShell.
    (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
    `export PATH="$HOME/.local/bin:$PATH"`), and tell them that later agent
    sessions find `forge` once the agent is restarted.
-4. The command's name is the one the installer printed: `bin/install --check`
-   says it on its line `command: <name>`. It is `forge`, or `forgee` when
+4. The command's name is the one the installer printed:
+   `node "$HOME/forge-artifacts/bin/install" --check` says it on its line
+   `command: <name>`. It is `forge`, or `forgee` when
    another program already owns the name `forge`. Do not find out by running
    `forge` itself: on such a machine that starts the other program
    (`docs/reference.md`, "The command's name", owns this rule). Use that
@@ -326,17 +326,18 @@ one (`docs/reference.md`, "Is the link site current?").
 
 ## 6. Make every agent use Forge
 
-1. Run `bin/install --check` again and read its two skill lines. `linked:`
-   means agents that read skills from that folder (`~/.agents/skills` or
-   `~/.claude/skills`) find Forge's `publish` skill there. `skipped:` means
-   another tool's `publish` skill is there, and agents reading that folder get
-   that one, not Forge's. For a folder marked `skipped:`, and for agents that
-   read neither folder, point them at Forge's skill file by its full path,
-   `<this repository>/skills/publish/SKILL.md` (`--check` prints it).
-   `not linked, by choice:` means only that skill linking was turned off
-   (`bin/install --no-skill`). It does not check that a plugin store
-   installed the skill: for each agent, confirm Forge's skill is enabled
-   where that agent will use it.
+1. Run `node "$HOME/forge-artifacts/bin/install" --check` again and read its
+   two skill lines. `linked:` means agents that read skills from that folder
+   (`~/.agents/skills` or `~/.claude/skills`) find Forge's `publish` skill
+   there. `skipped:` means another tool's `publish` skill is there, and agents
+   reading that folder get that one, not Forge's. For a folder marked
+   `skipped:`, and for agents that read neither folder, point them at Forge's
+   skill file by its full path, `<this repository>/skills/publish/SKILL.md`
+   (`--check` prints it). `not linked, by choice:` means only that skill
+   linking was turned off
+   (`node "$HOME/forge-artifacts/bin/install" --no-skill`). It does not check
+   that a plugin store installed the skill: for each agent, confirm Forge's
+   skill is enabled where that agent will use it.
 2. Paste this paragraph into the instructions file each agent reads (for
    example `AGENTS.md`, `CLAUDE.md`, or the agent's global instructions),
    with `<command>` replaced by the name from step 2 (`forge` or `forgee`),

@@ -111,7 +111,7 @@ function refused(e, args, re, file, store) {
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.startsWith("updated Forge 0.1.0 -> 0.2.0\n\n## [0.2.0] - 2026-12-01\n\n" + NOTE + "\n"), r.out);
     assert.ok(!r.out.includes("the first release"), "only the newer section");
-    assert.match(r.out, /bin\/install --check:\n[\s\S]*command: forge/);
+    assert.match(r.out, /\nnode '?[^\n]*bin[\/\\]install'? --check:\n[\s\S]*command: forge/);
     assert.strictEqual(head(e), SECOND, "HEAD is the v0.2.0 commit");
     assert.strictEqual(git(e, ["status", "--porcelain"]), "", "a clean checkout");
     assert.strictEqual(spawnSync(process.execPath, [path.join(e, "bin", "forge"), "--version"], { encoding: "utf8" }).stdout, "Forge 0.2.0\n");

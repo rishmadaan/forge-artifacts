@@ -251,7 +251,7 @@ const OURS = {
     r = install(home);
     assert.strictEqual(r.status, 0, r.err);
     assert.deepStrictEqual(state(home), { forge: OURS.forge, agents: null, claude: null }, "a later bin/install keeps the choice");
-    assert.match(r.out, /not linked, by the choice recorded in .*settings\.json \(--no-skill\); bin\/install --skill links it/);
+    assert.match(r.out, /not linked, by the choice recorded in .*settings\.json \(--no-skill\); node \S*bin\/install --skill links it/);
     r = install(home, "--check");
     assert.strictEqual(r.status, 0, r.out);
     for (const k of ["agents", "claude"]) assert.ok(r.out.includes("not linked, by choice: " + P(home)[k] + " (--no-skill, recorded in "), k + ":\n" + r.out);

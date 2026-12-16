@@ -60,7 +60,7 @@ export PATH="$DEMO_NPX_BIN:$HOME/.local/bin:$PATH"
 # Installed as forge in the scratch home, whatever else is named forge on PATH
 # (the installer would pick forgee then), and checked to be this one before
 # the tape types it.
-"$engine/bin/install" --no-skill --command forge >/dev/null
+node "$engine/bin/install" --no-skill --command forge >/dev/null
 [ "$(command -v forge)" = "$HOME/.local/bin/forge" ] || { echo "demo.sh: forge on PATH is $(command -v forge), not the scratch install" >&2; exit 1; }
 forge init >/dev/null
 forge host cloudflare-pages --project site --account demo --url "$DEMO_SITE" >/dev/null

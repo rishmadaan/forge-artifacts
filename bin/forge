@@ -1203,7 +1203,7 @@ function cmdUpdate(args) {
   // Real paths in the operating system's own form: git prints C:/... on Windows, and a temp folder may have a short name there.
   if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {
     die("refusing: this copy of Forge (" + ENGINE + ") is not a git checkout, so " + CMD + " update cannot update it; nothing was changed.\n" +
-      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run " + (WIN ? "node \"<that clone>\\bin\\install\"" : "bin/install") + " there, or download the latest release from " + RELEASES);
+      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run node \"" + path.join("<that clone>", "bin", "install") + "\" there, or download the latest release from " + RELEASES);
   }
   const f = spawnSync("git", ["fetch", "--quiet", "--tags", "origin"], { cwd: ENGINE, encoding: "utf8", timeout: 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (f.status !== 0) {
@@ -1277,7 +1277,7 @@ function cmdUpdate(args) {
   // The command and skill links made by bin/install follow this folder.
   // Store-installed skills update separately; report the local links here.
   const inst = spawnSync(process.execPath, [path.join(ENGINE, "bin", "install"), "--check"], { encoding: "utf8" });
-  console.log("\nbin/install --check:\n" + indent(((inst.stdout || "") + (inst.stderr || "")).trim()));
+  console.log("\nnode " + shq(path.join(ENGINE, "bin", "install")) + " --check:\n" + indent(((inst.stdout || "") + (inst.stderr || "")).trim()));
 }
 
 function main() {

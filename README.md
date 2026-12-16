@@ -62,10 +62,10 @@ Your agent may ask for permission to download Forge or save files in your home f
 2. Install the command. Use an empty destination for the clone.
 
    ```sh
-   git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts &&
-     ~/forge-artifacts/bin/install &&
+   git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts" &&
+     node "$HOME/forge-artifacts/bin/install" &&
      export PATH="$HOME/.local/bin:$PATH" &&
-     ~/forge-artifacts/bin/install --check
+     node "$HOME/forge-artifacts/bin/install" --check
    ```
 
    The last line it prints, `command: forge`, names the command. If it says
@@ -124,8 +124,8 @@ in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 
 `bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and
 a Git Bash `forge` there, the folder added to the user PATH) and the `publish` skill into
-`~/.agents/skills/publish` and `~/.claude/skills/publish`;
-`bin/install --check` reports what it linked. On a second machine, clone the
+`~/.agents/skills/publish` and `~/.claude/skills/publish`; with `--check`
+(`node "$HOME/forge-artifacts/bin/install" --check`) it reports what it linked. On a second machine, clone the
 store's remote and run `forge store <path>`. Update with `forge update` when
 no other forge command is running (`--check` only looks; releases are in
 [CHANGELOG.md](CHANGELOG.md)).
@@ -149,9 +149,9 @@ gemini extensions install https://github.com/rishmadaan/forge-artifacts   # Gemi
 npx skills add rishmadaan/forge-artifacts   # skills.sh (add -g for every project)
 ```
 
-Then install the command alone with `~/forge-artifacts/bin/install --no-skill`
+Then install the command alone with `node "$HOME/forge-artifacts/bin/install" --no-skill`
 after cloning, so your agent does not see the skill twice (run it once if you
-already used plain `bin/install`). `forge update` updates the command only;
+already installed without it). `forge update` updates the command only;
 update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
 `gemini extensions update forge-artifacts`, or `npx skills update`.
 
@@ -161,11 +161,11 @@ update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
 
 If another program named `forge` is already on your `PATH`, `bin/install`
 leaves that name to it and installs this one as **`forgee`**, and records the
-choice. Choose it yourself with `bin/install --command forge` or
-`bin/install --command forgee`. This tool's `--version` prints
+choice. Choose it yourself by adding `--command forge` or `--command forgee`:
+`node "$HOME/forge-artifacts/bin/install" --command forgee`. This tool's `--version` prints
 `Forge <version>`; that is how the installer tells the two apart. An agent
 learns this machine's name from its instructions, else the `command` key in
-your setting file, else `bin/install --check` (docs/reference.md, "The
+your setting file, else the installer's `--check` (docs/reference.md, "The
 command's name"). Every command forge prints for you to run uses the name you
 started it as.
 

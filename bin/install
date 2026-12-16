@@ -25,9 +25,12 @@
 // recorded in the setting file ("skill": false) and kept on every later run;
 // --skill links the skill again (and records that).
 //
-//   bin/install [--command forge|forgee] [--no-skill | --skill]   make the links
-//   bin/install --check                     report, change nothing (exit 1 if not installed)
-//   bin/install --uninstall                 remove only the links this installer made
+//   node bin/install [--command forge|forgee] [--no-skill | --skill]   make the links
+//   node bin/install --check                     report, change nothing (exit 1 if not installed)
+//   node bin/install --uninstall                 remove only the links this installer made
+//
+// Its messages name it as node '<its path>' on every system: typed without
+// node, Windows PowerShell hands the file to Windows, which does not run it.
 //
 // On Windows a link needs admin rights or Developer Mode, so: the command is
 // two small launcher files in ~\.local\bin, forge.cmd (or forgee.cmd), which
@@ -40,9 +43,7 @@
 // added to the user PATH when it is missing there (lib/userpath.js), recorded
 // in the setting file ("pathAdded") so --uninstall removes only the entry
 // this installer added. A terminal opened afterwards finds the command; one
-// already open does not. Messages there name this installer as node '<its
-// path>': typed without node, PowerShell hands the file to Windows, which
-// does not run it.
+// already open does not.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -55,7 +56,7 @@ const BIN = path.join(HOME, ".local", "bin");
 const WIN = process.platform === "win32";
 const userpath = require(path.join(ENGINE, "lib", "userpath.js"));
 const { shq } = require(path.join(ENGINE, "lib", "command.js"));
-const INSTALL = WIN ? "node " + shq(path.join(ENGINE, "bin", "install")) : "bin/install";
+const INSTALL = "node " + shq(path.join(ENGINE, "bin", "install"));
 // Windows: this checkout's folder as the launchers name it, through
 // %USERPROFILE% when it is under the home folder, so a launcher there holds
 // only ASCII: the Command Prompt reads a batch file in the console's code
