@@ -95,9 +95,9 @@ now opens the page in the Windows browser (with `xdg-open`, as before, when
 WSL leaves the Windows folders off its PATH). WSL puts a Windows install's
 `forge` (the Git Bash one) on its PATH too, where it stops with one line. An
 installer from Forge 0.1.3 or earlier takes that file for another program
-and installs the command as `forgee`, so inside WSL bring the clone up to
-date (`git -C "$HOME/forge-artifacts" pull --ff-only`) before running its
-installer after a Windows install; if it already said `forgee`,
+and installs the command as `forgee`, so inside WSL run `forge update` (step
+7) before running its installer again after a Windows install; if it already
+said `forgee`,
 `node "$HOME/forge-artifacts/bin/install" --command forge` takes the name
 back.
 
@@ -107,25 +107,16 @@ These commands work as written in bash, zsh and Windows PowerShell.
 
 1. Clone this repository somewhere they will keep it, for example
    `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
-   If that folder is already there (an earlier attempt), do not clone again.
-   When `git -C "$HOME/forge-artifacts" remote get-url origin` prints this
-   repository's address (an agent sent here by the README's prompt has run
-   the first two of these already):
-   - `git -C "$HOME/forge-artifacts" status --short`, before the pull. When
-     it prints nothing, nothing there can be lost: go on without asking. When
-     it lists files, show them the list and ask; to keep those changes, clone
-     into a new folder instead (below).
-   - `git -C "$HOME/forge-artifacts" pull --ff-only` brings it up to date.
-   - On Windows only, have git write every file again exactly as committed
-     (Git for Windows may have changed their line endings in the earlier
-     clone, and a pull rewrites only the files it changes; the installer
-     refuses until this is done): `git -C "$HOME/forge-artifacts" rm -r -q --cached .`,
-     then `git -C "$HOME/forge-artifacts" reset -q --hard`. They discard any
-     edit made inside that folder, which the check above ruled out.
-
-   If git refuses the pull, or the folder holds something else, say
-   so, and clone into a new folder instead (for example
-   `"$HOME/forge-artifacts-2"`, then use that path below).
+   If that folder is already there (an earlier attempt, or Forge installed
+   before), never change it: run
+   `node "$HOME/forge-artifacts/bin/install" --check`, which only reads. If
+   it exits 0, Forge is already installed from that folder: tell them so,
+   skip the rest of step 2 and go on at step 3 (`forge update` updates it,
+   step 7).
+   Otherwise clone into a new folder beside it, `"$HOME/forge-artifacts-2"`
+   (or the next free number), and use that path wherever the steps below say
+   `"$HOME/forge-artifacts"`. The old folder stays as it was; it is theirs to
+   keep or delete.
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
    If the agent already has Forge's `publish` skill from a plugin store (a

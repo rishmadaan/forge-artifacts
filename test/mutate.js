@@ -132,6 +132,15 @@ const MUTANTS = [
     expect: /never give the command's full path as a line to run/,
   },
   {
+    id: "docs-pull",
+    what: "the README's setup prompt pulls into an existing folder again, which may be another repository or hold ignored files a pull overwrites",
+    file: "README.md",
+    find: "If that folder already exists, never change it: run",
+    replace: "If that folder already exists, run `git -C \"$HOME/forge-artifacts\" pull --ff-only`, never change it otherwise, and run",
+    test: "docs.test.js",
+    expect: /run no git command that changes a folder/,
+  },
+  {
     id: "feedback-token-value",
     what: "forge feedback prints the token's value instead of only that it is in the environment",
     windows: true,

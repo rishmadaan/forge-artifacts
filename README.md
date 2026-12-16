@@ -36,13 +36,13 @@ any agent that can run commands on your computer:
 
 ```text
 Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
-"$HOME/forge-artifacts". If that folder exists, first run
-`git -C "$HOME/forge-artifacts" status --short` (if it lists anything, show me
-and stop), then `git -C "$HOME/forge-artifacts" pull --ff-only`, and follow
-its SETUP.md step 2 for that folder. Then follow its SETUP.md steps 1 to 4
-only, making the test page in a new empty folder. Explain each step, run the
-commands yourself, and stop once the private page opens. Do not set up a host
-or share anything until I ask.
+"$HOME/forge-artifacts". If that folder already exists, never change it: run
+`node "$HOME/forge-artifacts/bin/install" --check`; if that exits 0, Forge is
+installed: tell me and stop (`forge update` updates it). Otherwise clone into
+"$HOME/forge-artifacts-2" (or the next free number) and use that folder. Then
+follow its SETUP.md steps 1 to 4 only, making the test page in a new empty
+folder. Explain each step, run the commands yourself, and stop once the
+private page opens. Do not set up a host or share anything until I ask.
 ```
 
 Your agent may ask for permission to download Forge or save files in your home folder.

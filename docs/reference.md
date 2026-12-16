@@ -237,7 +237,9 @@ that PATH entry, only when the installer recorded adding it, leaving every
 other entry as written. On Windows the installer refuses a clone whose
 `lib/pages.js` holds CRLF line ends (a clone made before Forge ran on
 Windows, then brought up to date with a pull), printing the two git lines
-that write every file again as committed (SETUP.md step 2).
+that write every file again as committed. The guides never change an
+existing clone: SETUP.md step 2 checks it with `--check` and clones fresh
+beside it.
 
 On Windows a deploy starts npm's `npx-cli.js` with Node itself, never through
 a shell, and npm hands the host's tool forge's arguments as given (checked

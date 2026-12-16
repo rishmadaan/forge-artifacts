@@ -160,6 +160,25 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
   });
 
+  // A document cannot carry a program's guards (which checkout this is, its
+  // origin, files git ignores), so the guides never change a folder they did
+  // not make: an existing clone is checked read-only and a new one made beside it.
+  await check("SETUP, README and the skill run no git command that changes a folder (pull, reset, rm, checkout, merge); an existing clone is checked with --check and a new one cloned beside it", () => {
+    const MUTATES = /\bgit\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?(?:pull|reset|rm|checkout|merge)\b/;
+    const hits = [];
+    for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
+      const text = read(f);
+      // Commands: every inline code span (fence lines removed first, so their backticks pair nothing), and every line of a fenced block.
+      const code = [...flat(text.replace(/^```.*$/gm, "")).matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      for (const block of text.split(/^```.*$/m).filter((x, i) => i % 2)) code.push(...block.split("\n"));
+      for (const c of code) if (MUTATES.test(c)) hits.push(f + ": " + c.trim());
+    }
+    assert.deepStrictEqual(hits, [], "a git command that changes a folder:\n" + hits.join("\n"));
+    for (const [f, s] of [["README.md", flat(read("README.md"))], ["SETUP.md", flat(read("SETUP.md"))]]) {
+      assert.ok(s.includes('`node "$HOME/forge-artifacts/bin/install" --check`') && s.includes('"$HOME/forge-artifacts-2"') && s.includes("never change it"), f + ": the existing clone is checked read-only and a new one cloned beside it");
+    }
+  });
+
   // The command's full path depends on the name the installer chose (forge or
   // forgee), so the guides never write it as a line to run: the installer
   // prints it ("full path"), and the guides point there.
@@ -167,7 +186,9 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const RUNNABLE = /^(?:&\s*)?["']?(?:~|\$HOME|%USERPROFILE%)[\/\\]\.local[\/\\]bin[\/\\]forgee?(?:\.cmd)?["']?(?:\s|$)/;
     const hits = [];
     for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
-      for (const m of flat(read(f)).matchAll(/`([^`]+)`/g)) if (RUNNABLE.test(m[1])) hits.push(f + ": `" + m[1] + "`");
+      const code = [...flat(read(f).replace(/^```.*$/gm, "")).matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      for (const block of read(f).split(/^```.*$/m).filter((x, i) => i % 2)) code.push(...block.split("\n").map((l) => l.trim()));
+      for (const c of code) if (RUNNABLE.test(c)) hits.push(f + ": `" + c + "`");
     }
     assert.deepStrictEqual(hits, [], "the command's full path written as a line to run:\n" + hits.join("\n"));
     assert.ok(flat(read("SETUP.md")).includes("run forge by the full path the installer printed instead, on its line `full path:`"), "SETUP points at the installer's line");

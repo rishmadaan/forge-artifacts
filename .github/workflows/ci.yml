@@ -314,10 +314,12 @@ jobs:
           if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
           if ((Test-Path (Join-Path $bin 'forge.cmd')) -or (Test-Path (Join-Path $bin 'forge'))) { throw "a launcher is still there" }
 
-  # The person whose first attempt failed: the old guide's clone is still in
-  # her home folder (here named with a letter outside ASCII). SETUP.md step 2
-  # brings that clone up to date instead of cloning again; then a new terminal
-  # finds forge from PowerShell, the Command Prompt and Git Bash.
+  # The person whose first attempt failed: the old guide's clone (a real
+  # v0.1.3 checkout, its files converted to CRLF by Git for Windows) is still in
+  # her home folder (here named with a letter outside ASCII). The README
+  # prompt's own words check it read-only and clone fresh beside it; the old
+  # folder is byte for byte as it was at the end. Then a new terminal finds
+  # forge from PowerShell, the Command Prompt and Git Bash.
   windows-walk-earlier-clone:
     runs-on: windows-latest
     steps:
@@ -327,7 +329,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: An earlier attempt's clone, brought up to date as SETUP.md step 2 says, in Windows PowerShell 5.1
+      - name: An earlier attempt's clone is left as it was; the README prompt's words clone fresh beside it, in Windows PowerShell 5.1
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -341,45 +343,40 @@ jobs:
           [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') | Set-Content -NoNewline -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
           git -C $env:GITHUB_WORKSPACE branch -f walk HEAD
           $node = Split-Path (Get-Command node).Source
+          # The earlier attempt: the old guide's clone, at the release it had then (v0.1.3, before Forge ran on Windows).
+          $old = Join-Path $walkHome 'forge-artifacts'
+          git clone --quiet --branch v0.1.3 "$env:GITHUB_WORKSPACE" $old
+          if ($LASTEXITCODE -ne 0) { throw 'git clone v0.1.3 failed' }
+          if (Test-Path (Join-Path $old 'lib\userpath.js')) { throw 'the earlier clone already runs on Windows' }
+          # Every file of the old folder, .git included, by name and bytes.
+          function tree($dir) { (Get-ChildItem -LiteralPath $dir -Recurse -Force -File | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($dir.Length) + ' ' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }) -join "`n" }
+          $before = tree $old
+          Write-Output ("the earlier clone: v0.1.3, " + @($before -split "`n").Count + " files; its lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes((Join-Path $old 'lib\pages.js')) -contains 13))
           $one = @'
           $ErrorActionPreference = 'Stop'
           function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
           Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
           git config --global user.name "Walk Tester"; ok 'git config'
           git config --global user.email "walk@example.invalid"; ok 'git config'
-          # The earlier attempt: the old guide's clone, checked out at the commit it had then, before
-          # Forge ran on Windows, so Git for Windows wrote its files with CRLF line ends (its install did nothing).
-          git clone --quiet --no-checkout --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
-          git -C "$HOME/forge-artifacts" reset --quiet --hard 4f6ce32; ok 'git reset'
-          if (Test-Path "$HOME/forge-artifacts/lib/userpath.js") { throw 'the earlier clone already runs on Windows' }
-          $pages = Join-Path $HOME 'forge-artifacts\lib\pages.js'
-          Write-Output ("the earlier clone's lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
-          # The README prompt's own commands for a folder that is already there, read from README.md.
+          # The README prompt's own words for a folder that is already there, read from README.md.
           $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $env:GITHUB_WORKSPACE 'README.md')
-          $said = @([regex]::Matches($readme, '`(git -C "\$HOME/forge-artifacts" (?:status --short|pull --ff-only))`') | ForEach-Object { $_.Groups[1].Value })
-          if ($said.Count -ne 2) { throw "the README prompt's two commands were not found: $said" }
-          git -C "$HOME/forge-artifacts" remote get-url origin; ok 'git remote get-url'
-          $listed = Invoke-Expression $said[0]; ok $said[0]
-          if ($listed) { throw "the earlier clone lists changes, so the prompt would stop: $listed" }
-          Write-Output "README: $($said[0]) printed nothing, so nothing there can be lost"
-          Invoke-Expression $said[1]; ok $said[1]
-          Write-Output ("after the pull, lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
-          # An agent that installs now, without SETUP.md's two Windows commands: the installer refuses and prints them.
-          # Its output is read through node, as written (UTF-8, both streams), not through PowerShell's error records.
-          [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          $installer = [IO.Path]::Combine($HOME, 'forge-artifacts', 'bin', 'install')
-          $out = @(node -e "const r = require('child_process').spawnSync(process.execPath, [process.argv[1]], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); process.exit(r.status)" $installer)
+          $prompt = [regex]::Match($readme, '(?s)```text\r?\n(Set up Forge for me:.*?)```').Groups[1].Value -replace '\s+', ' '
+          $check = [regex]::Match($prompt, '`(node "\$HOME/forge-artifacts/bin/install" --check)`').Groups[1].Value
+          $fresh = [regex]::Match($prompt, 'Otherwise clone into "(\$HOME/forge-artifacts-2)"').Groups[1].Value
+          if (-not $check -or -not $fresh) { throw "the README prompt's read-only check and new folder were not found in: $prompt" }
+          Write-Output "README prompt, the folder exists: $check"
+          $ErrorActionPreference = 'Continue'
+          Invoke-Expression $check
           $code = $LASTEXITCODE
-          $out | Write-Output
-          if ($code -ne 1) { throw "the installer did not refuse the clone with CRLF line ends (exit $code)" }
-          $fix = @($out | Where-Object { $_ -match '^\s+git -C ' } | ForEach-Object { $_.Trim() })
-          if ($fix.Count -ne 2) { throw "the refusal does not print the two commands" }
-          foreach ($l in $fix) { Write-Output "as printed: $l"; Invoke-Expression $l; ok $l }
-          if ([IO.File]::ReadAllBytes($pages) -contains 13) { throw 'lib/pages.js still holds CR bytes' }
-          $dirty = git -C "$HOME/forge-artifacts" status --porcelain; ok 'git status'
-          if ($dirty) { throw "the clone is not clean: $dirty" }
-          Write-Output "the clone's files are as committed, and git status is clean"
-          node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          $ErrorActionPreference = 'Stop'
+          Write-Output "  it exited $code"
+          if ($code -eq 0) { throw 'the earlier clone reads as installed, so the prompt would stop' }
+          $new = $ExecutionContext.InvokeCommand.ExpandString($fresh)
+          Write-Output "README prompt, otherwise: clone into $fresh ($new)"
+          # The prompt clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $new; ok 'git clone'
+          if ([IO.File]::ReadAllBytes((Join-Path $new 'lib\pages.js')) -contains 13) { throw 'the fresh clone has CRLF in lib/pages.js' }
+          node "$new/bin/install"; ok 'bin/install'
           '@
           $two = @'
           $ErrorActionPreference = 'Stop'
@@ -406,13 +403,15 @@ jobs:
           $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ }) -join ';'
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'two.ps1')
           if ($LASTEXITCODE -ne 0) { throw "the new-terminal session failed" }
+          if ((tree $old) -cne $before) { throw 'the earlier clone changed' }
+          Write-Output 'the earlier clone is byte for byte as it was (every file, .git included)'
       - name: Uninstall removes only what it added
         if: always()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $before = Get-Content -Raw -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
-          node "$env:USERPROFILE/forge-artifacts/bin/install" --uninstall
+          node "$env:USERPROFILE/forge-artifacts-2/bin/install" --uninstall
           if ($LASTEXITCODE -ne 0) { throw "--uninstall exited $LASTEXITCODE" }
           $after = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
           if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
