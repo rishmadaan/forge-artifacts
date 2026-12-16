@@ -35,7 +35,8 @@ extension manager (such as one under `~/.claude/plugins` or
 `~/.gemini/extensions`). If there is one, walk the owner through that
 clone's `SETUP.md` from step 1. Otherwise ask the owner first, then clone
 `https://github.com/rishmadaan/forge-artifacts` into a folder they choose
-(suggest `~/forge-artifacts`) and walk them through that clone's `SETUP.md`
+(suggest `"$HOME/forge-artifacts"`: in Windows PowerShell, git makes a folder
+named `~` of `~/forge-artifacts`) and walk them through that clone's `SETUP.md`
 from step 1 (its step 2 says to run
 `node "<the clone>/bin/install" --no-skill` when this skill came from a
 plugin, an extension or skills.sh). If forge stops with `no store
