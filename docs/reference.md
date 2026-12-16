@@ -305,8 +305,9 @@ changes Forge itself and has its own codes, in its row of the command table.
    command line. The command hands the lock to the programs it starts to
    write the store and the link site, git and the host's upload tool, as
    their standard input (the lock file is empty, so a program reading it
-   reads end of file). A `flock` lasts while any process holds the file open,
-   so a git or upload tool still running after the command was killed keeps
+   reads end of file). A `flock` lasts while any process still holds the
+   handle it was taken through (a copy passed on to a program, never a second
+   opening of the file), so a git or upload tool still running after the command was killed keeps
    the store locked while it keeps that handle, and is named in the waiting
    message. On Windows (no `exec`, no perl) the command takes the lock
    itself: it opens the same lock file with exclusive sharing, which Windows
@@ -321,11 +322,14 @@ changes Forge itself and has its own codes, in its row of the command table.
    without it) can finish after a later `forge unshare` and put the page back
    online: run `forge deploy` once the older upload has ended, and the link
    site shows the store as it is now. What git itself starts (a hook, the
-   push's transport, a credential helper) git starts with its own standard
-   input, so Forge's hand-off does not reach it (git's own code; measured on
-   Linux with git's credential cache, which stays running for minutes): one
-   of those still running after the command and its git have ended runs
-   unlocked, and it does not touch the link site.
+   push's transport, a credential helper) is outside this. On macOS and Linux
+   git starts those with their own standard input, so Forge's hand-off does
+   not reach them (git's own code; a test there checks a program a hook
+   leaves running, and git's credential cache, which stays running for
+   minutes, was measured the same way on Linux). On Windows, where git holds
+   the lock as one more handle, what git passes on to them was not measured.
+   One of those still running after the command and its git have ended may
+   run unlocked, and it does not touch the link site.
    On Windows the waiting message names no process (Windows does not say
    which holds a file open); the refusal says that, with no forge command
    running, a git or upload tool started by a forge command that was closed
