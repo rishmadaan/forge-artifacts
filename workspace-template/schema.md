@@ -104,6 +104,11 @@ To bring an older store to Windows:
    `.gitattributes`, it was edited by hand, since Forge writes only this
    line: replace its content with this one line, or ask whoever added the
    other lines first; Forge supports a store whose file holds only this rule.
+   If git on that machine converts line endings
+   (`git -C <store> config core.autocrlf` prints `true`), that copy's files
+   may differ from the bytes git holds, and this commit does not change
+   them: after it, use a fresh clone on that machine too, and keep the
+   original until `forge check` passes in both fresh copies.
 2. On Windows, clone the store into a new folder, never one cloned before
    step 1 (its files may already have changed line endings), and use it:
    `git clone <the store's remote> "$HOME/forge-store"`, then
