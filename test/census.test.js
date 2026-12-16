@@ -16,7 +16,8 @@
 //    Windows, which runs nothing, the way bin/install once failed there).
 // Each shell finds forge as installed (a stand-in forge and forge.cmd first on
 // PATH); PowerShell's PATH is what a new terminal on a person's machine holds
-// (Windows, node, Git's cmd folder), not the runner's.
+// (Windows, node, Git's cmd folder, and the user PATH's default WindowsApps
+// folder, where winget is), not the runner's.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -96,7 +97,8 @@ function judgePowerShell(list) {
   fs.writeFileSync(file, JSON.stringify(list));
   const sys = process.env.SystemRoot || "C:\\Windows";
   const gitCmd = path.join(path.dirname(path.dirname(BASH)), "cmd");
-  const PATH = [stub, path.join(sys, "System32"), sys, path.join(sys, "System32", "WindowsPowerShell", "v1.0"), path.dirname(process.execPath), gitCmd].join(";");
+  const apps = process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, "Microsoft", "WindowsApps")] : [];
+  const PATH = [stub, path.join(sys, "System32"), sys, path.join(sys, "System32", "WindowsPowerShell", "v1.0"), path.dirname(process.execPath), gitCmd, ...apps].join(";");
   const script = [
     "$ErrorActionPreference = 'Stop'",
     "$exts = $env:PATHEXT.ToLower().Split(';')",

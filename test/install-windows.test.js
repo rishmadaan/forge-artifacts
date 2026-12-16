@@ -208,7 +208,7 @@ function runInBash(file, args, opts = {}) {
     fs.writeFileSync(path.join(home, ".local", "bin", "forge.cmd"), "@echo another program\r\n");
     r = install();
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
-    const way = (r.stderr.match(/install the command as forgee: (node .* --command forgee)\.$/m) || [])[1];
+    const way = (r.stderr.match(/install the command as forgee: (node .* --command forgee)\)\.$/m) || [])[1];
     assert.ok(way && way.includes("Pat O''Brien & 100%"), r.stderr);
     const x = ps(way, ienv);
     assert.strictEqual(x.status, 0, way + "\n" + x.stdout + x.stderr);
