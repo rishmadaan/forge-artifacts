@@ -73,6 +73,24 @@ is compared on `sha256` instead: the hash of the stamped page with its
 version metadata left blank, not the hash of the written file (the written
 page carries its version number and date).
 
+## .gitattributes
+
+```
+* -text
+```
+
+Git never changes a file's line endings in the store, whatever a machine's
+git settings say (Git for Windows turns LF into CRLF on checkout by default),
+so every page is byte-identical on every machine and a republish of an
+unchanged page stays unchanged. Added without a template version change:
+macOS and Linux need no migration. On Windows the loader refuses a store
+without this line, because a copy of it there may already have had its line
+endings changed. To bring an older store to Windows: on the machine where it
+lives, add the file with that one line, commit it
+(`git -C <store> commit -m "keep file bytes" -- .gitattributes`) and push it;
+then clone the store on Windows (a new clone; a copy cloned before then keeps
+changed line endings) and run `forge store <path>` there.
+
 ## Folders
 
 ```

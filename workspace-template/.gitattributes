@@ -1,0 +1,4 @@
+# Every file keeps the bytes Forge wrote, on every machine: git never changes
+# line endings in this store (Git for Windows does by default), so a page is
+# byte-identical wherever the store is cloned.
+* -text
