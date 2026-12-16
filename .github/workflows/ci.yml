@@ -140,6 +140,10 @@ jobs:
           if ($fb -notmatch '(?m)^this terminal finds forge: yes, this Forge') { throw 'forge feedback in a new terminal does not find this Forge' }
           if ($fb -notmatch '(?m)^install: exit 0; command: forge; 2 ok; 2 linked; user PATH: ok\r?$') { throw 'forge feedback in a new terminal: the install line is not all ok' }
           if ($fb.Contains($HOME)) { throw 'forge feedback prints the home folder' }
+          # What a paste gives: the printed block from its first character (no byte order mark), its line ends Windows' CRLF.
+          $clip = Get-Clipboard -Raw
+          if ($clip[0] -cne 'F' -or ($clip -replace "`r`n", "`n") -cne ($fb -replace "`r`n", "`n")) { throw ('the clipboard is not the printed block; its first character: U+{0:X4}' -f [int]$clip[0]) }
+          Write-Output 'the clipboard holds the printed block, from its first character'
           '@
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
