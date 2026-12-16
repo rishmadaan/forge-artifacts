@@ -123,9 +123,10 @@ These commands work as written in bash, zsh and Windows PowerShell.
 
 1. Clone this repository somewhere they will keep it, for example
    `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
-   If git says that folder already exists (an earlier attempt, or Forge
-   installed before), that is expected: leave it as it is and run nothing
-   from it. Clone into the next free folder instead,
+   If you are reading this file from a clone you just made, this item is
+   done: that folder is the clone. If git says that folder already exists
+   (an earlier attempt, or Forge installed before), that is expected: leave
+   it as it is and run nothing from it. Clone into the next free folder instead,
    `"$HOME/forge-artifacts-2"` (then `-3`, and so on), and use that folder
    from then on ("The clone", at the top). The old folder is theirs to keep
    or delete, unless the installer, in item 2, says Forge is already
@@ -137,8 +138,8 @@ These commands work as written in bash, zsh and Windows PowerShell.
    If the installer refuses because Forge's command is already there from
    another folder (on Windows it says Forge is already installed from that
    folder; on macOS and Linux it names a link to that folder's `bin/forge`),
-   Forge is installed and nothing was changed: tell them so, skip the rest of
-   step 2 and go on at step 3 (`forge update` updates it, step 7).
+   Forge is installed and nothing was changed: tell them so and stop there
+   (`forge update` updates it, step 7).
    If the agent already has Forge's `publish` skill from a plugin store (a
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
    `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
@@ -198,8 +199,9 @@ there that must upload ends `NOT FINISHED`.
 A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
-1. Make a small page in a new empty folder, for example `hello.html` with a
-   `<title>Hello</title>`. In PowerShell:
+1. Make a small page in a new empty folder (`mkdir hello-test; cd hello-test`
+   makes one and goes into it, in PowerShell, bash and zsh), for example
+   `hello.html` with a `<title>Hello</title>`. In PowerShell:
    `Set-Content -Encoding UTF8 hello.html '<title>Hello</title><p>Hello</p>'`;
    in bash or zsh:
    `printf '<title>Hello</title><p>Hello</p>\n' > hello.html`. On Windows
