@@ -3417,6 +3417,16 @@ const MUTANTS = [
     expect: /the loader reads a file list over 1 MiB to its end/,
   },
   {
+    id: "windows-retry-installer-path",
+    what: "test isolation: the retry test's installer inherits the caller's PATH again, so it reads (and could run) a program of the caller's named forge",
+    file: "test/windows.test.js",
+    find: 'ienv.PATH = [path.join(process.env.SystemRoot || "C:\\\\Windows", "System32"), path.dirname(process.execPath)].join(";");',
+    replace: "ienv.PATH = callerPath;",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /PowerShell 5.1 runs as printed, through an installed forge.cmd, a publish retry line/,
+  },
+  {
     id: "windows-installed-elsewhere",
     what: "Windows: a clone whose installer finds Forge's command written for another clone calls it a file or folder again, not Forge installed from there",
     file: "bin/install",

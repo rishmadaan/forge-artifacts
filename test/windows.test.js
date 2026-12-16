@@ -566,13 +566,22 @@ async function holdOpen(file, exclusive) {
     // forge installed in a scratch home (its user PATH a scratch file), its folder first on this terminal's PATH.
     const home = tmp("pshome");
     const homeEnv = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: path.join(home, "user-path.txt") };
-    const i = spawnSync(process.execPath, [path.join(path.dirname(FORGE), "install")], { env: { ...process.env, ...homeEnv }, encoding: "utf8" });
+    // The caller's PATH may hold another program named forge (a stand-in here):
+    // the installer gets a PATH of Windows' and node's folders only, as in
+    // install-windows.test.js, so it reads and runs none of the caller's programs.
+    const other = tmp("otherforge");
+    fs.writeFileSync(path.join(other, "forge.cmd"), "@echo another program\r\n");
+    const callerPath = other + ";" + process.env.PATH;
+    const ienv = { ...process.env, ...homeEnv };
+    for (const k of Object.keys(ienv)) if (/^path$/i.test(k)) delete ienv[k];
+    ienv.PATH = [path.join(process.env.SystemRoot || "C:\\Windows", "System32"), path.dirname(process.execPath)].join(";");
+    const i = spawnSync(process.execPath, [path.join(path.dirname(FORGE), "install")], { env: ienv, encoding: "utf8" });
     assert.strictEqual(i.status, 0, i.stdout + i.stderr);
     const bin = path.join(home, ".local", "bin");
     const script = "if ((Get-Command forge).Source -ne '" + path.join(bin, "forge.cmd").split("'").join("''") + "') { exit 9 }\n" + line + "\nexit $LASTEXITCODE";
     const e = env(store, homeEnv);
     for (const k of Object.keys(e)) if (/^path$/i.test(k)) delete e[k];
-    e.PATH = bin + ";" + process.env.PATH;
+    e.PATH = bin + ";" + callerPath;
     const x = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd: src.dir, encoding: "utf8", env: e });
     assert.strictEqual(x.status, 0, "as printed, through forge.cmd: " + line + "\n" + x.stdout + x.stderr);
     assert.ok(x.stdout.includes("published bad-name v1 (private)"), x.stdout + x.stderr);
