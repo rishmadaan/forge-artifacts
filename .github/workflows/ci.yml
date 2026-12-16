@@ -27,6 +27,12 @@ jobs:
         env:
           FORGE_TEST_TAIL: "200"
           FORGE_TEST_KEEP_GOING: "1"
+      # TEMPORARY probe (removed before review): does a program that Node starts
+      # get the descriptor perl hands Node, as the macOS and Linux lock assumed?
+      - name: Probe (temporary) whether a child of node gets the perl lock's descriptor
+        if: runner.os != 'Windows'
+        run: |
+          perl -e 'use Fcntl qw(F_GETFD F_SETFD FD_CLOEXEC); open(my $fh, ">>", "$ENV{RUNNER_TEMP}/probe.lock") or die; fcntl($fh, F_SETFD, fcntl($fh, F_GETFD, 0) & ~FD_CLOEXEC) or die; exec "node", "-e", q{const fd = process.argv[1]; console.log("node " + process.version + ": fd " + fd + " open in node: " + require("fs").existsSync("/dev/fd/" + fd)); require("child_process").spawnSync("sh", ["-c", "if [ -e /dev/fd/" + fd + " ]; then echo child sh: fd " + fd + " open; else echo child sh: fd " + fd + " closed; fi"], { stdio: "inherit" })}, fileno($fh)'
       # The documented install, in bash, from a home folder with a space in
       # its path; then bash runs the command by its plain name. On Windows this
       # is Git Bash, where Node reads the home folder from USERPROFILE, and the

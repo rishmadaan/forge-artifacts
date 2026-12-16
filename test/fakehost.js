@@ -215,4 +215,4 @@ async function startFakeHost() {
   return host;
 }
 
-module.exports = { startFakeHost };
+module.exports = { startFakeHost, NPX };

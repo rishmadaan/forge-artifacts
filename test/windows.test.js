@@ -3,8 +3,8 @@
 // Windows in place of the macOS and Linux one, observed at its boundary.
 //  - the store lock: the writer holds it itself, a second writer waits or is
 //    refused (exit 75), and a writer killed with taskkill /F frees it; a
-//    git the writer started that outlives it keeps the store locked until it
-//    ends;
+//    git the writer started, or the upload tool real npm started for its
+//    deploy, that outlives it keeps the store locked until it ends;
 //  - recover --set-aside: git's index lock held open by another process is
 //    never moved;
 //  - npx and the secret command start with no shell: arguments with spaces,
@@ -113,6 +113,75 @@ async function holdOpen(file, exclusive) {
     assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
+  });
+
+  // forge killed with taskkill /F (no /T) while its deploy's upload tool runs.
+  // The tool is started by real npm, as for a real host: npm's own
+  // npx-cli.js, then the Command Prompt running the .cmd file npm writes in
+  // its cache, then node; a local package stands in for the host's tool (no
+  // network), and holds its upload until told to go. While it runs no other
+  // writer may take the store: a later unshare waits for it, deploys last, and
+  // the page it took down is not served again (an upload finishing after the
+  // unshare's would have put it back).
+  await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
+    const realNpx = require("../lib/deploy.js").npxCommand();
+    assert.ok(realNpx && realNpx.pre.length === 1, "npm's own npx-cli.js is on PATH: " + JSON.stringify(realNpx));
+    const { startFakeHost, NPX } = require("./fakehost.js");
+    const host = await startFakeHost(); // stopped when this test ends
+    const store = host.store();
+    const src = makeSrc();
+    src.page("alpha.html", "Alpha", "a");
+    src.page("bravo.html", "Bravo", "b");
+    let r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: host.env() });
+    assert.strictEqual(r.status, 0, r.all);
+    const slug = manifest(store).deliverables.alpha.slug;
+    const dir = tmp("npmupload");
+    const mark = path.join(dir, "uploading"); // the tool's pid, written when it first runs
+    const go = path.join(dir, "go");
+    const pkg = path.join(dir, "fixture pkg");
+    fs.mkdirSync(pkg);
+    fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "forge-upload-fixture", version: "1.0.0", bin: { "forge-upload-fixture": "tool.js" } }));
+    fs.writeFileSync(path.join(pkg, "host.js"), NPX);
+    // The fake host's tool, read as wrangler; its first call waits for go before it uploads.
+    fs.writeFileSync(path.join(pkg, "tool.js"), "#!/usr/bin/env node\nconst fs = require('fs');\nprocess.argv.splice(2, 0, '--yes', 'wrangler@latest');\nif (fs.existsSync(process.env.MARK)) require('./host.js');\nelse { fs.writeFileSync(process.env.MARK, String(process.pid)); const t = Date.now(); (function wait() { if (fs.existsSync(process.env.GO)) return require('./host.js'); if (Date.now() - t > 120000) process.exit(1); setTimeout(wait, 100); })(); }\n");
+    // forge runs this npx-cli.js (lib/deploy.js); in its own process it runs real npm's, with the local package in place of the host's.
+    const bin = path.join(dir, "bin");
+    const cli = path.join(bin, "node_modules", "npm", "bin", "npx-cli.js");
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    fs.writeFileSync(path.join(bin, "npx.cmd"), "@rem a stand-in: forge never runs this file\r\n");
+    fs.writeFileSync(cli, "const a = process.argv.slice(2);\nprocess.argv = [process.argv[0], process.env.REAL_NPX, a[0], process.env.PKG, ...a.slice(2)];\nrequire(process.env.REAL_NPX);\n");
+    const npm = { ...host.env(), PATH: bin + path.delimiter + process.env.PATH, REAL_NPX: realNpx.pre[0], PKG: pkg, MARK: mark, GO: go, npm_config_cache: path.join(dir, "npm cache"), npm_config_update_notifier: "false", npm_config_audit: "false", npm_config_fund: "false" };
+    const head = () => git(store, ["rev-parse", "HEAD"]);
+    const a = start(store, ["share", "alpha"], { env: npm });
+    let u;
+    let shared;
+    try {
+      until(mark, 120000);
+      const tool = Number(fs.readFileSync(mark, "utf8"));
+      const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
+      assert.strictEqual(k.status, 0, k.stdout + k.stderr);
+      await ended(a);
+      const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+      assert.ok(alive(tool), "the upload tool runs on after forge was killed");
+      shared = head();
+      assert.match(git(store, ["log", "-1", "--format=%s"]), /^share: alpha/, "the share was saved before its deploy");
+      const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { ...host.env(), FORGE_LOCK_WAIT: "0" } });
+      assert.strictEqual(refused.status, 75, "the upload tool still runs, so the store is still locked:\n" + refused.all);
+      assert.ok(refused.err.includes("a git or upload tool started by a forge command that was closed still does (in Task Manager: git.exe or node.exe)"), refused.err);
+      assert.strictEqual(head(), shared, "the refused writer changed nothing");
+      u = start(store, ["unshare", "alpha"], { env: { ...npm, FORGE_LOCK_WAIT: "120" } });
+      await u.waitFor(/forge: waiting for another forge command on this store to finish/);
+    } finally {
+      fs.writeFileSync(go, ""); // the upload tool goes on, whatever happened above
+    }
+    const ur = await u.closed;
+    assert.strictEqual(ur.status, 0, ur.all);
+    assert.match(git(store, ["log", "-1", "--format=%s"]), /^unshare: alpha/);
+    const marker = host.marker(store);
+    assert.strictEqual(marker && marker.commit, head(), "the link site shows the unshare's commit, uploaded last");
+    assert.ok(!Object.keys(host.live(store)).includes("d/" + slug + "/index.html"), "the unshared page is not on the link site: " + Object.keys(host.live(store)).join(", "));
+    assert.strictEqual(host.get(store, "/d/" + slug + "/").status, 404);
+    assert.deepStrictEqual(host.uploads(store).map((x) => x.marker.commit).slice(-2), [shared, head()], "the orphaned upload (the share) landed before the unshare's");
   });
 
   await check("lock: a writer that has to wait says so, naming no process, and runs once the holder ends; both land", async () => {

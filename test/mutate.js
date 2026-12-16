@@ -2821,6 +2821,16 @@ const MUTANTS = [
     expect: /lock: a git still running inside a commit after its forge was killed keeps the store locked/,
   },
   {
+    id: "windows-lock-to-deploy",
+    what: "Windows: the deploy's upload tool no longer gets the store lock's handle as its standard input, so a tool that runs on after forge was killed uploads unlocked",
+    file: "lib/deploy.js",
+    find: "stdio: [lock.stdin(), 2, 2],",
+    replace: 'stdio: ["ignore", 2, 2],',
+    os: "win32",
+    test: "windows.test.js",
+    expect: /lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked/,
+  },
+  {
     id: "windows-path-quoting",
     what: "Windows: a printed path is quoted for sh again (an apostrophe as '\\''), which PowerShell reads otherwise",
     file: "lib/command.js",

@@ -288,19 +288,26 @@ changes Forge itself and has its own codes, in its row of the command table.
    second command waits up to `FORGE_LOCK_WAIT` seconds (default 120), then is
    refused (exit 75); while it waits it names each process that has the lock
    file open, by pid and program name (`pid <n>: <program>`), never its
-   command line. A program the command starts (git, the deploy) inherits the
-   lock, so one left running keeps the store locked until it exits; the
-   waiting message names it. On Windows (no `exec`, no perl) the command
-   takes the lock itself: it opens the same lock file with exclusive sharing,
-   which Windows refuses to any second opener and frees only when the last
-   handle to it closes. git, which the command starts to write the store
-   and its remote, is handed that handle, so, as on macOS and Linux, a git
-   left running keeps the store locked until it exits, even after the
-   command was ended from Task Manager. Unlike there, what git itself starts
-   (a hook, the push's transport) and the host's upload tool (npm starts it
-   through the Command Prompt) do not get it: one of them still running after
-   the command, and its git, were ended runs unlocked. The waiting message names no process (Windows does not
-   say which holds a file open).
+   command line. The programs the command starts (git, the host's upload
+   tool) do not get the lock on macOS and Linux: Node marks the descriptor
+   perl hands it close-on-exec when it starts, so one of them still running
+   after the command was killed runs unlocked. On Windows (no `exec`, no
+   perl) the command takes the lock itself: it opens the same lock file with
+   exclusive sharing, which Windows refuses to any second opener and frees
+   only when the last handle to it closes. git, which the command starts to
+   write the store and its remote, is handed that handle, and the host's
+   upload tool gets it as its standard input (the one handle Windows
+   programs pass on to what they start: npm through the Command Prompt to
+   the tool), so a git or upload tool left running keeps the store locked
+   until it ends, even after the command was ended from Task Manager: a
+   later `forge unshare` waits for that upload and deploys after it. What
+   git itself starts (a hook, the push's transport) does not get it: one of
+   those still running after the command and its git were ended runs
+   unlocked; it does not touch the link site. The waiting message names no
+   process (Windows does not say which holds a file open); the refusal
+   says that, with no forge command running, a git or upload tool started
+   by a forge command that was closed still holds it (`git.exe` or
+   `node.exe` in Task Manager).
 2. Refuse when this machine's copy of the store has uncommitted changes, and
    list them. forge only ever changes its copy by fast-forward, so these are
    hand edits: forge never discards them; tell the owner. When `config.json`
