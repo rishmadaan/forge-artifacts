@@ -308,9 +308,9 @@ changes Forge itself and has its own codes, in its row of the command table.
    through the Command Prompt to the tool), with the same result, even after
    the command was ended from Task Manager. On every system, what git itself
    starts (a hook, the push's transport, a credential helper such as git's
-   credential cache, which stays running for minutes) gets its own standard
-   input and never the lock: one of those still running after the command
-   and its git have ended runs unlocked; it does not touch the link site.
+   credential cache, which stays running for minutes) never gets the lock:
+   one of those still running after the command and its git have ended runs
+   unlocked; it does not touch the link site.
    On Windows the waiting message names no process (Windows does not say
    which holds a file open); the refusal says that, with no forge command
    running, a git or upload tool started by a forge command that was closed
