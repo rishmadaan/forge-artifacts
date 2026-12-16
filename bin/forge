@@ -1103,11 +1103,12 @@ function cmdInit(args) {
     const taken = "refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there";
     if (process.platform === "win32") {
       // Windows' rename replaces a file at the target and refuses even an
-      // empty folder there: take away what is there only while it is an
-      // empty folder (rmdir refuses a folder with anything in it, and a file).
+      // empty folder there: refuse anything but a folder, and take a folder
+      // away only while it is empty (rmdir refuses one with anything in it).
       // shortcut: this step and the rename are two steps, so a file put at the target in the instant between them is replaced; Node offers no rename there that refuses an existing target.
       let st = null;
       try { st = fs.lstatSync(target); } catch { /* absent */ }
+      if (st && !st.isDirectory()) die(taken);
       if (st) {
         try {
           fs.rmdirSync(target);
