@@ -1209,8 +1209,10 @@ function cmdFeedback(args) {
     const e = process.env;
     if (!WIN) return e.SHELL ? path.basename(e.SHELL) + " (the login shell, from SHELL)" : "unknown";
     if (e.MSYSTEM) return "Git Bash (from MSYSTEM)";
-    if (/\\Documents\\PowerShell\\Modules/i.test(e.PSModulePath || "")) return "likely PowerShell 7 (from PSModulePath)";
-    if (/\\Documents\\WindowsPowerShell\\Modules/i.test(e.PSModulePath || "")) return "likely Windows PowerShell (from PSModulePath)";
+    // PowerShell puts its user module folder in PSModulePath, and whatever it starts inherits it
+    // (on the CI runner the Command Prompt did): so only that much is said.
+    if (/\\Documents\\PowerShell\\Modules/i.test(e.PSModulePath || "")) return "PowerShell 7, or a program started from it (from PSModulePath)";
+    if (/\\Documents\\WindowsPowerShell\\Modules/i.test(e.PSModulePath || "")) return "Windows PowerShell, or a program started from it (from PSModulePath)";
     return "unknown";
   });
   say("node", () => process.version);
