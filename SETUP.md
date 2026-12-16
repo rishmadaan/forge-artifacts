@@ -67,9 +67,10 @@ Command Prompt and Git Bash. What differs:
   it to `forge.cmd` without quotes, and the Command Prompt reads it.
   `'Q&A.html'` arrives as `Q` (and the Command Prompt tries to run `A.html` as
   a command), `a^b.html` as `ab.html`, `'%TEMP%.html'` with the temp folder's
-  path in it; a lone `%` (`100%.html`) and any name with a space arrive as
-  typed. In the Command Prompt, quote such a name (`"Q&A.html"`); a `%NAME%`
-  pair is read there whatever the quotes. For such names use Git Bash's
+  path in it; a lone `%` (`100%.html`) arrives as typed, and so does
+  `'a b&c.html'` (PowerShell quotes a name with a space). In the Command
+  Prompt, quote such a name (`"Q&A.html"`); a `%NAME%` pair is read there
+  whatever the quotes. For such names use Git Bash's
   `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
   which passes every name as typed.
 
