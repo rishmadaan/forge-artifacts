@@ -191,7 +191,8 @@ function runInBash(file, args, opts = {}) {
     fs.writeFileSync(up, "");
     const ienv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") };
     const install = () => spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: ienv, encoding: "utf8" });
-    const ps = (line, e) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(line + "\nexit $LASTEXITCODE", "utf16le").toString("base64")], { encoding: "utf8", env: e });
+    // By its full path: the installer's PATH here holds only System32 and node's folder.
+    const ps = (line, e) => spawnSync(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(line + "\nexit $LASTEXITCODE", "utf16le").toString("base64")], { encoding: "utf8", env: e });
     let r = install();
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(r.stderr.startsWith("refusing: this clone's files have Windows line ends (CRLF)"), r.stderr);
