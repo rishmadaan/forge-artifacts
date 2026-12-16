@@ -1069,6 +1069,7 @@ function copyTree(from, to) {
 function cmdInit(args) {
   if (args.length > 1) die("usage: " + CMD + " init [<path>]");
   const target = path.resolve(args[0] || workspace.defaultStore());
+  if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) die("refusing: " + target + " exists and is a file, not a folder; nothing was changed");
   if (fs.existsSync(target) && fs.readdirSync(target).length) die("refusing: " + target + " exists and is not empty");
   // A path that is not the default is recorded, unless FORGE_WORKSPACE (which
   // comes first) is set; the setting file is read before anything is made, so

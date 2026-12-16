@@ -2931,6 +2931,16 @@ const MUTANTS = [
     expect: /the loader refuses a store without the \.gitattributes line/,
   },
   {
+    id: "init-target-file",
+    what: "forge init no longer refuses a file at the target first, so it stops with a raw error instead of the refusal",
+    file: "bin/forge",
+    find: "  if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) die(",
+    replace: "  if (false) die(",
+    windows: true,
+    test: "store.test.js",
+    expect: /forge init: no path makes ~\/\.forge and records nothing/,
+  },
+  {
     id: "windows-init-file",
     what: "Windows: forge init no longer refuses a file put at the target meanwhile before it goes on (it then fails with a raw error)",
     file: "bin/forge",

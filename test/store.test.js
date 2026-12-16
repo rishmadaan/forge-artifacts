@@ -166,6 +166,14 @@ function storeAt(x, p) {
     r = x.forge(["init", busy]);
     assert.strictEqual(r.status, 1, r.all);
     assert.deepStrictEqual(x.read(), { store: other });
+    // A file at the target: the refusal, not a raw error, and the file is kept.
+    const file = path.join(tmp("f"), "pages");
+    fs.writeFileSync(file, "someone's file\n");
+    r = x.forge(["init", file]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("refusing: " + file + " exists and is a file, not a folder; nothing was changed"), r.err);
+    assert.strictEqual(fs.readFileSync(file, "utf8"), "someone's file\n");
+    assert.deepStrictEqual(x.read(), { store: other });
   });
 
   await check.notOnWindows("it makes the setting folder unwritable with POSIX file modes, which Windows does not have", "forge init: when recording the path fails after the store was made, it says the store exists and how to use it (exit 3), never that nothing was made", () => {

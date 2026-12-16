@@ -267,6 +267,7 @@ async function holdOpen(file, exclusive) {
     fs.writeFileSync(file, "someone's file\n");
     r = run(file, ["init", file]);
     assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("exists and is a file, not a folder"), "the refusal, not a raw error: " + r.err);
     assert.strictEqual(fs.readFileSync(file, "utf8"), "someone's file\n");
   });
 
