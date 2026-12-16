@@ -103,6 +103,8 @@ const USAGE = `usage: ${CMD} <command> [args]
   store [<path>]                                 say which store forge uses and why; with a path, use that store from now on
   update [--check]                               update this copy of Forge (a git checkout) to the latest release;
                                                  --check only says whether a newer release exists. Needs no store.
+  feedback                                       print what someone helping you needs (versions, system, store, check;
+                                                 no token, no page names) and copy it to the clipboard
 
 The store is FORGE_WORKSPACE, else the store named in ~/.config/forge/settings.json, else ~/.forge.
 FORGE_DEPLOY=0 makes deploys a dry run.
@@ -1170,6 +1172,123 @@ function cmdStore(args) {
   if (env && path.resolve(env) !== target) console.log("note: FORGE_WORKSPACE is set and comes first: while it is set, forge uses " + path.resolve(env));
 }
 
+// forge feedback: one block for whoever helps when something goes wrong,
+// printed, and copied to the clipboard when a clipboard tool takes it. It
+// only reads: no network, no lock. Never in it: a token or secret value, the
+// secret command, config.json beyond the host kind, page names, titles or
+// slugs (a count of pages only), environment variables beyond the shell's.
+// Each thing it cannot find out is a line saying so; it always exits 0.
+function cmdFeedback(args) {
+  if (args.length) die("usage: " + CMD + " feedback");
+  const os = require("node:os");
+  const { inWsl } = require(path.join(ENGINE, "lib", "opener.js"));
+  const first = (s) => String(s).trim().split("\n")[0];
+  const lines = ["Forge feedback"];
+  const say = (k, f) => {
+    let v;
+    try { v = f(); } catch (e) { v = "NOT KNOWN: " + first(e.message); }
+    lines.push(k + ": " + v);
+  };
+  const run = (file, a) => spawnSync(file, a, { encoding: "utf8", timeout: 15000 });
+  say("forge", () => {
+    const top = git.git(ENGINE, ["rev-parse", "--show-toplevel"]);
+    if (!top.ok) return "Forge " + VERSION + ", commit NOT KNOWN: not a git checkout (" + first(top.err) + ")";
+    if (fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) return "Forge " + VERSION + ", commit NOT KNOWN: not its own git checkout";
+    return "Forge " + VERSION + ", commit " + git.git(ENGINE, ["rev-parse", "--short=12", "HEAD"]).out;
+  });
+  say("command", () => CMD);
+  say("system", () => {
+    if (WIN) return os.version() + " " + os.release();
+    if (process.platform === "darwin") return "macOS, Darwin " + os.release();
+    if (process.platform !== "linux") return process.platform + " " + os.release();
+    let name = "Linux";
+    try { name = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))[1]; } catch { /* the kernel alone */ }
+    return name + ", kernel " + os.release() + (inWsl() ? ", WSL" : "");
+  });
+  say("shell", () => {
+    const e = process.env;
+    if (!WIN) return e.SHELL ? path.basename(e.SHELL) + " (the login shell, from SHELL)" : "unknown";
+    if (e.MSYSTEM) return "Git Bash (from MSYSTEM)";
+    if (/\\Documents\\PowerShell\\Modules/i.test(e.PSModulePath || "")) return "likely PowerShell 7 (from PSModulePath)";
+    if (/\\Documents\\WindowsPowerShell\\Modules/i.test(e.PSModulePath || "")) return "likely Windows PowerShell (from PSModulePath)";
+    return "unknown";
+  });
+  say("node", () => process.version);
+  say("git", () => { const r = run("git", ["--version"]); return r.status === 0 ? first(r.stdout) : "NOT FOUND (" + (r.error ? r.error.code || r.error.message : "exit " + r.status) + ")"; });
+  if (!WIN) say("perl", () => { const r = run("perl", ["-e", "print $^V"]); return r.status === 0 ? "found (" + r.stdout.trim() + ")" : "NOT FOUND (" + (r.error ? r.error.code || r.error.message : "exit " + r.status) + "): the store lock needs it"; });
+  let where = null;
+  say("store", () => {
+    const w = workspace.whereStore();
+    where = workspace.holdsStore(w.root) ? w : null;
+    return w.root + " (from " + w.from + ")" + (where ? "" : ": no store there");
+  });
+  // What the store holds by name: page names, titles, slugs, sources, and
+  // every config.json value but the host kind. None is printed.
+  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(path.join(where.root, f), "utf8")); } catch { return null; } };
+  const manifest = where && readJson("manifest.json");
+  const config = where && readJson("config.json");
+  const words = new Set();
+  const collect = (v) => {
+    if (typeof v === "string" && v.length > 2 && v !== "private" && v !== "shared") words.add(v);
+    else if (v && typeof v === "object") for (const x of Object.values(v)) collect(x);
+  };
+  if (manifest && manifest.deliverables && typeof manifest.deliverables === "object") {
+    for (const [name, d] of Object.entries(manifest.deliverables)) { words.add(name); collect(d); }
+    collect(manifest.indexSlug);
+  }
+  collect(config);
+  if (config && config.host) words.delete(config.host.kind);
+  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const hide = (text) => [...words].sort((a, b) => b.length - a.length)
+    .reduce((t, w) => t.replace(new RegExp("(?<![\\w-])" + esc(w) + "(?![\\w-])", "g"), "<hidden>"), text)
+    .replace(/( is not valid JSON): .*/g, "$1"); // the parser's message quotes the file
+  say("check", () => {
+    if (!where) return "not run (no store)";
+    let problems;
+    try {
+      problems = core.check(workspace.load(where.root));
+    } catch (e) {
+      const m = String(e.message).split("\n");
+      return "FAIL: " + hide(/ is not usable:$/.test(m[0]) && m[1] ? m[1].trim() : m[0]);
+    }
+    if (!problems.length) return "OK";
+    return "FAIL: " + hide(problems[0]) + (problems.length > 1 ? " (and " + (problems.length - 1) + " more; " + CMD + " check lists them)" : "");
+  });
+  say("host", () => {
+    if (!where) return "none (no store)";
+    if (!config) return "NOT KNOWN: config.json could not be read";
+    if (!config.host) return "none";
+    return hosts.get(config.host.kind) ? config.host.kind : "a kind Forge does not know";
+  });
+  if (config && config.host) {
+    say("token", () => {
+      if (!config.host.tokenSecret) return "NOT KNOWN: config.json names no token";
+      const s = readSecret(config.host.tokenSecret);
+      // Only whether it was found: the value never goes into the block.
+      return s.value ? "found" : "not found" + (s.why ? " (the secret command " + s.why + ")" : "");
+    });
+  }
+  if (where) say("pages", () => (manifest && manifest.deliverables ? String(Object.keys(manifest.deliverables).length) : "NOT KNOWN: manifest.json could not be read"));
+  say("install check", () => {
+    const r = run(process.execPath, [path.join(ENGINE, "bin", "install"), "--check"]);
+    if (r.error) return "could not run (" + (r.error.code || r.error.message) + ")";
+    return "exit " + r.status + "\n" + indent(((r.stdout || "") + (r.stderr || "")).trim());
+  });
+  const block = lines.join("\n") + "\n";
+  process.stdout.write(block);
+  // Each clipboard tool is started with no shell and fed the block; "copied"
+  // only once one has exited 0. clip.exe reads UTF-16 with a byte order mark.
+  const linux = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]];
+  const tools = WIN ? [["clip.exe"]] : process.platform === "darwin" ? [["pbcopy"]] : inWsl() ? [["clip.exe"], ...linux] : linux;
+  const took = tools.find(([file, ...a]) => {
+    const input = file === "clip.exe" ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(block, "utf16le")]) : block;
+    const r = spawnSync(file, a, { input, stdio: ["pipe", "ignore", "ignore"], timeout: 5000 });
+    return !r.error && r.status === 0;
+  });
+  console.error(took ? "copied to the clipboard (" + took[0] + "): paste it, with a screenshot, where you ask for help"
+    : "not copied (no clipboard tool here took it): select the block above, copy it, and paste it, with a screenshot, where you ask for help");
+}
+
 // X.Y.Z strings compared as numbers: is a newer than b?
 function newerVersion(a, b) {
   const x = a.split(".").map(Number);
@@ -1297,6 +1416,7 @@ function main() {
   if (cmd === "init") return cmdInit(rest);
   if (cmd === "store") return cmdStore(rest);
   if (cmd === "update") return cmdUpdate(rest);
+  if (cmd === "feedback") return cmdFeedback(rest);
   const known = ["host", "open", "publish", "share", "unshare", "rename", "list", "check", "regenerate", "deploy", "sync", "recover", "import"];
   if (!known.includes(cmd)) die("unknown command: " + cmd + "\n\n" + USAGE);
   // Needs no store: a token pasted into host is refused (with the revoke
