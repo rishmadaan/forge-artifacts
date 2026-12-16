@@ -10,7 +10,9 @@
 //  - npx and the secret command start with no shell: arguments with spaces,
 //    &, ^, % and quotes arrive as typed, and a deploy works from a store and
 //    a home folder whose paths have spaces;
-//  - the loader refuses a store without the line-ending rule;
+//  - the loader refuses a store without the line-ending rule, and a clone of
+//    a store holding two names that differ only in case (Windows keeps one);
+//    a name Windows reserves stops git's own checkout;
 //  - forge init onto an empty folder works, and never replaces a file;
 //  - forge open hands the page's file:// link, spaces encoded, to Windows'
 //    own opener (a stand-in for rundll32.exe records it);
@@ -313,6 +315,48 @@ async function holdOpen(file, exclusive) {
     git(store, ["commit", "-qm", "keep file bytes"]);
     r = run(store, ["list"]);
     assert.strictEqual(r.status, 0, r.all);
+  });
+
+  // Built by git's plumbing, since no Windows folder holds both names; then a
+  // real clone, as a store moved here would be.
+  await check("a store holding two names that differ only in case (Logo.svg, logo.svg), cloned on Windows: git keeps one file, and the loader refuses the clone naming both; the store where it was made still lists both", () => {
+    const store = makeStore();
+    const dir = "private/d/qzcasepair1/v1/";
+    for (const [name, body] of [["Logo.svg", "upper"], ["logo.svg", "lower"]]) {
+      const blob = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: store, input: "<svg>" + body + "</svg>\n", encoding: "utf8" }).stdout.trim();
+      git(store, ["update-index", "--add", "--cacheinfo", "100644," + blob + "," + dir + name]);
+    }
+    git(store, ["commit", "-qm", "two names that differ only in case"]);
+    const clone = path.join(tmp("clone"), "store");
+    const c = spawnSync("git", ["clone", store, clone], { encoding: "utf8" });
+    assert.strictEqual(c.status, 0, c.stderr);
+    assert.deepStrictEqual(git(clone, ["ls-files", dir]).split("\n"), [dir + "Logo.svg", dir + "logo.svg"], "the clone's index lists both");
+    assert.strictEqual(fs.readdirSync(path.join(clone, dir)).length, 1, "one file on disk");
+    const r = run(clone, ["list"]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("names that differ only in upper and lower case, which a Windows folder holds as one: " + dir + "Logo.svg and " + dir + "logo.svg."), r.err);
+    assert.ok(r.err.includes("this store cannot be used on Windows. Use it where it was made"), r.err);
+  });
+
+  // Names Windows cannot hold at all (spec assumption 18): git's own checkout
+  // stops, writing no file. Built with mktree, since Git for Windows refuses
+  // to put such a name in an index.
+  await check("a commit holding a name Windows reserves (aux.svg, con, nul.txt) cannot be checked out here: git's clone fails naming it, and writes no file", () => {
+    for (const name of ["aux.svg", "con", "nul.txt"]) {
+      const d = tmp("reserved");
+      const bare = path.join(d, "bare.git");
+      git(d, ["init", "-q", "--bare", bare]);
+      const sh = (args, input) => { const r = spawnSync("git", args, { cwd: bare, input, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" } }); assert.strictEqual(r.status, 0, args.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
+      const blob = sh(["hash-object", "-w", "--stdin"], "content\n");
+      const sub = sh(["mktree"], "100644 blob " + blob + "\t" + name + "\n100644 blob " + blob + "\tok.svg\n");
+      const top = sh(["mktree"], "040000 tree " + sub + "\td\n");
+      sh(["update-ref", "refs/heads/main", sh(["commit-tree", top, "-m", "a reserved name"])]);
+      const clone = path.join(d, "clone");
+      const c = spawnSync("git", ["clone", "-b", "main", bare, clone], { encoding: "utf8" });
+      assert.strictEqual(c.status, 128, name + ": " + c.stderr);
+      assert.ok(c.stderr.includes("invalid path 'd/" + name + "'") && c.stderr.includes("unable to checkout working tree"), name + ": " + c.stderr);
+      assert.ok(!fs.existsSync(path.join(clone, "d")), name + ": no file was written");
+    }
   });
 
   await check("init onto an empty folder makes the store there; init onto a file refuses, and the file survives", () => {

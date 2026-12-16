@@ -3368,6 +3368,16 @@ const MUTANTS = [
     expect: /the full-path lines the installer prints/,
   },
   {
+    id: "windows-case-clashes",
+    what: "Windows: the loader no longer looks for names that differ only in case, so a clone where git kept one file of a pair loads",
+    file: "lib/workspace.js",
+    find: 'const clashes = ls.ok ? caseClashes(ls.out.split("\\0").filter(Boolean)) : [];',
+    replace: "const clashes = [];",
+    os: "win32",
+    test: "windows.test.js",
+    expect: /a store holding two names that differ only in case/,
+  },
+  {
     id: "windows-other-forge",
     what: "Windows: another program's forge.cmd on PATH no longer counts, so this one takes the name forge",
     file: "bin/install",
