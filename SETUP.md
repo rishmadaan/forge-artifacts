@@ -24,8 +24,8 @@ When `forge` is not found in a terminal opened before the install, run the
 installer's `full path` line with ` feedback` after it; before the install,
 `node "$HOME/forge-artifacts/bin/forge" feedback` (the clone, above). It prints only
 versions, counts and yes/no facts, with no names, paths, tokens or error text,
-and never runs their secret command. It copies the block to the clipboard when
-the system has a clipboard tool, and its last line says whether it did; the
+and never runs their secret command. It hands the block to a clipboard tool,
+and its last line says whether one took it; the
 person pastes it, with a screenshot of the error, where they ask for help. A
 helper who needs more asks for a screenshot of `forge check`, which the person
 reads before sending.

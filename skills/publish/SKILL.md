@@ -88,9 +88,8 @@ publish elsewhere meanwhile.
 Other commands: `forge list` (every page and its links), `forge check`.
 When a forge command fails and the owner wants to report it, run
 `forge feedback` and give them the block it prints (only versions, counts and
-yes/no facts: no names, paths, tokens or error text; it is copied to their
-clipboard when the system has a clipboard tool, and its last line says
-whether), to paste, with a screenshot of the error, where they ask for help. A
+yes/no facts: no names, paths, tokens or error text; it is handed to a
+clipboard tool, and its last line says whether one took it), to paste, with a screenshot of the error, where they ask for help. A
 helper who needs more asks for a screenshot of `forge check`, which the owner
 reads before sending.
 
