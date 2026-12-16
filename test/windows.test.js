@@ -338,6 +338,31 @@ async function holdOpen(file, exclusive) {
     assert.ok(r.err.includes("this store cannot be used on Windows. Use it where it was made"), r.err);
   });
 
+  // A big store's file list passes Node's default output buffer (1 MiB). The
+  // stand-in: names put in the index alone (no files on disk), long enough
+  // that 6,000 of them pass it, with a case pair at the very end.
+  await check("the loader reads a file list over 1 MiB to its end (a case pair after it is named), and refuses a store whose list git cannot give", () => {
+    const store = makeStore();
+    const blob = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: store, input: "", encoding: "utf8" }).stdout.trim();
+    const dir = "private/d/qzbiglisting/v1/assets/";
+    const lines = [];
+    for (let i = 0; i < 6000; i++) lines.push("100644 " + blob + "\t" + dir + "diagram-" + "x".repeat(150) + "-" + String(i).padStart(4, "0") + ".svg");
+    for (const name of ["Logo.svg", "logo.svg"]) lines.push("100644 " + blob + "\tprivate/d/qzbiglisting/v2/" + name);
+    const u = spawnSync("git", ["update-index", "--add", "--index-info"], { cwd: store, input: lines.join("\n") + "\n", encoding: "utf8" });
+    assert.strictEqual(u.status, 0, u.stderr);
+    const listing = spawnSync("git", ["ls-files", "-z"], { cwd: store, maxBuffer: Infinity });
+    assert.ok(listing.stdout.length > 1024 * 1024, "the list is over 1 MiB: " + listing.stdout.length + " bytes");
+    let r = run(store, ["list"]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("names that differ only in upper and lower case, which a Windows folder holds as one: private/d/qzbiglisting/v2/Logo.svg and private/d/qzbiglisting/v2/logo.svg."), "the pair at the list's end is named:\n" + r.err);
+    // A list git cannot give: an index that is not one.
+    const broken = makeStore();
+    fs.writeFileSync(path.join(broken, ".git", "index"), "not an index");
+    r = run(broken, ["list"]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("git could not list the store's files (git ls-files), so names that differ only in upper and lower case could not be looked for"), r.err);
+  });
+
   // Names Windows cannot hold at all (spec assumption 18): git's own checkout
   // stops, writing no file. Built with mktree, since Git for Windows refuses
   // to put such a name in an index.
