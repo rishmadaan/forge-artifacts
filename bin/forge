@@ -875,8 +875,9 @@ function cmdList(ws, args) {
   console.log(siteLine(site));
 }
 
-// Open a page's private link in the default browser (open on macOS,
-// xdg-open elsewhere). The link is printed first, so it can be opened by
+// Open a page's private link in the default browser (the program per
+// platform is lib/opener.js's: open on macOS, xdg-open on Linux, Windows'
+// own call on Windows and inside WSL). The link is printed first, so it can be opened by
 // hand if the browser cannot be started. Waits up to 5 seconds for the
 // opener's answer: exit 1 when it could not start or failed. One still
 // running then (some block until the browser closes) is left to it: exit 0,
@@ -886,8 +887,14 @@ function cmdOpen(ws, args) {
   const d = core.getDoc(ws, args[0]);
   const link = urls(ws.config, d).priv;
   console.log("private: " + link);
-  const opener = process.platform === "darwin" ? "open" : "xdg-open";
-  const c = spawn(opener, [link], { detached: true, stdio: "ignore" });
+  const how = require(path.join(ENGINE, "lib", "opener.js")).opener(link);
+  const opener = how.file;
+  if (how.error) {
+    console.error("could not open a browser (" + opener + ": " + how.error + "); open the link above by hand");
+    process.exitCode = 1;
+    return;
+  }
+  const c = spawn(opener, how.args, { detached: true, stdio: "ignore" });
   const fail = (why) => {
     console.error("could not open a browser (" + opener + ": " + why + "); open the link above by hand");
     process.exitCode = 1;
@@ -1093,10 +1100,29 @@ function cmdInit(args) {
     run(["add", "-A"]);
     run(["commit", "-q", "-m", "init: store from template v" + workspace.SUPPORTED_TEMPLATE_VERSION]);
     core.testPause("init");
+    const taken = "refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there";
+    if (process.platform === "win32") {
+      // Windows' rename replaces a file at the target and refuses even an
+      // empty folder there: refuse the file, take away the folder only while
+      // it is empty (rmdir refuses otherwise).
+      // shortcut: this check and the rename are two steps, so a file put at the target in the instant between them is replaced; Node offers no rename there that refuses an existing target.
+      let st = null;
+      try { st = fs.lstatSync(target); } catch { /* absent */ }
+      if (st && !st.isDirectory()) die(taken);
+      if (st) {
+        try {
+          fs.rmdirSync(target);
+        } catch (e) {
+          if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EPERM", "EBUSY"].includes(e.code)) die(taken);
+          throw e;
+        }
+      }
+    }
     try {
       fs.renameSync(temp, target); // onto an absent or empty folder only
     } catch (e) {
-      if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EISDIR"].includes(e.code)) die("refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there");
+      // EPERM: Windows, for a folder that is there by now.
+      if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EISDIR"].includes(e.code) || (e.code === "EPERM" && fs.existsSync(target))) die(taken);
       throw e;
     }
   } catch (e) {
@@ -1170,7 +1196,8 @@ function cmdUpdate(args) {
   const top = g(["rev-parse", "--show-toplevel"]);
   // The checkout must be this engine's own: a copy unpacked inside another
   // repository would otherwise fetch and move that repository.
-  if (!top.ok || fs.realpathSync(top.out) !== ENGINE) {
+  // Real paths in the operating system's own form: git prints C:/... on Windows, and a temp folder may have a short name there.
+  if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {
     die("refusing: this copy of Forge (" + ENGINE + ") is not a git checkout, so " + CMD + " update cannot update it; nothing was changed.\n" +
       "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run bin/install there, or download the latest release from " + RELEASES);
   }
@@ -1281,7 +1308,11 @@ function main() {
   storeRoot = root;
   if (LOCKED.has(cmd) && !lock.weHoldIt(root)) {
     if (process.env.FORGE_LOCK_HELD) die("refusing: started as the lock holder's command, but the store lock is not held; nothing was changed");
-    process.exit(lock.runLocked(root, [process.execPath, BIN, ...argv]));
+    // Windows: this process takes the lock and holds it until it exits (lib/lock.js).
+    if (lock.IN_PROCESS) {
+      const busy = lock.take(root);
+      if (busy) die(busy, 75);
+    } else process.exit(lock.runLocked(root, [process.execPath, BIN, ...argv]));
   }
   if (cmd === "publish") cmdPublish(root, rest);
   else if (cmd === "share") cmdShare(root, rest);
