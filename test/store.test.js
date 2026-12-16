@@ -135,7 +135,7 @@ function storeAt(x, p) {
     const empty = tmp("empty");
     let r = x.forge(["store", empty]);
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("forge init " + empty), r.err);
+    assert.ok(r.err.includes("forge init " + require("../lib/command.js").shq(empty)), r.err);
     assert.deepStrictEqual(x.read(), { secretCommand: "printf {name}" }, "setting unchanged");
     const B = storeAt(x, path.join(tmp("b"), "store"));
     r = x.forge(["store", B]);
@@ -168,7 +168,7 @@ function storeAt(x, p) {
     assert.deepStrictEqual(x.read(), { store: other });
   });
 
-  await check("forge init: when recording the path fails after the store was made, it says the store exists and how to use it (exit 3), never that nothing was made", () => {
+  await check.notOnWindows("it makes the setting folder unwritable with POSIX file modes, which Windows does not have", "forge init: when recording the path fails after the store was made, it says the store exists and how to use it (exit 3), never that nothing was made", () => {
     const x = home();
     const dir = path.dirname(x.settings);
     fs.mkdirSync(dir, { recursive: true });

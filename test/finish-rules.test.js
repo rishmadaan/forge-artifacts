@@ -304,7 +304,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const r = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.match(r.err, /forge recover --set-aside/);
-    const p = (r.err.match(/(\/\S*reference\.md)/) || [])[1];
+    const p = (r.err.match(/((?:[A-Za-z]:\\|\/)\S*reference\.md)/) || [])[1]; // C:\... on Windows
     assert.ok(p && path.isAbsolute(p) && fs.existsSync(p), "an absolute path to the engine's reference that exists: " + r.err);
     assert.ok(fs.readFileSync(p, "utf8").includes("## Setting changes aside (only when the owner asks)"), p);
     const init = path.join(tmp("init"), "s");
@@ -315,7 +315,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.match(tpl, /forge recover --set-aside/);
   });
 
-  await check("a half-updated copy names forge recover --set-aside; it moves the lock aside (kept), clears the copy, and forge sync then catches up", () => {
+  await check("a half-updated copy names forge recover --set-aside; it moves the lock aside (kept), clears the copy, and forge sync then catches up", async () => {
     const { a, b } = twoMachines();
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
@@ -338,15 +338,18 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
         if (busy.status !== 0) break;
       }
       assert.strictEqual(busy.status, 1, busy.all);
-      assert.ok(busy.all.includes(String(holder.pid)), "names the process: " + busy.all);
+      // Windows does not say which process has a file open.
+      if (process.platform === "win32") assert.ok(busy.all.includes("(Windows does not say which)"), "says a process has it open: " + busy.all);
+      else assert.ok(busy.all.includes(String(holder.pid)), "names the process: " + busy.all);
       assert.ok(fs.existsSync(lockFile), "the lock stays while a process has it open");
     } finally {
       holder.kill("SIGKILL");
     }
+    if (holder.exitCode === null && holder.signalCode === null) await new Promise((ok) => holder.once("exit", ok));
     const r = run(a, ["recover", "--set-aside"]);
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
-    const kept = (r.out.match(/(\/\S*index\.lock)/) || [])[1];
+    const kept = (r.out.match(/((?:[A-Za-z]:\\|\/)\S*index\.lock)/) || [])[1];
     assert.ok(kept && fs.existsSync(kept), "names where the lock went: " + r.out);
     assert.strictEqual(git(a, ["status", "--porcelain", "--untracked-files=all"]), "");
     const s = run(a, ["sync"]);

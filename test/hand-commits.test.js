@@ -45,7 +45,8 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     src.page("hello.html", "Hello", "hi");
     let r = run(a, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with this line, then run the same command again:\n  git -C " + a + " commit -m \"store setting\" config.json && git -C " + a + " push"), r.err);
+    const q = require("../lib/command.js").shq(a); // quoted where a path needs it (a backslash, a space)
+    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with this line, then run the same command again:\n  git -C " + q + " commit -m \"store setting\" config.json && git -C " + q + " push"), r.err);
     git(a, ["checkout", "--", "config.json"]);
     fs.writeFileSync(path.join(a, "stray.txt"), "x");
     r = run(a, ["publish", "hello.html"], { cwd: src.dir });

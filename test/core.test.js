@@ -376,7 +376,7 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     const before = fs.readFileSync(pub(ws, r.slug, "v1", "index.html"));
     const manifestBefore = fs.readFileSync(path.join(ws.root, "manifest.json"), "utf8");
     fs.rmSync(pub(ws, r.slug, "versions", "index.html"));
-    const written = core.regenerate(ws);
+    const written = core.regenerate(ws).map((f) => f.split(path.sep).join("/")); // paths in the OS's own form
     assert.deepStrictEqual(written.sort(), ["public/d/" + ws.manifest.indexSlug + "/index.html", "public/d/" + r.slug + "/versions/index.html"].sort());
     assert.ok(before.equals(fs.readFileSync(pub(ws, r.slug, "v1", "index.html"))));
     assert.strictEqual(fs.readFileSync(path.join(ws.root, "manifest.json"), "utf8"), manifestBefore, "manifest untouched");
