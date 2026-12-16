@@ -162,8 +162,9 @@ const flat = (s) => s.replace(/\s+/g, " ");
 
   // A document cannot carry a program's guards (which checkout this is, its
   // origin, files git ignores), so the guides never change a folder they did
-  // not make: an existing clone is checked read-only and a new one made beside it.
-  await check("SETUP, README and the skill run no git command that changes a folder (pull, reset, rm, checkout, merge); an existing clone is checked with --check and a new one cloned beside it", () => {
+  // not make, nor run anything from it: a new clone is made beside it, and
+  // whether Forge is installed is the new clone's installer's answer.
+  await check("SETUP, README and the skill run no git command that changes a folder (pull, reset, rm, checkout, merge); for an existing folder the README prompt and SETUP step 2 item 1 run nothing from it (no bin/install there) and clone beside it", () => {
     const MUTATES = /\bgit\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?(?:pull|reset|rm|checkout|merge)\b/;
     const hits = [];
     for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
@@ -174,9 +175,13 @@ const flat = (s) => s.replace(/\s+/g, " ");
       for (const c of code) if (MUTATES.test(c)) hits.push(f + ": " + c.trim());
     }
     assert.deepStrictEqual(hits, [], "a git command that changes a folder:\n" + hits.join("\n"));
-    for (const [f, s] of [["README.md", flat(read("README.md"))], ["SETUP.md", flat(read("SETUP.md"))]]) {
-      assert.ok(s.includes('`node "$HOME/forge-artifacts/bin/install" --check`') && s.includes('"$HOME/forge-artifacts-2"') && s.includes("never change it"), f + ": the existing clone is checked read-only and a new one cloned beside it");
+    const prompt = flat((/```text\n(Set up Forge for me:[\s\S]*?)```/.exec(read("README.md")) || [])[1] || "");
+    const item1 = flat(read("SETUP.md").split("## 2. Install the command")[1].split(/^2\. /m)[0]);
+    for (const [where, s] of [["README prompt", prompt], ["SETUP step 2 item 1", item1]]) {
+      assert.ok(s.includes('"$HOME/forge-artifacts-2"') && s.includes("run nothing from it"), where + ": an existing folder is left as it is, and a new one cloned beside it:\n" + s);
+      assert.ok(!/bin\/install/.test(s), where + " runs the installer of a folder it did not just clone:\n" + s);
     }
+    assert.ok(prompt.includes("If its installer refuses because Forge's command is already there from another folder, tell me and stop"), "the prompt stops where the installer says Forge is installed");
   });
 
   // The command's full path depends on the name the installer chose (forge or

@@ -334,7 +334,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: An earlier attempt's clone is left as it was; the README prompt's words clone fresh beside it, in Windows PowerShell 5.1
+      - name: An earlier attempt's clone is left as it was and nothing is run from it; the README prompt's words clone fresh beside it, and a second run's clone is told Forge is installed, in Windows PowerShell 5.1
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -363,25 +363,46 @@ jobs:
           Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
           git config --global user.name "Walk Tester"; ok 'git config'
           git config --global user.email "walk@example.invalid"; ok 'git config'
-          # The README prompt's own words for a folder that is already there, read from README.md.
+          # The README prompt's own words, read from README.md: the folder to clone to, and the one beside it.
           $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $env:GITHUB_WORKSPACE 'README.md')
           $prompt = [regex]::Match($readme, '(?s)```text\r?\n(Set up Forge for me:.*?)```').Groups[1].Value -replace '\s+', ' '
-          $check = [regex]::Match($prompt, '`(node "\$HOME/forge-artifacts/bin/install" --check)`').Groups[1].Value
-          $fresh = [regex]::Match($prompt, 'Otherwise clone into "(\$HOME/forge-artifacts-2)"').Groups[1].Value
-          if (-not $check -or -not $fresh) { throw "the README prompt's read-only check and new folder were not found in: $prompt" }
-          Write-Output "README prompt, the folder exists: $check"
+          $first = [regex]::Match($prompt, 'forge-artifacts to "(\$HOME/forge-artifacts)"').Groups[1].Value
+          $fresh = [regex]::Match($prompt, 'clone into "(\$HOME/forge-artifacts-2)"').Groups[1].Value
+          if (-not $first -or -not $fresh -or $prompt -notmatch 'run nothing from it') { throw "the README prompt's folders were not found in: $prompt" }
+          # The prompt clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          $dest = $ExecutionContext.InvokeCommand.ExpandString($first)
           $ErrorActionPreference = 'Continue'
-          Invoke-Expression $check
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $dest 2>&1 | ForEach-Object { "  git: $_" }
           $code = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
-          Write-Output "  it exited $code"
-          if ($code -eq 0) { throw 'the earlier clone reads as installed, so the prompt would stop' }
+          if ($code -eq 0) { throw 'the clone into the existing folder succeeded' }
+          Write-Output "README prompt: clone to $first ($dest): git refused it (exit $code), the folder exists, so nothing is run from it"
           $new = $ExecutionContext.InvokeCommand.ExpandString($fresh)
-          Write-Output "README prompt, otherwise: clone into $fresh ($new)"
-          # The prompt clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          Write-Output "README prompt: clone into $fresh ($new)"
           git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $new; ok 'git clone'
           if ([IO.File]::ReadAllBytes((Join-Path $new 'lib\pages.js')) -contains 13) { throw 'the fresh clone has CRLF in lib/pages.js' }
           node "$new/bin/install"; ok 'bin/install'
+          '@
+          # A second setup run (the person pasted the prompt again): -2 exists too, so the next free number.
+          $again = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          $launcher = Join-Path $HOME '.local\bin\forge.cmd'
+          $before = (Get-FileHash -LiteralPath $launcher).Hash
+          $next = "$HOME/forge-artifacts-3"
+          Write-Output "a second setup run: forge-artifacts and forge-artifacts-2 exist, so clone into $next"
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $next; ok 'git clone'
+          # Its output read as UTF-8 from files (the home folder's name holds a letter outside ASCII).
+          $o = Join-Path $env:RUNNER_TEMP 'again-out.txt'; $e = Join-Path $env:RUNNER_TEMP 'again-err.txt'
+          $installer = Join-Path $next 'bin\install'
+          $p = Start-Process -FilePath node -ArgumentList "`"$installer`"" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+          $err = [IO.File]::ReadAllText($e, [Text.Encoding]::UTF8)
+          Write-Output ([IO.File]::ReadAllText($o, [Text.Encoding]::UTF8) + $err)
+          if ($p.ExitCode -ne 1) { throw "the second clone's installer exited $($p.ExitCode)" }
+          $want = 'refusing: Forge is already installed from ' + (Join-Path $HOME 'forge-artifacts-2') + ' (' + $launcher + ' is its command); nothing was changed. forge update updates it.'
+          if (-not $err.StartsWith($want)) { throw "the second clone's installer did not say Forge is installed from forge-artifacts-2" }
+          if ((Get-FileHash -LiteralPath $launcher).Hash -ne $before) { throw 'the installed launcher changed' }
+          Write-Output 'the second clone changed nothing: Forge stays installed from forge-artifacts-2'
           '@
           $two = @'
           $ErrorActionPreference = 'Stop'
@@ -401,8 +422,11 @@ jobs:
           '@
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'again.ps1') -Value $again
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'one.ps1')
           if ($LASTEXITCODE -ne 0) { throw "the install session failed" }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'again.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the second setup run failed" }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ }) -join ';'

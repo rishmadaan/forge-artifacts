@@ -36,7 +36,6 @@ const COVERED = [
   ["bin/forge", "commit NOT KNOWN (not a git checkout)", { not: "prose in forge feedback's block" }],
   ["bin/install", '"node \\"" + (IN_HOME', { not: "the launcher file's own line, run by forge.cmd (install-windows.test.js)" }],
   ["bin/install", '"export FORGE_INVOKED_AS=" + name', { not: "the Git Bash launcher's own line, run by that launcher (install-windows.test.js)" }],
-  ["bin/install", 'const g = (rest) => "  git -C "', { runs: [["install-windows.test.js", "the two lines it prints, run as printed in PowerShell 5.1"]] }],
   ["bin/install", "INSTALL + \"", { runs: [["install-windows.test.js", "the installer's own line (--command forgee) runs as printed there too"]] }],
   ["lib/git.js", "(git worktree add)", { not: "what failed, in an error" }],
   ["lib/git.js", "(git stash)", { not: "what failed, in an error" }],

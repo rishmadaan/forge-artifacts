@@ -17,8 +17,10 @@
 //  - the command folder is added to the user PATH only when missing, recorded,
 //    and --uninstall removes that entry only, every other entry kept as written;
 //  - nothing it did not make is replaced or removed;
-//  - an earlier clone whose files git left with CRLF line ends is refused, and
-//    the two lines it prints, run as printed in PowerShell 5.1, fix it.
+//  - an earlier clone whose files git left with CRLF line ends is refused,
+//    saying to clone fresh, with no git line to run;
+//  - a clone whose installer finds Forge's command written for another clone
+//    says Forge is already installed from there, changing nothing.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -175,7 +177,7 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(fs.readFileSync(path.join(home, ".local", "bin", "forge"), "utf8"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture"), "utf8"));
   });
 
-  await check("an earlier clone whose files have CRLF line ends (lib/pages.js among them) is refused, installing nothing; the two lines it prints, run as printed in PowerShell 5.1 from a folder named with an apostrophe, & and %, write the files again as committed; the installer's own line (--command forgee) runs as printed there too", () => {
+  await check("an earlier clone whose files have CRLF line ends (lib/pages.js among them) is refused, installing nothing and changing nothing, and says to clone fresh, with no git line to run; from a folder named with an apostrophe, & and %, the installer's own line (--command forgee) runs as printed there too", () => {
     const home = tmp("winhome");
     const engine = path.join(home, "Pat O'Brien & 100%", "forge-artifacts");
     for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
@@ -197,14 +199,11 @@ function runInBash(file, args, opts = {}) {
     let r = install();
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(r.stderr.startsWith("refusing: this clone's files have Windows line ends (CRLF)"), r.stderr);
+    assert.ok(r.stderr.includes("Clone Forge again into a new folder and install from there (SETUP.md, step 2)") && !/\bgit\b/.test(r.stderr), "clone fresh, and no git line:\n" + r.stderr);
     assert.ok(!fs.existsSync(path.join(home, ".local")) && fs.readFileSync(up, "utf8") === "", "nothing was installed");
-    const lines = r.stderr.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
-    assert.strictEqual(lines.length, 2, r.stderr);
-    for (const l of lines) {
-      const x = ps(l, genv);
-      assert.strictEqual(x.status, 0, l + "\n" + x.stdout + x.stderr);
-    }
-    assert.ok(fs.readFileSync(pages).equals(committed), "lib/pages.js holds the committed bytes again");
+    assert.ok(fs.readFileSync(pages).includes(13), "the clone's files are left as they were");
+    // As a fresh clone holds them, for the next part.
+    fs.writeFileSync(pages, committed);
     // Another program's forge.cmd: the refusal names the installer's own way on, which runs as printed.
     fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
     fs.writeFileSync(path.join(home, ".local", "bin", "forge.cmd"), "@echo another program\r\n");
@@ -343,12 +342,36 @@ function runInBash(file, args, opts = {}) {
       fs.writeFileSync(m2.launcher(), text);
       r = m2.install();
       assert.strictEqual(r.status, 1, what + ": " + r.out + r.err);
-      assert.ok(r.err.includes("refusing: " + m2.launcher() + " is a file or folder, not made by this installer"), r.err);
+      const says = what === "unmarked" ? "refusing: " + m2.launcher() + " is a file or folder, not made by this installer"
+        : "refusing: Forge is already installed from C:\\elsewhere\\forge-artifacts (" + m2.launcher() + " is its command); nothing was changed. forge update updates it.";
+      assert.ok(r.err.includes(says), what + ": " + r.err);
       assert.strictEqual(fs.readFileSync(m2.launcher(), "utf8"), text, what + " launcher untouched");
       assert.ok(!fs.existsSync(m2.shLauncher()) && !fs.existsSync(m2.agents), "nothing else was done");
       r = m2.install("--uninstall");
       assert.strictEqual(fs.readFileSync(m2.launcher(), "utf8"), text, what + " launcher left alone by --uninstall");
     }
+  });
+
+  // A second setup run clones beside the installed one (SETUP.md step 2): its
+  // installer says where Forge is installed from, and changes nothing.
+  await check("Forge installed from one clone: a second clone's installer refuses, saying Forge is already installed from the first and how to update it, then the full-path lines; both launchers, the skill links, the user PATH and the setting file are as they were", () => {
+    const home = tmp("winhome");
+    const [a, b] = ["forge-artifacts-2", "forge-artifacts-3"].map((n) => path.join(home, n));
+    for (const e of [a, b]) for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(e, d));
+    const up = path.join(home, "user-path.txt");
+    fs.writeFileSync(up, "");
+    const install = (engine) => spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
+    let r = install(a);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const bin = path.join(home, ".local", "bin");
+    const files = [path.join(bin, "forge.cmd"), path.join(bin, "forge"), path.join(home, ".config", "forge", "settings.json"), up];
+    const before = files.map((f) => fs.readFileSync(f));
+    r = install(b);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.startsWith("refusing: Forge is already installed from " + a + " (" + path.join(bin, "forge.cmd") + " is its command); nothing was changed. forge update updates it.\n"), r.stderr);
+    assert.ok(r.stderr.includes("full path, in PowerShell: & '" + path.join(bin, "forge.cmd") + "'") && r.stderr.includes("this terminal was opened before the install"), r.stderr);
+    files.forEach((f, i) => assert.ok(fs.readFileSync(f).equals(before[i]), f + " changed"));
+    assert.strictEqual(fs.readlinkSync(path.join(home, ".agents", "skills", "publish")), path.join(a, "skills", "publish"), "the skill link still points into the first clone");
   });
 
   await check("install refuses a forge.cmd it did not write, changing nothing; a junction to another folder at the skill path is skipped and left alone", () => {

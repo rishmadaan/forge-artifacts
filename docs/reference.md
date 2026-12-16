@@ -236,10 +236,13 @@ terminal opened afterwards finds the command. `--check` also reports
 that PATH entry, only when the installer recorded adding it, leaving every
 other entry as written. On Windows the installer refuses a clone whose
 `lib/pages.js` holds CRLF line ends (a clone made before Forge ran on
-Windows, then brought up to date with a pull), printing the two git lines
-that write every file again as committed. The guides never change an
-existing clone: SETUP.md step 2 checks it with `--check` and clones fresh
-beside it.
+Windows, then brought up to date with a pull) and says to clone Forge again
+into a new folder; it prints no git line, since the folder may sit inside
+another repository. When the command's file there is Forge's launcher for
+another clone, the installer says Forge is already installed from that
+clone, changes nothing and exits 1. The guides never change, or run anything
+from, an existing folder: SETUP.md step 2 clones fresh beside it, and that
+clone's installer says whether Forge is installed.
 
 On Windows a deploy starts npm's `npx-cli.js` with Node itself, never through
 a shell, and npm hands the host's tool forge's arguments as given (checked

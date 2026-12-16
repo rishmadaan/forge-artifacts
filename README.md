@@ -36,13 +36,13 @@ any agent that can run commands on your computer:
 
 ```text
 Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
-"$HOME/forge-artifacts". If that folder already exists, never change it: run
-`node "$HOME/forge-artifacts/bin/install" --check`; if that exits 0, Forge is
-installed: tell me and stop (`forge update` updates it). Otherwise clone into
-"$HOME/forge-artifacts-2" (or the next free number) and use that folder. Then
-follow its SETUP.md steps 1 to 4 only, making the test page in a new empty
-folder. Explain each step, run the commands yourself, and stop once the
-private page opens. Do not set up a host or share anything until I ask.
+"$HOME/forge-artifacts". If git says that folder exists, leave it as it is and
+run nothing from it: clone into "$HOME/forge-artifacts-2" (or the next free
+number) and use that one. Follow its SETUP.md steps 1 to 4 only, making the
+test page in a new empty folder. If its installer refuses because Forge's
+command is already there from another folder, tell me and stop. Explain each
+step, run the commands yourself, and stop once the private page opens. Do not
+set up a host or share anything until I ask.
 ```
 
 Your agent may ask for permission to download Forge or save files in your home folder.
@@ -308,7 +308,7 @@ says how to add another host.
 
 ## Contributing
 
-When something goes wrong, run `forge feedback` (if `forge` is not found: `node "$HOME/forge-artifacts/bin/forge" feedback`) and paste the block it prints, with a screenshot of the error, where you ask for help: it holds only versions, counts and yes/no facts, no names, paths, tokens or error text, and it is copied to the clipboard when your system has a clipboard tool (its last line says whether). A helper who needs more asks for a screenshot of `forge check`, which you read before sending. Issues and pull requests are welcome; questions, ideas and things you built
+When something goes wrong, run `forge feedback` (if `forge` is not found: `node "$HOME/forge-artifacts/bin/forge" feedback`, with the folder you installed Forge from, such as `forge-artifacts-2`, in place of `forge-artifacts`) and paste the block it prints, with a screenshot of the error, where you ask for help: it holds only versions, counts and yes/no facts, no names, paths, tokens or error text, and it is copied to the clipboard when your system has a clipboard tool (its last line says whether). A helper who needs more asks for a screenshot of `forge check`, which you read before sending. Issues and pull requests are welcome; questions, ideas and things you built
 with Forge go in [Discussions](https://github.com/rishmadaan/forge-artifacts/discussions). Run the tests with `node test/run.js`
 (and `node test/mutate.js`, which checks that every guard's test can fail).
 [AGENTS.md](AGENTS.md) holds the rules the code follows.

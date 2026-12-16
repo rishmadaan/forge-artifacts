@@ -12,9 +12,17 @@ Forge publishes HTML pages to a link site the person owns. A new page is
 private; one more command shares it. Read `README.md` in this repository, and
 `docs/reference.md` for each command in full, if you need detail.
 
-**If something goes wrong** and the person wants help, run `forge feedback`
-(when `forge` is not found, before the install or in a terminal opened before
-it: `node "$HOME/forge-artifacts/bin/forge" feedback`). It prints only
+**The clone** is the folder this SETUP.md sits in, the one Forge is installed
+from. The lines below write it as `"$HOME/forge-artifacts"`; if step 2 cloned
+it beside an earlier folder (`forge-artifacts-2`, and so on), use its path
+there instead. The installer prints the exact lines that run the command by
+its full path (`full path:`), and the command's name: `forge`, or `forgee`
+when another program owns that name (step 2); the steps say `forge`.
+
+**If something goes wrong** and the person wants help, run `forge feedback`.
+When `forge` is not found in a terminal opened before the install, run the
+installer's `full path` line with ` feedback` after it; before the install,
+`node "$HOME/forge-artifacts/bin/forge" feedback` (the clone, above). It prints only
 versions, counts and yes/no facts, with no names, paths, tokens or error text,
 and never runs their secret command. It copies the block to the clipboard when
 the system has a clipboard tool, and its last line says whether it did; the
@@ -95,11 +103,12 @@ now opens the page in the Windows browser (with `xdg-open`, as before, when
 WSL leaves the Windows folders off its PATH). WSL puts a Windows install's
 `forge` (the Git Bash one) on its PATH too, where it stops with one line. An
 installer from Forge 0.1.3 or earlier takes that file for another program
-and installs the command as `forgee`, so inside WSL run `forge update` (step
-7) before running its installer again after a Windows install; if it already
-said `forgee`,
-`node "$HOME/forge-artifacts/bin/install" --command forge` takes the name
-back.
+and installs the command as `forgee`, so inside WSL update Forge (step 7)
+before running its installer again after a Windows install: run `forgee
+update` if the WSL installer named the command `forgee`; otherwise run `forge
+update`. If it said `forgee`,
+`node "$HOME/forge-artifacts/bin/install" --command forge`, run with WSL's
+own clone, takes the name back.
 
 ## 2. Install the command
 
@@ -107,18 +116,19 @@ These commands work as written in bash, zsh and Windows PowerShell.
 
 1. Clone this repository somewhere they will keep it, for example
    `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
-   If that folder is already there (an earlier attempt, or Forge installed
-   before), never change it: run
-   `node "$HOME/forge-artifacts/bin/install" --check`, which only reads. If
-   it exits 0, Forge is already installed from that folder: tell them so,
-   skip the rest of step 2 and go on at step 3 (`forge update` updates it,
-   step 7).
-   Otherwise clone into a new folder beside it, `"$HOME/forge-artifacts-2"`
-   (or the next free number), and use that path wherever the steps below say
-   `"$HOME/forge-artifacts"`. The old folder stays as it was; it is theirs to
-   keep or delete.
+   If git says that folder already exists (an earlier attempt, or Forge
+   installed before), that is expected: leave it as it is and run nothing
+   from it. Clone into the next free folder instead,
+   `"$HOME/forge-artifacts-2"` (then `-3`, and so on), and use that folder
+   from then on ("The clone", at the top). The old folder is theirs to keep
+   or delete.
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
+   If the installer refuses because Forge's command is already there from
+   another folder (on Windows it says Forge is already installed from that
+   folder; on macOS and Linux it names a link to that folder's `bin/forge`),
+   Forge is installed and nothing was changed: tell them so, skip the rest of
+   step 2 and go on at step 3 (`forge update` updates it, step 7).
    If the agent already has Forge's `publish` skill from a plugin store (a
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
    `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
@@ -178,9 +188,12 @@ there that must upload ends `NOT FINISHED`.
 A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
-1. Make a small page, for example `hello.html` with a `<title>Hello</title>`
-   (on Windows, never with PowerShell's `>` or a bare `Set-Content`; see
-   "On Windows").
+1. Make a small page in a new empty folder, for example `hello.html` with a
+   `<title>Hello</title>`. In PowerShell:
+   `Set-Content -Encoding UTF8 hello.html '<title>Hello</title><p>Hello</p>'`;
+   in bash or zsh:
+   `printf '<title>Hello</title><p>Hello</p>\n' > hello.html`. On Windows
+   never use PowerShell's `>` or a bare `Set-Content` (see "On Windows").
 2. `forge publish hello.html`. It prints `published hello v1 (private)` and a
    `private:` link: the page's file on this machine. `forge open hello`
    opens it in the browser. Forge adds a dark-mode switch (unless the page

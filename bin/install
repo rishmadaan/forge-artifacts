@@ -161,12 +161,12 @@ if ((chosen || skillChosen !== null) && mode !== "install") usage();
 // Windows: an earlier clone, checked out by Git for Windows with CRLF line
 // ends and then brought up to date with a pull (which rewrites only the files
 // it changes), keeps CRLF in lib/pages.js, whose bytes go into every page: its
-// pages would differ from every other machine's. Refuse, naming the two
-// commands that write every file again exactly as committed (SETUP.md step 2).
+// pages would differ from every other machine's. Refuse, saying to clone
+// fresh (SETUP.md step 2): no git line is printed, since this folder may sit
+// inside another repository, whose files such a line would rewrite.
 if (WIN && mode === "install" && fs.readFileSync(path.join(ENGINE, "lib", "pages.js")).includes(13)) {
-  const g = (rest) => "  git -C " + shq(ENGINE) + " " + rest;
   console.error("refusing: this clone's files have Windows line ends (CRLF) where git committed plain ones, as a clone made before Forge ran on Windows keeps them after a pull, so its pages would not be byte-identical with other machines'; nothing was changed.\n" +
-    "In PowerShell, have git write every file again exactly as committed (this discards any edit made inside this folder), then run this again:\n" + g("rm -r -q --cached .") + "\n" + g("reset -q --hard"));
+    "Clone Forge again into a new folder and install from there (SETUP.md, step 2); this folder is yours to keep or delete.");
   process.exit(1);
 }
 
@@ -321,6 +321,22 @@ if (mode === "--uninstall") {
 }
 
 const foreign = states.filter((l) => l.s === "foreign" && !l.skill);
+// Windows: Forge's own launcher, written for another checkout (its mark, and
+// its "Forge checkout:" line naming another folder): Forge is installed from
+// there, so this clone changes nothing and says so.
+const otherCheckout = (l) => {
+  let t = "";
+  try { t = l.text !== undefined && fs.lstatSync(l.at).isFile() ? fs.readFileSync(l.at, "utf8") : ""; } catch { /* unreadable: not Forge's */ }
+  const id = t.startsWith(l.mark) && /^(?:rem|#) Forge checkout: (.+?)\r?$/m.exec(t);
+  return id ? id[1].replace(/^%USERPROFILE%/i, () => HOME) : null;
+};
+const from = foreign.length && foreign.every(otherCheckout) ? otherCheckout(foreign[0]) : null;
+if (from) {
+  console.error("refusing: Forge is already installed from " + from + " (" + foreign[0].at + " is its command); nothing was changed. " + command + " update updates it.");
+  if (oldTerminal() && onUserPath() === true) console.error(OLD_TERMINAL);
+  for (const l of fullPath()) console.error(l);
+  process.exit(1);
+}
 if (foreign.length) {
   for (const l of foreign) {
     console.error("refusing: " + l.at + " is " + whatIs(l.at) + ", not made by this installer. Move it aside, then run " + INSTALL + " again" +
