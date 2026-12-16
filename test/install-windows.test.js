@@ -250,6 +250,22 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(m.userPath(), "C:\\elsewhere", "--check changes nothing");
   });
 
+  await check("a terminal opened before the install (its PATH lacks the command folder) is told so by --check and by a second install; one opened after is not; the exit code is the same", () => {
+    const m = machine();
+    const OLD = "this terminal was opened before the install, so it does not find `forge` yet: open a new terminal window";
+    let r = m.install();
+    assert.strictEqual(r.status, 0, r.out + r.err);
+    assert.ok(r.out.includes("open a new terminal window: `forge` works there") && !r.out.includes(OLD), "the first install says to open a new window once:\n" + r.out);
+    for (const args of [[], ["--check"]]) {
+      r = m.install(...args);
+      assert.strictEqual(r.status, 0, r.out + r.err);
+      assert.ok(r.out.includes(OLD), (args[0] || "install") + " in a terminal without the folder on its PATH:\n" + r.out);
+      r = m.install([m.bin], ...args);
+      assert.strictEqual(r.status, 0, r.out + r.err);
+      assert.ok(!r.out.includes("this terminal was opened before"), (args[0] || "install") + " in a terminal with the folder on its PATH:\n" + r.out);
+    }
+  });
+
   await check("--uninstall gives the user PATH back exactly as it was before the install", () => {
     for (const before of ["C:\\one;%USERPROFILE%\\two;", "C:\\one;%USERPROFILE%\\two", ""]) {
       const m = machine(before);

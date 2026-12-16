@@ -97,6 +97,13 @@ jobs:
           # The guide clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
           git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
           node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          # This terminal was opened before the install: the installer's check and forge feedback (by its full path) say so.
+          $chk = node "$HOME/forge-artifacts/bin/install" --check | Out-String; ok 'bin/install --check'
+          Write-Output $chk
+          if ($chk -notmatch 'this terminal was opened before the install, so it does not find `forge` yet') { throw '--check in the install terminal does not say it was opened before the install' }
+          $fb = node "$HOME/forge-artifacts/bin/forge" feedback | Out-String; ok 'forge feedback by its full path'
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^this terminal finds forge: no \(a terminal opened before the install, or not installed\)') { throw 'forge feedback in the install terminal does not say it cannot find forge' }
           # What ~ means to git typed in this PowerShell (the README prompt and the skill once named ~/forge-artifacts).
           Push-Location $env:RUNNER_TEMP
           git clone --quiet "$env:GITHUB_WORKSPACE" ~/tilde-probe; ok 'git clone ~/tilde-probe'
@@ -130,6 +137,8 @@ jobs:
           $fb = forge feedback | Out-String; ok 'forge feedback'
           Write-Output $fb
           if ($fb -notmatch '(?m)^Forge feedback' -or $fb -notmatch '(?m)^shell: Windows PowerShell, or a program started from it \(from PSModulePath\)') { throw 'forge feedback: no block, or its shell line is not Windows PowerShell' }
+          if ($fb -notmatch '(?m)^this terminal finds forge: yes, this Forge') { throw 'forge feedback in a new terminal does not find this Forge' }
+          if ($fb.Contains($HOME)) { throw 'forge feedback prints the home folder' }
           '@
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two

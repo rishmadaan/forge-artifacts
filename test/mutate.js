@@ -3244,6 +3244,16 @@ const MUTANTS = [
     expect: /an earlier clone whose files have CRLF line ends \(lib\/pages\.js among them\) is refused/,
   },
   {
+    id: "windows-old-terminal",
+    what: "Windows: --check and a second install no longer say that a terminal opened before the install does not find the command yet",
+    file: "bin/install",
+    find: 'const oldTerminal = () => WIN && !userpath.has(process.env.PATH || "", BIN);',
+    replace: "const oldTerminal = () => false;",
+    os: "win32",
+    test: "install-windows.test.js",
+    expect: /a terminal opened before the install \(its PATH lacks the command folder\) is told so/,
+  },
+  {
     id: "windows-other-forge",
     what: "Windows: another program's forge.cmd on PATH no longer counts, so this one takes the name forge",
     file: "bin/install",

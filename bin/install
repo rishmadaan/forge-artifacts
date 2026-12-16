@@ -257,6 +257,10 @@ for (const l of states) l.proven = l.skill && l.s === "ours" && real(l.at) === r
 const notLinked = (l) => l.skill && noSkill && l.s !== "ours";
 
 const SKILL_FILE = path.join(ENGINE, "skills", "publish", "SKILL.md");
+// Windows: a terminal keeps the PATH it was opened with, so one opened before
+// the install does not find the command, though the user PATH has its folder.
+const oldTerminal = () => WIN && !userpath.has(process.env.PATH || "", BIN);
+const OLD_TERMINAL = "this terminal was opened before the install, so it does not find `" + command + "` yet: open a new terminal window";
 const pathNote = () => {
   if (WIN) return;
   if (!(process.env.PATH || "").split(path.delimiter).includes(BIN)) console.log("note: " + BIN + " is not on PATH; add it so `" + command + "` runs from any folder");
@@ -279,6 +283,7 @@ if (mode === "--check") {
   // Windows: the command runs from a new terminal only while its folder is on the user PATH.
   const onPath = WIN ? onUserPath() : true;
   if (onPath === true && WIN) console.log("user PATH: ok: " + BIN + (pathAdded ? " (added by bin/install)" : ""));
+  if (onPath === true && oldTerminal()) console.log(OLD_TERMINAL);
   else if (onPath === false) console.log("user PATH: MISSING: " + BIN + " is not on your user PATH, so a new terminal cannot find `" + command + "`; " + INSTALL + " adds it");
   else if (WIN) console.log("user PATH: NOT KNOWN: it could not be read: " + onPath);
   process.exit(onPath === true && states.every((l) => l.s === "ours" || skipped(l) || notLinked(l)) ? 0 : 1);
@@ -367,5 +372,8 @@ if (WIN) {
     settings.write({ pathAdded: BIN });
     console.log("added to your user PATH: " + BIN + " (recorded in " + settings.file() + "; " + INSTALL + " --uninstall removes it)");
     console.log("open a new terminal window: `" + command + "` works there, not in the windows already open");
-  } else console.log("already on your user PATH: " + BIN);
+  } else {
+    console.log("already on your user PATH: " + BIN);
+    if (oldTerminal()) console.log(OLD_TERMINAL);
+  }
 }
