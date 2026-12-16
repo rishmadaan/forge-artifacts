@@ -2,6 +2,13 @@
 // forge feedback prints one block for whoever helps, and copies it with a
 // clipboard tool. Every system (stand-ins for every clipboard tool forge may
 // start, first on PATH, so the real clipboard is never reached):
+//  - the grammar every line is held to is closed: its only open parts are
+//    numbers and the commit's 12 hex digits (a check over the regexes' own
+//    text, so it holds for states no check samples);
+//  - the system and git lines are built from words in lib/feedback.js and
+//    numbers, whatever the system or git says about itself (a custom label, a
+//    path, a version's tail), fed to the builders on every system and, on
+//    macOS and Linux, by a git stand-in;
 //  - every line of the block is one of its fixed forms (a fixed phrase, a
 //    version, a count, a yes/no fact), over every broken state: no store, an
 //    incomplete store, a store the loader refuses, a failing check, a setting
@@ -88,31 +95,53 @@ function copiedExactly(r) {
 
 // Every line's closed form, by its key. Any line may instead say it could not
 // be found out: "NOT KNOWN: " and a fixed reason (a setting file's kind, an
-// error code, or "error").
+// error code, or "error"). Built only from words, \d and the commit's
+// [0-9a-f]{12} (the first check below holds it to that).
+const fb = require("../lib/feedback.js");
+const CODE = "(?:" + fb.CODES.join("|") + "|error)";
+const V = "(?:\\d+\\.\\d+(?:\\.\\d+)?|version not read)";
 const YN = "(?:yes|no)";
 const FILES = "(?:manifest\\.json|TEMPLATE_VERSION|\\.git)";
 const GRAMMAR = {
   forge: /^Forge \d+\.\d+\.\d+, commit (?:[0-9a-f]{12}|NOT KNOWN \((?:not a git checkout|not its own checkout|not read)\))$/,
   command: /^(?:forge|forgee|other)$/,
   "this terminal finds forge": /^(?:yes, this Forge|yes, but another program|no \(a terminal opened before the install, or not installed\))$/,
-  system: /^[A-Za-z0-9 ._()/+,?-]+$/,
+  system: new RegExp("^(?:Windows(?: 10| 11| Server \\d{4})?, version " + V + "|macOS, Darwin " + V + "|Linux, kernel " + V + "(?:, WSL)?|(?:aix|android|freebsd|netbsd|openbsd|sunos|cygwin|other), version " + V + ")$"),
   shell: /^(?:(?:bash|zsh|fish|sh|dash|ksh|tcsh|csh|pwsh|nu|other) \(the login shell, from SHELL\)|unknown|Git Bash \(from MSYSTEM\)|PowerShell 7, or a program started from it \(from PSModulePath\)|Windows PowerShell, or a program started from it \(from PSModulePath\))$/,
   node: /^(?:v\d+\.\d+\.\d+|version not read)$/,
-  git: /^(?:git version \d+(?:\.[0-9A-Za-z]+)*|found, version not read|NOT FOUND \((?:[A-Z][A-Z0-9_]*|error|exit \d+)\))$/,
-  perl: /^(?:found \(v\d+\.\d+\.\d+\)|found, version not read|NOT FOUND \((?:[A-Z][A-Z0-9_]*|error|exit \d+)\): the store lock needs it)$/,
+  git: new RegExp("^(?:git version \\d+\\.\\d+(?:\\.\\d+)?|found, version not read|NOT FOUND \\((?:" + CODE + "|exit \\d+|ended by a signal)\\))$"),
+  perl: new RegExp("^(?:found \\(v\\d+\\.\\d+\\.\\d+\\)|found, version not read|NOT FOUND \\((?:" + CODE + "|exit \\d+|ended by a signal)\\): the store lock needs it)$"),
   "setting file": /^(?:none|ok)$/,
   store: new RegExp("^(?:NOT KNOWN \\(the setting file cannot be used\\)|(?:from FORGE_WORKSPACE|from the setting file|the default); (?:present|absent|incomplete \\(missing: " + FILES + "(?:, " + FILES + ")*\\)); in the home folder: " + YN + "; spaces: " + YN + "; non-ASCII letters: " + YN + "; OneDrive: " + YN + ")$"),
   check: /^(?:OK|FAIL, \d+ problems? \((?:forge|forgee) check lists them\)|not run \(no store\)|not run: the store cannot be loaded \((?:forge|forgee) check says why\))$/,
   host: new RegExp("^(?:" + require("../lib/hosts/index.js").kinds.join("|") + "|a kind Forge does not know|none|none \\(no store\\)|NOT KNOWN \\(config\\.json could not be read\\))$"),
   token: /^(?:set in the environment|not in the environment; a secret command is configured \(not run\)|not in the environment, and no secret command is set|not in the environment; the setting file cannot be used|NOT KNOWN \(config\.json names no token\))$/,
   pages: /^(?:\d+|NOT KNOWN \(manifest\.json could not be read\))$/,
-  install: /^(?:NOT KNOWN \((?:[A-Z][A-Z0-9_]*|error)\)|exit \d+(?:; command: (?:forge|forgee))?(?:; \d+ (?:stale|ok|MISSING|NOT OURS|linked|skipped|not linked by choice))*(?:; user PATH: (?:ok|MISSING|NOT KNOWN))?(?:; the command folder is not on PATH)?(?:; other lines: \d+)?)$/,
+  install: new RegExp("^(?:NOT KNOWN \\(" + CODE + "\\)|(?:exit \\d+|ended by a signal)(?:; command: (?:forge|forgee))?(?:; \\d+ (?:stale|ok|MISSING|NOT OURS|linked|skipped|not linked by choice))*(?:; user PATH: (?:ok|MISSING|NOT KNOWN))?(?:; the command folder is not on PATH)?(?:; other lines: \\d+)?)$"),
 };
 GRAMMAR["this terminal finds forgee"] = GRAMMAR["this terminal finds forge"];
-const NOT_KNOWN = /^NOT KNOWN: (?:not valid JSON|cannot be read \((?:[A-Z][A-Z0-9_]*|error)\)|not one JSON object|store is not an absolute path|secretCommand has no \{name\}|[A-Z][A-Z0-9_]*|error)$/;
+const NOT_KNOWN = new RegExp("^NOT KNOWN: (?:not valid JSON|cannot be read \\(" + CODE + "\\)|not one JSON object|store is not an absolute path|secretCommand has no \\{name\\}|" + CODE + ")$");
+// The parts of a regex's text that match more than a fixed word: anything but
+// \d, an escaped literal character and the one [0-9a-f]{12} (a character
+// class, ., \w, \S and the like). Groups, | and quantifiers are structure.
+function openParts(src) {
+  const open = [];
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === "\\") {
+      const n = src[++i];
+      if (n !== "d" && !/[.()[\]{}|?*+^$\\/-]/.test(n)) open.push("\\" + n);
+    } else if (src[i] === "[") {
+      const end = src.indexOf("]", i + 1);
+      if (!(src.slice(i, end + 1) === "[0-9a-f]" && src.startsWith("{12}", end + 1))) open.push(src.slice(i, end + 1));
+      i = end;
+    } else if (src[i] === ".") open.push(".");
+  }
+  return open;
+}
 // Every line of the block is one of its fixed forms, and so is what the clipboard tool received.
 function grammar(r) {
   for (const text of [r.out, ...Object.values(r.got)]) {
+    assert.ok(/^[\x00-\x7f]*$/.test(text), "the block is ASCII (every clipboard tool reads it alike):\n" + text);
     const lines = text.split("\n");
     assert.strictEqual(lines.pop(), "", "the block ends with a line end");
     assert.strictEqual(lines.shift(), "Forge feedback", text);
@@ -146,6 +175,36 @@ function settingFile(text) {
 }
 
 (async () => {
+  await check("the grammar every line is held to is closed: no character class, ., \\w or \\S, only words, \\d and the commit's one [0-9a-f]{12}", () => {
+    const all = [...Object.entries(GRAMMAR), ["NOT KNOWN", NOT_KNOWN]];
+    for (const [k, re] of all) assert.deepStrictEqual(openParts(re.source), [], "the " + k + " line's grammar has an open part: " + re.source);
+    assert.strictEqual(all.map(([, re]) => re.source.split("[0-9a-f]{12}").length - 1).reduce((a, b) => a + b), 1, "the commit's hex digits, once");
+    // The check itself sees an open part (so its silence above means something).
+    for (const open of ["^[A-Za-z]+$", "^a.b$", "^\\w+$", "^\\S+$"]) assert.ok(openParts(open).length, open);
+  });
+
+  await check("the system and git lines are words and numbers whatever the system or git says: a custom label, a path, a name and a version's tail never reach them, on all three systems", () => {
+    const HOSTILE = "qzsyslab-zebrqx /home/qzpath-zebrqx C:\\Users\\qzuser-zebrqx";
+    const cases = [
+      ["win32", "10.0.26300.qzrel-zebrqx", "Windows 11 " + HOSTILE, false, "Windows 11, version 10.0.26300"],
+      ["win32", "10.0.26100", "Windows Server 2025 " + HOSTILE, false, "Windows Server 2025, version 10.0.26100"],
+      ["win32", "10.0.19045", HOSTILE, false, "Windows, version 10.0.19045"],
+      ["darwin", "24.1.0-" + HOSTILE, "", false, "macOS, Darwin 24.1.0"],
+      ["linux", "7.0.0-44-" + HOSTILE, "", true, "Linux, kernel 7.0.0, WSL"],
+      ["linux", HOSTILE, HOSTILE, false, "Linux, kernel version not read"],
+      ["qzplat-zebrqx", "14.1-" + HOSTILE, HOSTILE, false, "other, version 14.1"],
+    ];
+    for (const [platform, release, edition, wsl, want] of cases) {
+      const got = fb.system(platform, release, edition, wsl);
+      assert.strictEqual(got, want, platform + " " + release);
+      assert.ok(GRAMMAR.system.test(got), got);
+    }
+    for (const [out, want] of [["git version 2.43.0.qzgitsec-zebrqx\n", "git version 2.43.0"], ["git version 2.56.1.windows.2", "git version 2.56.1"], ["git version qzgitsec-zebrqx", null], ["qzgitsec-zebrqx", null]]) {
+      assert.strictEqual(fb.git(out), want, out);
+      if (want) assert.ok(GRAMMAR.git.test(want), want);
+    }
+  });
+
   await check("feedback with no store: exit 0, every line in its fixed form, the store absent; a stand-in clipboard tool receives exactly the block, then it says copied", () => {
     const store = path.join(tmp("nostore"), "store");
     const r = feedback(store);
@@ -317,6 +376,22 @@ function settingFile(text) {
     if (!WIN) assert.match(line(r, "perl"), /^NOT FOUND \(ENOENT\): the store lock needs it$/);
     copiedExactly(r);
   });
+
+  // macOS and Linux: a git stand-in. (On Windows a stand-in must be an .exe, and
+  // node.exe under git's name would answer --version itself: the builder's check
+  // above feeds the same text there.)
+  if (!WIN) {
+    await check("a git that prints a name and a path after its version: the git line is its numbers only", () => {
+      const gitbin = tmp("hostile-git");
+      fs.writeFileSync(path.join(gitbin, "git"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'git version 2.43.0.qzgitsec-zebrqx /home/qzpath-zebrqx'; exit 0; }\nexit 1\n", { mode: 0o755 });
+      const r = feedback(path.join(tmp("nostore"), "store"), {}, { path: [gitbin, path.dirname(process.execPath)] });
+      assert.strictEqual(r.status, 0, r.all);
+      grammar(r);
+      assert.strictEqual(line(r, "git"), "git version 2.43.0");
+      for (const s of ["qzgitsec-zebrqx", "qzpath-zebrqx"]) noPieceOf(r, s);
+      copiedExactly(r);
+    });
+  }
 
   done();
 })().catch((e) => {

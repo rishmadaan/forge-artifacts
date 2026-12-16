@@ -1172,22 +1172,25 @@ function cmdStore(args) {
 }
 
 // forge feedback: one block for whoever helps when something goes wrong,
-// printed, and copied to the clipboard when a clipboard tool takes it. Every
-// line is built from parts Forge writes itself: a fixed phrase, a version that
-// matches a version's shape, a count, or a yes/no fact. No error text, path,
-// name, token or config value ever reaches it, whatever goes wrong, so nothing
-// private can; the secret command is never run. A helper who needs more asks
-// for a screenshot of forge check, which the person reads before sending.
-// It only reads: no network, no lock. It always exits 0.
+// printed, and handed to a clipboard tool. Every line is built from parts
+// Forge writes itself: a word from Forge's source (lib/feedback.js holds the
+// ones for what comes from outside: the system, git, an error's code), a
+// version's numbers, a count, a yes/no fact or the commit's 12 hex digits. No
+// error text, path, name, token, config value or a system's own label ever
+// reaches it, whatever goes wrong, so nothing private can; the secret command
+// is never run. A helper who needs more asks for a screenshot of forge check,
+// which the person reads before sending. It contacts no link site and takes no
+// lock. It always exits 0.
 function cmdFeedback(args) {
   if (args.length) die("usage: " + CMD + " feedback");
   const os = require("node:os");
   const { inWsl } = require(path.join(ENGINE, "lib", "opener.js"));
+  const fb = require(path.join(ENGINE, "lib", "feedback.js"));
   // The installed command's name, as a fixed word.
   let set = null;
   try { set = settings.read(); } catch { /* the setting file line says why */ }
   const NAME = (set && set.command === "forgee") || CMD === "forgee" ? "forgee" : "forge";
-  const code = (e) => (e && /^[A-Z][A-Z0-9_]*$/.test(e.code || "") ? e.code : "error");
+  const { code } = fb;
   const yn = (b) => (b ? "yes" : "no");
   const lines = ["Forge feedback"];
   const say = (k, f) => {
@@ -1231,18 +1234,7 @@ function cmdFeedback(args) {
     }
     return "no (a terminal opened before the install, or not installed)";
   });
-  say("system", () => {
-    let s;
-    if (WIN) s = os.version() + " " + os.release();
-    else if (process.platform === "darwin") s = "macOS, Darwin " + os.release();
-    else if (process.platform !== "linux") s = process.platform + " " + os.release();
-    else {
-      let name = "Linux";
-      try { name = /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))[1]; } catch { /* the kernel alone */ }
-      s = name + ", kernel " + os.release() + (inWsl() ? ", WSL" : "");
-    }
-    return s.replace(/[^A-Za-z0-9 ._()\/+,-]/g, "?");
-  });
+  say("system", () => fb.system(process.platform, os.release(), WIN ? os.version() : "", process.platform === "linux" && inWsl()));
   say("shell", () => {
     const e = process.env;
     if (!WIN) {
@@ -1258,15 +1250,14 @@ function cmdFeedback(args) {
     return "unknown";
   });
   say("node", () => (/^v\d+\.\d+\.\d+$/.test(process.version) ? process.version : "version not read"));
-  // A program's version, when its output has a version's shape; never its other text.
-  const version = (file, a, re, found, what) => {
+  // A program's version, read by parse (its numbers, or null); never its other text.
+  const version = (file, a, parse, what) => {
     const r = run(file, a);
-    if (r.error || r.status !== 0) return "NOT FOUND (" + (r.error ? code(r.error) : "exit " + r.status) + ")" + what;
-    const m = re.exec(r.stdout || "");
-    return m ? found(m[0]) : "found, version not read";
+    if (r.error || r.status !== 0) return "NOT FOUND (" + (r.error ? code(r.error) : fb.ended(r)) + ")" + what;
+    return parse(r.stdout) || "found, version not read";
   };
-  say("git", () => version("git", ["--version"], /^git version \d+(\.[0-9A-Za-z]+)*/, (v) => v, ""));
-  if (!WIN) say("perl", () => version("perl", ["-e", "print $^V"], /^v\d+\.\d+\.\d+$/, (v) => "found (" + v + ")", ": the store lock needs it"));
+  say("git", () => version("git", ["--version"], fb.git, ""));
+  if (!WIN) say("perl", () => version("perl", ["-e", "print $^V"], (out) => (/^v\d+\.\d+\.\d+$/.test(out || "") ? "found (" + out + ")" : null), ": the store lock needs it"));
   say("setting file", () => {
     settings.read();
     return fs.existsSync(settings.file()) ? "ok" : "none";
@@ -1339,18 +1330,18 @@ function cmdFeedback(args) {
       else if (k) n.set(k[0], n.get(k[0]) + 1);
       else other++;
     }
-    return ["exit " + r.status, ...(command ? ["command: " + command] : []), ...KINDS.filter(([k]) => n.get(k)).map(([k]) => n.get(k) + " " + k),
+    return [fb.ended(r), ...(command ? ["command: " + command] : []), ...KINDS.filter(([k]) => n.get(k)).map(([k]) => n.get(k) + " " + k),
       ...(userPath ? ["user PATH: " + userPath] : []), ...(notOnPath ? ["the command folder is not on PATH"] : []), ...(other ? ["other lines: " + other] : [])].join("; ");
   });
   const block = lines.join("\n") + "\n";
   process.stdout.write(block);
   // Each clipboard tool is started with no shell and fed the block; "copied"
-  // only once one has exited 0. clip.exe reads UTF-16 with a byte order mark.
+  // only once one has exited 0. The block is ASCII, which every tool reads
+  // alike (clip.exe kept a UTF-16 byte order mark as a character in front).
   const linux = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]];
   const tools = WIN ? [["clip.exe"]] : process.platform === "darwin" ? [["pbcopy"]] : inWsl() ? [["clip.exe"], ...linux] : linux;
   const took = tools.find(([file, ...a]) => {
-    const input = file === "clip.exe" ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(block, "utf16le")]) : block;
-    const r = spawnSync(file, a, { input, stdio: ["pipe", "ignore", "ignore"], timeout: 5000 });
+    const r = spawnSync(file, a, { input: block, stdio: ["pipe", "ignore", "ignore"], timeout: 5000 });
     return !r.error && r.status === 0;
   });
   console.error(took ? "copied to the clipboard (" + took[0] + "): paste it, with a screenshot, where you ask for help"
