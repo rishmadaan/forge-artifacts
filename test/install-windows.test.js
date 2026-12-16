@@ -342,9 +342,9 @@ function runInBash(file, args, opts = {}) {
       fs.writeFileSync(m2.launcher(), text);
       r = m2.install();
       assert.strictEqual(r.status, 1, what + ": " + r.out + r.err);
-      const says = what === "unmarked" ? "refusing: " + m2.launcher() + " is a file or folder, not made by this installer"
-        : "refusing: Forge is already installed from C:\\elsewhere\\forge-artifacts (" + m2.launcher() + " is its command); nothing was changed. forge update updates it.";
-      assert.ok(r.err.includes(says), what + ": " + r.err);
+      // Another checkout's launcher alone, naming a folder that is not there: not "already installed" (that is said only when it is so).
+      assert.ok(r.err.includes("refusing: " + m2.launcher() + " is a file or folder, not made by this installer. Move it aside"), what + ": " + r.err);
+      assert.ok(!r.err.includes("already installed"), what + ": " + r.err);
       assert.strictEqual(fs.readFileSync(m2.launcher(), "utf8"), text, what + " launcher untouched");
       assert.ok(!fs.existsSync(m2.shLauncher()) && !fs.existsSync(m2.agents), "nothing else was done");
       r = m2.install("--uninstall");
@@ -372,6 +372,41 @@ function runInBash(file, args, opts = {}) {
     assert.ok(r.stderr.includes("full path, in PowerShell: & '" + path.join(bin, "forge.cmd") + "'") && r.stderr.includes("this terminal was opened before the install"), r.stderr);
     files.forEach((f, i) => assert.ok(fs.readFileSync(f).equals(before[i]), f + " changed"));
     assert.strictEqual(fs.readlinkSync(path.join(home, ".agents", "skills", "publish")), path.join(a, "skills", "publish"), "the skill link still points into the first clone");
+  });
+
+  // "Already installed" only when it is so: otherwise the refusal whose "move it aside" works.
+  await check("not said to be installed from another clone when a launcher is missing, the clone named is gone, or the two launchers name two clones: the move-aside refusal, changing nothing", () => {
+    const cases = {
+      "forge.cmd deleted": ({ bin }) => fs.rmSync(path.join(bin, "forge.cmd")),
+      "the installed clone renamed": ({ a }) => fs.renameSync(a, a + "-moved"),
+      "the Git Bash launcher names a third clone": ({ bin, home, a }) => {
+        const c = path.join(home, "forge-artifacts-4");
+        fs.mkdirSync(path.join(c, "bin"), { recursive: true });
+        fs.writeFileSync(path.join(c, "bin", "forge"), "");
+        const f = path.join(bin, "forge");
+        fs.writeFileSync(f, fs.readFileSync(f, "utf8").split(path.basename(a)).join(path.basename(c)));
+      },
+    };
+    for (const [what, change] of Object.entries(cases)) {
+      const home = tmp("winhome");
+      const [a, b] = ["forge-artifacts-2", "forge-artifacts-3"].map((n) => path.join(home, n));
+      for (const e of [a, b]) for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(e, d));
+      const up = path.join(home, "user-path.txt");
+      fs.writeFileSync(up, "");
+      const install = (engine) => spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") }, encoding: "utf8" });
+      let r = install(a);
+      assert.strictEqual(r.status, 0, what + ": " + r.stdout + r.stderr);
+      const bin = path.join(home, ".local", "bin");
+      change({ bin, home, a });
+      const left = [path.join(bin, "forge.cmd"), path.join(bin, "forge")].filter((f) => fs.existsSync(f));
+      const before = [...left, path.join(home, ".config", "forge", "settings.json"), up].map((f) => [f, fs.readFileSync(f)]);
+      r = install(b);
+      assert.strictEqual(r.status, 1, what + ": " + r.stdout + r.stderr);
+      assert.ok(!r.stderr.includes("already installed"), what + ": " + r.stderr);
+      for (const f of left) assert.ok(r.stderr.includes("refusing: " + f + " is a file or folder, not made by this installer. Move it aside, then run node " + require("../lib/command.js").shq(path.join(b, "bin", "install")) + " again"), what + ": " + r.stderr);
+      assert.ok(r.stderr.endsWith("nothing was changed\n"), what + ": " + r.stderr);
+      for (const [f, bytes] of before) assert.ok(fs.readFileSync(f).equals(bytes), what + ": " + f + " changed");
+    }
   });
 
   await check("install refuses a forge.cmd it did not write, changing nothing; a junction to another folder at the skill path is skipped and left alone", () => {

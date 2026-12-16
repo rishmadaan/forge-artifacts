@@ -330,7 +330,12 @@ const otherCheckout = (l) => {
   const id = t.startsWith(l.mark) && /^(?:rem|#) Forge checkout: (.+?)\r?$/m.exec(t);
   return id ? id[1].replace(/^%USERPROFILE%/i, () => HOME) : null;
 };
-const from = foreign.length && foreign.every(otherCheckout) ? otherCheckout(foreign[0]) : null;
+// Said only when it is so: every launcher there, all naming one clone, whose
+// bin/forge exists. Otherwise (a launcher deleted, the clone moved or renamed)
+// the refusal below, whose "move it aside" works.
+const ids = foreign.map(otherCheckout);
+const from = foreign.length === COMMAND.length && ids.every((id) => id && id === ids[0]) &&
+  fs.statSync(path.join(ids[0], "bin", "forge"), { throwIfNoEntry: false })?.isFile() ? ids[0] : null;
 if (from) {
   console.error("refusing: Forge is already installed from " + from + " (" + foreign[0].at + " is its command); nothing was changed. " + command + " update updates it.");
   if (oldTerminal() && onUserPath() === true) console.error(OLD_TERMINAL);

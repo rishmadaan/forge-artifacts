@@ -16,9 +16,11 @@ private; one more command shares it. Read `README.md` in this repository, and
 sits in, or the folder step 2's installer names when it says Forge is
 already installed from another folder. The lines below write it as
 `"$HOME/forge-artifacts"`; if it is another folder (`forge-artifacts-2`,
-and so on), use its path there instead. The installer prints the exact lines that run the command by
-its full path (`full path:`), and the command's name: `forge`, or `forgee`
-when another program owns that name (step 2); the steps say `forge`.
+and so on), use its path there instead. Once Forge is installed, the clone
+stays where it is, under its name: the command runs from that folder. The
+installer prints the exact lines that run the command by its full path
+(`full path:`), and the command's name: `forge`, or `forgee` when another
+program owns that name (step 2); the steps say `forge`.
 
 **If something goes wrong** and the person wants help, run `forge feedback`.
 When `forge` is not found in a terminal opened before the install, run the
@@ -125,7 +127,10 @@ These commands work as written in bash, zsh and Windows PowerShell.
    from it. Clone into the next free folder instead,
    `"$HOME/forge-artifacts-2"` (then `-3`, and so on), and use that folder
    from then on ("The clone", at the top). The old folder is theirs to keep
-   or delete.
+   or delete, unless the installer, in item 2, says Forge is already
+   installed from it (on macOS and Linux, it names a link to that folder's
+   `bin/forge`): then keep it where it is, under its name (the command runs
+   from it), and the new clone is the one to delete.
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
    If the installer refuses because Forge's command is already there from
