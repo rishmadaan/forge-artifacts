@@ -96,6 +96,11 @@ jobs:
           # The guide clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
           git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
           node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          # What ~ means to git typed in this PowerShell (the README prompt and the skill once named ~/forge-artifacts).
+          Push-Location $env:RUNNER_TEMP
+          git clone --quiet "$env:GITHUB_WORKSPACE" ~/tilde-probe; ok 'git clone ~/tilde-probe'
+          Write-Output ("git clone ... ~/tilde-probe, typed in PowerShell $($PSVersionTable.PSVersion): a folder named ~ in the current folder: " + (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP '~\tilde-probe')) + "; in the home folder: " + (Test-Path -LiteralPath (Join-Path $HOME 'tilde-probe')))
+          Pop-Location
           '@
           $two = @'
           $ErrorActionPreference = 'Stop'
@@ -107,8 +112,16 @@ jobs:
           if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
           forge init; ok 'forge init'
           Set-Location $HOME
-          Set-Content -Path hello.html -Value '<html><head><title>Hello</title></head><body><p>Hello from Windows.</p></body></html>'
+          # SETUP.md "On Windows": Set-Content -Encoding UTF8, with a letter outside ASCII in the page.
+          $zoe = 'Zo' + [char]0x00EB
+          Set-Content -Encoding UTF8 -Path hello.html -Value "<html><head><title>Hello</title></head><body><p>Hello from Windows, $zoe.</p></body></html>"
+          Set-Content -Path bare.html -Value $zoe
+          Write-Output ("a bare Set-Content writes $zoe as the bytes: " + (([IO.File]::ReadAllBytes((Join-Path $HOME 'bare.html')) | ForEach-Object { '{0:X2}' -f $_ }) -join ' '))
           forge publish hello.html; ok 'forge publish'
+          $page = Get-ChildItem -Recurse -Filter index.html (Join-Path $HOME '.forge\private\d') | Select-Object -First 1
+          $hex = ([IO.File]::ReadAllBytes($page.FullName) | ForEach-Object { '{0:X2}' -f $_ }) -join ''
+          if (-not $hex.Contains('5A6FC3AB')) { throw "the published page does not hold $zoe as UTF-8" }
+          Write-Output "the published page holds $zoe as UTF-8 (5A 6F C3 AB), its first bytes: $($hex.Substring(0, 12))"
           forge list; ok 'forge list'
           forge check; ok 'forge check'
           forge open hello; ok 'forge open'
@@ -318,12 +331,28 @@ jobs:
           if (Test-Path "$HOME/forge-artifacts/lib/userpath.js") { throw 'the earlier clone already runs on Windows' }
           $pages = Join-Path $HOME 'forge-artifacts\lib\pages.js'
           Write-Output ("the earlier clone's lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
-          # SETUP.md step 2, for a folder that is already there.
+          # The README prompt's own commands for a folder that is already there, read from README.md.
+          $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $env:GITHUB_WORKSPACE 'README.md')
+          $said = @([regex]::Matches($readme, '`(git -C "\$HOME/forge-artifacts" (?:status --short|pull --ff-only))`') | ForEach-Object { $_.Groups[1].Value })
+          if ($said.Count -ne 2) { throw "the README prompt's two commands were not found: $said" }
           git -C "$HOME/forge-artifacts" remote get-url origin; ok 'git remote get-url'
-          git -C "$HOME/forge-artifacts" pull --ff-only; ok 'git pull --ff-only'
+          $listed = Invoke-Expression $said[0]; ok $said[0]
+          if ($listed) { throw "the earlier clone lists changes, so the prompt would stop: $listed" }
+          Write-Output "README: $($said[0]) printed nothing, so nothing there can be lost"
+          Invoke-Expression $said[1]; ok $said[1]
           Write-Output ("after the pull, lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes($pages) -contains 13))
-          git -C "$HOME/forge-artifacts" rm -r -q --cached .; ok 'git rm --cached'
-          git -C "$HOME/forge-artifacts" reset -q --hard; ok 'git reset --hard'
+          # An agent that installs now, without SETUP.md's two Windows commands: the installer refuses and prints them.
+          # (A console shows node's UTF-8 as written; read through a pipe, PowerShell 5.1 needs telling.)
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $ErrorActionPreference = 'Continue'
+          $out = @(& node "$HOME/forge-artifacts/bin/install" 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          $out | Write-Output
+          if ($code -ne 1) { throw "the installer did not refuse the clone with CRLF line ends (exit $code)" }
+          $fix = @($out | Where-Object { $_ -match '^\s+git -C ' } | ForEach-Object { $_.Trim() })
+          if ($fix.Count -ne 2) { throw "the refusal does not print the two commands" }
+          foreach ($l in $fix) { Write-Output "as printed: $l"; Invoke-Expression $l; ok $l }
           if ([IO.File]::ReadAllBytes($pages) -contains 13) { throw 'lib/pages.js still holds CR bytes' }
           $dirty = git -C "$HOME/forge-artifacts" status --porcelain; ok 'git status'
           if ($dirty) { throw "the clone is not clean: $dirty" }

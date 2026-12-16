@@ -158,6 +158,18 @@ for (let i = 0; i < args.length; i++) {
 }
 if ((chosen || skillChosen !== null) && mode !== "install") usage();
 
+// Windows: an earlier clone, checked out by Git for Windows with CRLF line
+// ends and then brought up to date with a pull (which rewrites only the files
+// it changes), keeps CRLF in lib/pages.js, whose bytes go into every page: its
+// pages would differ from every other machine's. Refuse, naming the two
+// commands that write every file again exactly as committed (SETUP.md step 2).
+if (WIN && mode === "install" && fs.readFileSync(path.join(ENGINE, "lib", "pages.js")).includes(13)) {
+  const g = (rest) => "  git -C " + shq(ENGINE) + " " + rest;
+  console.error("refusing: this clone's files have Windows line ends (CRLF) where git committed plain ones, as a clone made before Forge ran on Windows keeps them after a pull, so its pages would not be byte-identical with other machines'; nothing was changed.\n" +
+    "In PowerShell, have git write every file again exactly as committed (this discards any edit made inside this folder), then run this again:\n" + g("rm -r -q --cached .") + "\n" + g("reset -q --hard"));
+  process.exit(1);
+}
+
 let recorded;
 let recordedSkill;
 let pathAdded;

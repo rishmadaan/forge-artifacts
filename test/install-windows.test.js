@@ -16,12 +16,14 @@
 //  - the skill links are junctions to absolute paths;
 //  - the command folder is added to the user PATH only when missing, recorded,
 //    and --uninstall removes that entry only, every other entry kept as written;
-//  - nothing it did not make is replaced or removed.
+//  - nothing it did not make is replaced or removed;
+//  - an earlier clone whose files git left with CRLF line ends is refused, and
+//    the two lines it prints, run as printed in PowerShell 5.1, fix it.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, ENGINE, WIN, skipFile } = require("./helpers.js");
+const { check, done, tmp, ENGINE, WIN, GIT_ENV, skipFile } = require("./helpers.js");
 
 if (!WIN) skipFile("Windows only");
 
@@ -170,6 +172,47 @@ function runInBash(file, args, opts = {}) {
     r = runInBash(path.join(bin, "forge"), "--version", { env: { USERPROFILE: home } });
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.match(r.out, /^Forge \d+\.\d+\.\d+/);
+  });
+
+  await check("an earlier clone whose files have CRLF line ends (lib/pages.js among them) is refused, installing nothing; the two lines it prints, run as printed in PowerShell 5.1 from a folder named with an apostrophe, & and %, write the files again as committed; the installer's own line (--command forgee) runs as printed there too", () => {
+    const home = tmp("winhome");
+    const engine = path.join(home, "Pat O'Brien & 100%", "forge-artifacts");
+    for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(engine, d));
+    fs.copyFileSync(path.join(ENGINE, ".gitattributes"), path.join(engine, ".gitattributes"));
+    const genv = { ...process.env, ...GIT_ENV };
+    const g = (...a) => { const r = spawnSync("git", ["-C", engine, ...a], { encoding: "utf8", env: genv }); assert.strictEqual(r.status, 0, r.stderr); };
+    g("init", "-q");
+    g("add", "-A");
+    g("commit", "-qm", "the engine");
+    const pages = path.join(engine, "lib", "pages.js");
+    const committed = fs.readFileSync(pages);
+    fs.writeFileSync(pages, committed.toString("latin1").split("\n").join("\r\n"), "latin1");
+    const up = path.join(home, "user-path.txt");
+    fs.writeFileSync(up, "");
+    const ienv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), FORGE_TEST_USER_PATH: up, PATH: SYSTEM.join(";") };
+    const install = () => spawnSync(process.execPath, [path.join(engine, "bin", "install")], { env: ienv, encoding: "utf8" });
+    const ps = (line, e) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(line + "\nexit $LASTEXITCODE", "utf16le").toString("base64")], { encoding: "utf8", env: e });
+    let r = install();
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.startsWith("refusing: this clone's files have Windows line ends (CRLF)"), r.stderr);
+    assert.ok(!fs.existsSync(path.join(home, ".local")) && fs.readFileSync(up, "utf8") === "", "nothing was installed");
+    const lines = r.stderr.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
+    assert.strictEqual(lines.length, 2, r.stderr);
+    for (const l of lines) {
+      const x = ps(l, genv);
+      assert.strictEqual(x.status, 0, l + "\n" + x.stdout + x.stderr);
+    }
+    assert.ok(fs.readFileSync(pages).equals(committed), "lib/pages.js holds the committed bytes again");
+    // Another program's forge.cmd: the refusal names the installer's own way on, which runs as printed.
+    fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".local", "bin", "forge.cmd"), "@echo another program\r\n");
+    r = install();
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    const way = (r.stderr.match(/install the command as forgee: (node .* --command forgee)\.$/m) || [])[1];
+    assert.ok(way && way.includes("Pat O''Brien & 100%"), r.stderr);
+    const x = ps(way, ienv);
+    assert.strictEqual(x.status, 0, way + "\n" + x.stdout + x.stderr);
+    assert.ok(ours(path.join(home, ".local", "bin", "forgee.cmd"), "%USERPROFILE%\\Pat O'Brien & 100%\\forge-artifacts"), "installed as forgee:\n" + x.stdout);
   });
 
   await check("forge.cmd never runs a node stand-in in the current folder (a node.cmd planted there): it runs node from PATH", () => {

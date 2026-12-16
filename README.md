@@ -36,10 +36,13 @@ any agent that can run commands on your computer:
 
 ```text
 Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
-~/forge-artifacts (if that folder exists, follow SETUP.md step 2 for it), then
-follow its SETUP.md steps 1 to 4 only, making the test page in a new empty folder.
-Explain each step, run the commands yourself, and stop once the private page
-opens. Do not set up a host or share anything until I ask.
+"$HOME/forge-artifacts". If that folder exists, first run
+`git -C "$HOME/forge-artifacts" status --short` (if it lists anything, show me
+and stop), then `git -C "$HOME/forge-artifacts" pull --ff-only`, and follow
+its SETUP.md step 2 for that folder. Then follow its SETUP.md steps 1 to 4
+only, making the test page in a new empty folder. Explain each step, run the
+commands yourself, and stop once the private page opens. Do not set up a host
+or share anything until I ask.
 ```
 
 Your agent may ask for permission to download Forge or save files in your home folder.
@@ -71,7 +74,7 @@ Your agent may ask for permission to download Forge or save files in your home f
    The last line it prints, `command: forge`, names the command. If it says
    `command: forgee`, another program already owns the name `forge` (see
    [`forge` or `forgee`](#forge-or-forgee)): use `forgee` in every Forge command below and
-   in the linked guides, including sharing and updates. For new terminals, add
+   in the linked guides, including sharing and updates. For new terminals in zsh or bash, add
    `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
 
 3. Create your store, then make a sample in a fresh folder and publish it privately.
@@ -122,13 +125,12 @@ git, and on macOS and Linux perl (for the store lock). No npm packages are insta
 runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
 in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 
-`bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and
-a Git Bash `forge` there, the folder added to the user PATH) and the `publish` skill into
+`bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and a Git Bash
+`forge` there, the folder added to the user PATH) and the `publish` skill into
 `~/.agents/skills/publish` and `~/.claude/skills/publish`; with `--check`
-(`node "$HOME/forge-artifacts/bin/install" --check`) it reports what it linked. On a second machine, clone the
-store's remote and run `forge store <path>`. Update with `forge update` when
-no other forge command is running (`--check` only looks; releases are in
-[CHANGELOG.md](CHANGELOG.md)).
+(`node "$HOME/forge-artifacts/bin/install" --check`) it reports what it linked. On a second
+machine, clone the store's remote and run `forge store <path>`. Update with `forge update`
+when no other forge command is running (`--check` only looks; releases are in [CHANGELOG.md](CHANGELOG.md)).
 
 <details>
 <summary>From your agent's plugin store</summary>
@@ -159,15 +161,13 @@ update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
 
 ### `forge` or `forgee`
 
-If another program named `forge` is already on your `PATH`, `bin/install`
-leaves that name to it and installs this one as **`forgee`**, and records the
-choice. Choose it yourself by adding `--command forge` or `--command forgee`:
-`node "$HOME/forge-artifacts/bin/install" --command forgee`. This tool's `--version` prints
-`Forge <version>`; that is how the installer tells the two apart. An agent
-learns this machine's name from its instructions, else the `command` key in
-your setting file, else the installer's `--check` (docs/reference.md, "The
-command's name"). Every command forge prints for you to run uses the name you
-started it as.
+If another program named `forge` is already on your `PATH`, `bin/install` leaves that name
+to it and installs this one as **`forgee`**, and records the choice. Choose it yourself by
+adding `--command forge` or `--command forgee`: `node "$HOME/forge-artifacts/bin/install" --command forgee`.
+This tool's `--version` prints `Forge <version>`; that is how the installer tells the two
+apart. An agent learns this machine's name from its instructions, else the `command` key
+in your setting file, else the installer's `--check` (docs/reference.md, "The command's
+name"). Every command forge prints for you to run uses the name you started it as.
 
 ## Why Forge
 

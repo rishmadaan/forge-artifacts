@@ -24,13 +24,14 @@ macOS, Linux, or Windows 10 or 11, with:
   each print a value. If one is empty, ask for it and set it with
   `git config --global user.name "Their Name"` and
   `git config --global user.email "their@email"`.
-- On macOS and Linux, perl: `perl -v` (the store lock uses it there). Windows
-  needs no perl.
+- On macOS and Linux, perl (in bash or zsh: `perl -v`; the store lock uses
+  it there). Windows needs no perl.
 
 If one is missing, help them install it with their system's usual package
 manager (on Windows, the installers from nodejs.org and git-scm.com, or
 `winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`), then open a
-new terminal and check again.
+new terminal and check again (an agent's own session sees a new install only
+once it is restarted, or by the program's full path).
 
 ### On Windows
 
@@ -56,8 +57,10 @@ Command Prompt and Git Bash. What differs:
 - The skill folders are junctions, Windows' folder links, which need no
   administrator rights.
 - Make pages with a text editor, the agent's own file tool, or PowerShell's
-  `Set-Content`, never with `>`: Windows PowerShell writes UTF-16 that way,
-  and Forge reads a page as UTF-8.
+  `Set-Content -Encoding UTF8`, never with `>` or a bare `Set-Content`:
+  Windows PowerShell writes UTF-16 or the system's code page that way, and
+  Forge reads a page as UTF-8, so an accented letter or any non-Latin text
+  would be garbled in the published page.
 - Keep the clone under their home folder (step 2's default): there
   `forge.cmd` names it through `%USERPROFILE%` and holds only plain letters.
   From a folder outside it whose name holds a letter outside ASCII (such as
@@ -92,16 +95,23 @@ These commands work as written in bash, zsh and Windows PowerShell.
 
 1. Clone this repository somewhere they will keep it, for example
    `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
-   If that folder is already there (an earlier attempt), do not clone again:
-   when `git -C "$HOME/forge-artifacts" remote get-url origin` prints this
-   repository's address, bring the clone up to date with
-   `git -C "$HOME/forge-artifacts" pull --ff-only`, then have git write every
-   file again exactly as committed (Git for Windows may have changed their
-   line endings in the earlier clone, and a pull rewrites only the files it
-   changes): `git -C "$HOME/forge-artifacts" rm -r -q --cached .`, then
-   `git -C "$HOME/forge-artifacts" reset -q --hard`. Those two discard any
-   edit made inside that folder, so ask first whether they changed anything
-   there. If git refuses the pull, or the folder holds something else, say
+   If that folder is already there (an earlier attempt), do not clone again.
+   When `git -C "$HOME/forge-artifacts" remote get-url origin` prints this
+   repository's address (an agent sent here by the README's prompt has run
+   the first two of these already):
+   - `git -C "$HOME/forge-artifacts" status --short`, before the pull. When
+     it prints nothing, nothing there can be lost: go on without asking. When
+     it lists files, show them the list and ask; to keep those changes, clone
+     into a new folder instead (below).
+   - `git -C "$HOME/forge-artifacts" pull --ff-only` brings it up to date.
+   - On Windows only, have git write every file again exactly as committed
+     (Git for Windows may have changed their line endings in the earlier
+     clone, and a pull rewrites only the files it changes; the installer
+     refuses until this is done): `git -C "$HOME/forge-artifacts" rm -r -q --cached .`,
+     then `git -C "$HOME/forge-artifacts" reset -q --hard`. They discard any
+     edit made inside that folder, which the check above ruled out.
+
+   If git refuses the pull, or the folder holds something else, say
    so, and clone into a new folder instead (for example
    `"$HOME/forge-artifacts-2"`, then use that path below).
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
@@ -112,15 +122,20 @@ These commands work as written in bash, zsh and Windows PowerShell.
    command only, and records that choice so later runs keep it
    (`node "$HOME/forge-artifacts/bin/install" --skill` links the skill again).
 3. On macOS and Linux: if `--check` says `~/.local/bin` is not on `PATH`, add
-   it to their shell profile (for example `export PATH="$HOME/.local/bin:$PATH"`
-   in `~/.zshrc` or `~/.bashrc`) and open a new terminal. On Windows the
-   installer added it to the user PATH (`--check` says `user PATH: ok`); have
-   them open a new PowerShell window now, and run the steps below there. An
-   agent's own session keeps the PATH it started with: if yours started
-   before the install, add the folder to it for this session
-   (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
-   `export PATH="$HOME/.local/bin:$PATH"`), and tell them that later agent
-   sessions find `forge` once the agent is restarted.
+   it to their shell profile, in bash or zsh (for example
+   `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc` or `~/.bashrc`). On
+   Windows the installer added it to the user PATH (`--check` says
+   `user PATH: ok`). Then:
+   - **The person** closes this terminal and opens a new one (on Windows, a
+     new PowerShell window): `forge` works there.
+   - **You, the agent,** keep the PATH your session started with. If it
+     started before the install, add the folder for this session
+     (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
+     `export PATH="$HOME/.local/bin:$PATH"`). If your shell starts fresh for
+     every command (Claude Code's does), that is gone by the next one: run
+     forge by its full path instead, `~/.local/bin/forge` (in PowerShell
+     `& "$HOME\.local\bin\forge.cmd"`). Tell them that later agent sessions
+     find `forge` by its name once the agent is restarted.
 4. The command's name is the one the installer printed:
    `node "$HOME/forge-artifacts/bin/install" --check` says it on its line
    `command: <name>`. It is `forge`, or `forgee` when
@@ -158,7 +173,8 @@ A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
 1. Make a small page, for example `hello.html` with a `<title>Hello</title>`
-   (on Windows, never with PowerShell's `>`; see "On Windows").
+   (on Windows, never with PowerShell's `>` or a bare `Set-Content`; see
+   "On Windows").
 2. `forge publish hello.html`. It prints `published hello v1 (private)` and a
    `private:` link: the page's file on this machine. `forge open hello`
    opens it in the browser. Forge adds a dark-mode switch (unless the page
@@ -239,7 +255,7 @@ are not secrets; the token is).
 forge reads the token by its name (the host's name above): from the
 environment, or from their secret manager. Offer the two:
 
-- **Environment:** they add `export FORGE_CLOUDFLARE_TOKEN=<token>` (their
+- **Environment:** in bash or zsh, they add `export FORGE_CLOUDFLARE_TOKEN=<token>` (their
   host's name) to their shell profile themselves (you do not see the value),
   then open a new terminal: a profile change reaches only new terminals. On
   Windows they run this in PowerShell themselves; it asks for the token
@@ -255,7 +271,7 @@ environment, or from their secret manager. Offer the two:
   file, named by a path without spaces: give just its name when its folder is
   on PATH.
 
-Check it without printing the value, by its length: `printenv
+Check it without printing the value, by its length. In bash or zsh: `printenv
 FORGE_CLOUDFLARE_TOKEN | wc -c` for the environment, or the secret command
 with the real name piped to `wc -c`; a number above 1 means it is there. In
 PowerShell: `$env:FORGE_CLOUDFLARE_TOKEN.Length`, or
