@@ -335,6 +335,29 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.ok(!fs.existsSync(path.join(ws.root, "private", "d")));
   });
 
+  await check("a v2 source holding V1/ or Versions/ is refused on every system, and v1's bytes stay as they were", () => {
+    const crypto = require("node:crypto");
+    const { ws, src } = setup();
+    const doc = path.join(src.dir, "deck");
+    src.page("deck/index.html", "Deck", "one");
+    src.file("deck/chart.svg", "<svg><title>blue</title></svg>");
+    const r = core.publish(ws, doc);
+    const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    const v1 = { "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) };
+    assert.strictEqual(v1["chart.svg"], crypto.createHash("sha256").update("<svg><title>blue</title></svg>").digest("hex"));
+    const before = treeState(ws.root);
+    const manifestBefore = JSON.stringify(ws.manifest);
+    fs.rmSync(path.join(doc, "chart.svg"));
+    for (const top of ["V1", "Versions"]) {
+      src.file("deck/" + top + "/chart.svg", "<svg><title>green</title></svg>");
+      assert.throws(() => core.publish(ws, doc), new RegExp('"' + top + '" would collide'), top);
+      fs.rmSync(path.join(doc, top), { recursive: true });
+      assert.deepStrictEqual(treeState(ws.root), before, top + ": nothing written in the store");
+      assert.strictEqual(JSON.stringify(ws.manifest), manifestBefore, top + ": the manifest is as it was");
+      assert.deepStrictEqual({ "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) }, v1, top + ": v1's files byte-identical");
+    }
+  });
+
   await check("the Markdown export's frozen link is always the public address, even for a private doc", () => {
     const { ws, file } = setup();
     const r = core.publish(ws, file);

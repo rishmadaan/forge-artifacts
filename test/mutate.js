@@ -105,6 +105,16 @@ const MUTANTS = [
     expect: /a publish retry line carrying a path with a quote/,
   },
   {
+    id: "core-version-name-case",
+    what: "a source folder named V1 or Versions is no longer refused, so on a folder that ignores case it lands on the frozen v1/ or versions/",
+    windows: true,
+    file: "lib/core.js",
+    find: "const top = e.name.toUpperCase().toLowerCase();",
+    replace: "const top = e.name;",
+    test: "core.test.js",
+    expect: /a v2 source holding V1\/ or Versions\/ is refused on every system/,
+  },
+  {
     id: "second-quoter",
     what: "a second quoting function in lib/core.js again (the one a fix to the first missed)",
     file: "lib/core.js",
