@@ -21,11 +21,13 @@ function fakeOpener() {
   const script = "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '" + dir + "/opened'\nexit $(cat '" + dir + "/code' 2>/dev/null || echo 0)\n";
   for (const n of ["xdg-open", "open"]) fs.writeFileSync(path.join(bin, n), script, { mode: 0o755 });
   return {
-    env: { PATH: bin + path.delimiter + process.env.PATH },
+    // Plain Linux even when the tests run inside WSL (lib/opener.js), so no real browser opens.
+    env: { PATH: bin + path.delimiter + process.env.PATH, ...NOT_WSL },
     opened: () => (fs.existsSync(path.join(dir, "opened")) ? fs.readFileSync(path.join(dir, "opened"), "utf8").trim().split("\n") : []),
     fail: (code) => fs.writeFileSync(path.join(dir, "code"), String(code)),
   };
 }
+const NOT_WSL = { WSL_DISTRO_NAME: "", FORGE_TEST_PROC: tmp("noproc") };
 const fileUrl = (store, tree, slug) => pathToFileURL(path.join(store, tree, "d", slug, "index.html")).href;
 const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
 
@@ -97,7 +99,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")]).status, 0);
     const bin = tmp("slowopener");
     for (const n of ["xdg-open", "open"]) fs.writeFileSync(path.join(bin, n), "#!/bin/sh\nsleep 8\n", { mode: 0o755 });
-    const r = run(store, ["open", "plan"], { env: { PATH: bin + path.delimiter + process.env.PATH } });
+    const r = run(store, ["open", "plan"], { env: { PATH: bin + path.delimiter + process.env.PATH, ...NOT_WSL } });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(privLine(r), r.all);
     assert.match(r.err, /still running after 5 s, so it is not known whether a browser opened; if none did, open the link above by hand/);
@@ -111,6 +113,42 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     const r = run(store, ["open", "plan"], { env: op.env });
     assert.strictEqual(r.status, 0, r.all);
     assert.deepStrictEqual(op.opened(), [CONFIG.privateBaseUrl + "/d/" + manifest(store).deliverables.plan.slug + "/"]);
+  });
+
+  // WSL is Linux: elsewhere this says so instead.
+  const linuxOnly = process.platform === "linux" ? check : (name) => console.log("SKIPPED on " + process.platform + ": " + name + " (WSL runs Linux)");
+  await linuxOnly("inside WSL, forge open hands Windows' opener the page's Windows path as one file:// link (an address as it is); a failed wslpath or opener is exit 1, with the link to open by hand", () => {
+    const dir = tmp("wsl");
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(bin);
+    // wslpath -w prints the Windows form of a path; rundll32.exe records what it is handed.
+    fs.writeFileSync(path.join(bin, "wslpath"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + dir + "/wslpath-args'\n[ -e '" + dir + "/wslpath-fails' ] && exit 1\nprintf '%s\\n' \"$FAKE_WIN_PATH\"\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "rundll32.exe"), "#!/bin/sh\nprintf '%s|%s\\n' \"$1\" \"$2\" >> '" + dir + "/opened'\nexit $(cat '" + dir + "/code' 2>/dev/null || echo 0)\n", { mode: 0o755 });
+    const lines = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8").trim().split("\n") : []);
+    const wsl = { PATH: bin + path.delimiter + process.env.PATH, WSL_DISTRO_NAME: "Ubuntu", FAKE_WIN_PATH: "\\\\wsl.localhost\\Ubuntu\\home\\u\\my store\\index.html" };
+    const store = makeStore(NO_PRIVATE_BASE_URL);
+    const src = makeSrc();
+    assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")]).status, 0);
+    const slug = manifest(store).deliverables.plan.slug;
+    let r = run(store, ["open", "plan"], { env: wsl });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.strictEqual(privLine(r), fileUrl(store, "private", slug), "the printed link is unchanged");
+    assert.deepStrictEqual(lines("wslpath-args"), ["-w " + path.join(store, "private", "d", slug, "index.html")]);
+    assert.deepStrictEqual(lines("opened"), ["url.dll,FileProtocolHandler|file://wsl.localhost/Ubuntu/home/u/my%20store/index.html"]);
+    fs.writeFileSync(path.join(dir, "code"), "1");
+    r = run(store, ["open", "plan"], { env: wsl });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(privLine(r) && r.err.includes("could not open a browser (rundll32.exe: exit 1); open the link above by hand"), r.all);
+    fs.writeFileSync(path.join(dir, "wslpath-fails"), "");
+    r = run(store, ["open", "plan"], { env: wsl });
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(privLine(r) && r.err.includes("could not open a browser (wslpath: exit 1); open the link above by hand"), r.all);
+    fs.rmSync(path.join(dir, "code"));
+    const addressed = makeStore();
+    assert.strictEqual(run(addressed, ["publish", src.page("plan.html", "Plan", "p")]).status, 0);
+    r = run(addressed, ["open", "plan"], { env: wsl });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.strictEqual(lines("opened").pop(), "url.dll,FileProtocolHandler|" + CONFIG.privateBaseUrl + "/d/" + manifest(addressed).deliverables.plan.slug + "/");
   });
 
   done();

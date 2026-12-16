@@ -1305,7 +1305,6 @@ const MUTANTS = [
   {
     id: "init-target-taken",
     what: "a forge init whose target was filled meanwhile fails with a raw error instead of a refusal naming the target",
-    windows: true,
     file: "bin/forge",
     find: "      if ([\"ENOTEMPTY\", \"EEXIST\", \"ENOTDIR\", \"EISDIR\"].includes(e.code) || (e.code === \"EPERM\" && fs.existsSync(target))) die(taken);",
     replace: "      if (false) die(taken);",
@@ -2878,8 +2877,8 @@ const MUTANTS = [
     find: "if (st && !st.isDirectory()) die(taken);",
     replace: "if (false) die(taken);",
     os: "win32",
-    test: "windows.test.js",
-    expect: /init onto an empty folder makes the store there; init onto a file refuses, and the file survives/,
+    test: "init-race.test.js",
+    expect: /an init that fails after making the parent folder removes only its temporary folder; a file put beside it survives/,
   },
   {
     id: "windows-userpath-route",

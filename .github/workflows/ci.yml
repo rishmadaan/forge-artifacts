@@ -38,6 +38,10 @@ jobs:
           git clone --quiet --branch walk "$GITHUB_WORKSPACE" "$HOME/forge-artifacts"
           node "$HOME/forge-artifacts/bin/install"
           node "$HOME/forge-artifacts/bin/install" --check
+          # A fact for the record: does bash find the command by its plain name?
+          export PATH="$HOME/.local/bin:$PATH"
+          if command -v forge; then echo "bash finds forge"; else echo "bash does not find forge by its plain name"; fi
+          if [ "$RUNNER_OS" = Windows ]; then forge.cmd --version; fi
 
   # Windows, walked as a person would, in Windows PowerShell 5.1: a home folder
   # with spaces in its path, the documented commands, a new terminal (its PATH
@@ -122,8 +126,9 @@ jobs:
       - name: The same store from the Command Prompt
         shell: cmd
         run: |
-          forge list || exit /b 1
-          forge check || exit /b 1
+          rem A script runs a .cmd with call, or stops after it (typed at the prompt, forge list works as it is).
+          call forge list || exit /b 1
+          call forge check || exit /b 1
       - name: The installer's check, then uninstall removes only what it added
         shell: powershell
         run: |

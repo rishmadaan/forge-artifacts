@@ -205,7 +205,8 @@ async function holdOpen(file, exclusive) {
     const recorder = path.join(dir, "recorder.js");
     const log = path.join(dir, "opened.log");
     fs.writeFileSync(recorder, "if (require('path').basename(process.execPath).toLowerCase() === 'rundll32.exe') { require('fs').appendFileSync(process.env.FAKE_OPENER_LOG, JSON.stringify([require('path').basename(process.argv[1]), ...process.argv.slice(2)]) + '\\n'); process.exit(Number(process.env.FAKE_OPENER_CODE || 0)); }\n");
-    const opener = (code) => ({ PATH: dir + path.delimiter + process.env.PATH, NODE_OPTIONS: "--require \"" + recorder + "\"", FAKE_OPENER_LOG: log, FAKE_OPENER_CODE: String(code) });
+    // NODE_OPTIONS reads a backslash as an escape: the path goes with forward slashes.
+    const opener = (code) => ({ PATH: dir + path.delimiter + process.env.PATH, NODE_OPTIONS: "--require \"" + recorder.split(path.sep).join("/") + "\"", FAKE_OPENER_LOG: log, FAKE_OPENER_CODE: String(code) });
     const base = path.join(tmp("open"), "with space");
     fs.mkdirSync(base);
     const store = path.join(base, "store");
