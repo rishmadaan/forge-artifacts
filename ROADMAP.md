@@ -53,7 +53,6 @@ of a date. Open an issue to suggest one, or to say which you need first.
 - [ ] **Search across your pages** from the command line and the master index.
 - [ ] **Links that expire** after a date you choose.
 - [ ] **View counts**, opt-in, kept on your own host.
-- [ ] **Windows support.** The store lock uses `flock` through perl today.
 
 ## Not planned
 
@@ -62,6 +61,8 @@ of a date. Open an issue to suggest one, or to say which you need first.
 
 ## Done
 
+- [x] **Windows support** (2026-12-17, 0.2.0): Forge installs and runs in
+  plain PowerShell, with no WSL and no perl. See [CHANGELOG.md](CHANGELOG.md).
 - [x] **Store listings** (2026-11-26): Forge's `publish` skill installs as a
   Claude Code plugin, a Gemini CLI extension, or with skills.sh;
   `node "$HOME/forge-artifacts/bin/install" --no-skill` adds the command beside it.
