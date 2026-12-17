@@ -39,8 +39,8 @@ Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
 "$HOME/forge-artifacts". If git says that folder exists, leave it as it is and
 run nothing from it: clone into "$HOME/forge-artifacts-2" (or the next free
 number) and use that one. Follow its SETUP.md steps 1 to 4 only, making the
-test page in a new empty folder. If its installer refuses because Forge's
-command is already there from another folder, tell me and stop. Explain each
+test page in a new empty folder. If its SETUP.md says Forge is already
+installed from another folder, tell me and stop there. Explain each
 step, run the commands yourself, and stop once the private page opens. Do not
 set up a host or share anything until I ask.
 ```

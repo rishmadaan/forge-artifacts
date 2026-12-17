@@ -181,7 +181,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
       assert.ok(s.includes('"$HOME/forge-artifacts-2"') && s.includes("run nothing from it"), where + ": an existing folder is left as it is, and a new one cloned beside it:\n" + s);
       assert.ok(!/bin\/install/.test(s), where + " runs the installer of a folder it did not just clone:\n" + s);
     }
-    assert.ok(prompt.includes("If its installer refuses because Forge's command is already there from another folder, tell me and stop"), "the prompt stops where the installer says Forge is installed");
+    assert.ok(prompt.includes("If its SETUP.md says Forge is already installed from another folder, tell me and stop there"), "the prompt stops where the installer says Forge is installed");
   });
 
   // The command's full path depends on the name the installer chose (forge or

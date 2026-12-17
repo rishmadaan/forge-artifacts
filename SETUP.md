@@ -135,11 +135,12 @@ These commands work as written in bash, zsh and Windows PowerShell.
    from it), and the new clone is the one to delete.
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
-   If the installer refuses because Forge's command is already there from
-   another folder (on Windows it says Forge is already installed from that
-   folder; on macOS and Linux it names a link to that folder's `bin/forge`),
-   Forge is installed and nothing was changed: tell them so and stop there
-   (`forge update` updates it, step 7).
+   If the installer says Forge is already installed from another folder
+   (Windows), or names a link to another folder's `bin/forge` that still
+   exists (macOS and Linux), Forge is installed and nothing was changed: tell
+   them so and stop there (`forge update` updates it, step 7). If the folder
+   it names is gone, follow the refusal instead: move the old command aside
+   and run the installer again.
    If the agent already has Forge's `publish` skill from a plugin store (a
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
    `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
@@ -199,8 +200,9 @@ there that must upload ends `NOT FINISHED`.
 A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
-1. Make a small page in a new empty folder (`mkdir hello-test; cd hello-test`
-   makes one and goes into it, in PowerShell, bash and zsh), for example
+1. Make a small page in a new empty folder (`mkdir hello-test`, then, only
+   if that worked, `cd hello-test`; if the name is taken, pick another, so
+   an earlier page is never written over), for example
    `hello.html` with a `<title>Hello</title>`. In PowerShell:
    `Set-Content -Encoding UTF8 hello.html '<title>Hello</title><p>Hello</p>'`;
    in bash or zsh:
