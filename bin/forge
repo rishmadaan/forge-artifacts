@@ -65,7 +65,10 @@ if (!process.env.FORGE_INVOKED_AS) {
   process.env.FORGE_INVOKED_AS = /^[A-Za-z0-9._-]+$/.test(n) ? n : "forge";
 }
 const CMD = require(path.join(ENGINE, "lib", "command.js"))();
-const { shq } = require(path.join(ENGINE, "lib", "command.js"));
+// Said before a printed command line on Windows, where it is a PowerShell line (PS).
+const { shq, PS } = require(path.join(ENGINE, "lib", "command.js"));
+// Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
+const WIN = process.platform === "win32";
 
 // The two next steps every surface carries word for word (USAGE, docs/reference.md, the skill).
 
@@ -99,6 +102,8 @@ const USAGE = `usage: ${CMD} <command> [args]
   store [<path>]                                 say which store forge uses and why; with a path, use that store from now on
   update [--check]                               update this copy of Forge (a git checkout) to the latest release;
                                                  --check only says whether a newer release exists. Needs no store.
+  feedback                                       print what someone helping you needs (versions, counts and yes/no facts;
+                                                 no names, paths, tokens or error text) and copy it to the clipboard
 
 The store is FORGE_WORKSPACE, else the store named in ~/.config/forge/settings.json, else ~/.forge.
 FORGE_DEPLOY=0 makes deploys a dry run.
@@ -180,16 +185,18 @@ function refuseHandEdits(root) {
     // config.json is the one file a person edits by hand on purpose (the store's look, say).
     const lines = edits.split("\n");
     const config = lines.some((l) => /(^|\s)config\.json$/.test(l));
-    const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? " && git -C " + shq(root) + " push" : "");
+    const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? (WIN ? "\n  " : " && ") + "git -C " + shq(root) + " push" : "");
+    // On Windows a printed line is for PowerShell (lib/command.js): it says so.
+    const lineWord = (commit.includes("\n") ? "these lines" : "this line") + PS;
     const refusing = "refusing: this machine's copy of the store has changes no forge command made, so nothing was changed:\n" + indent(edits) + "\n";
     // Only config.json: the commit is the way on, so no "do not run git" before it.
     if (config && lines.length === 1) {
-      die(refusing + "if you changed config.json on purpose, commit it with this line, then run the same command again:\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
+      die(refusing + "if you changed config.json on purpose, commit it with " + lineWord + ", then run the same command again:\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
         "If not, tell the owner: forge never discards hand edits. " + CLEARING);
     }
     die(
       refusing + "forge never edits this machine's copy of the store by hand and never discards hand edits; tell the owner. " + CLEARING + " " + git.STOP +
-      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with this line (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : ""),
+      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with " + lineWord + " (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : ""),
     );
   }
   // Commits made here by hand (a config.json change, say) and not pushed:
@@ -198,8 +205,8 @@ function refuseHandEdits(root) {
   const ahead = git.aheadOfRemote(root);
   if (ahead) {
     die("refusing: this machine's copy of the store has " + ahead + " commit(s) its remote lacks (made outside forge, for example a config.json change), so nothing was changed. " +
-      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then run the same command again:\n  git -C " + shq(root) + " push\n" +
-      "If git refuses the push because the remote has moved on, put them on top of it first, then push:\n  git -C " + shq(root) + " pull --rebase");
+      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then run the same command again" + PS + ":\n  git -C " + shq(root) + " push\n" +
+      "If git refuses the push because the remote has moved on, put them on top of it first, then push" + PS + ":\n  git -C " + shq(root) + " pull --rebase");
   }
 }
 
@@ -607,7 +614,7 @@ function cmdPublish(root, args) {
     lines.push(...superseded(d, r.version));
     lines.push("private: " + u.priv);
     // From the config of the commit reported: with no host, share would refuse.
-    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + name : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + name);
+    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + shq(name));
     else if (siteOk) lines.push("public: " + u.pub);
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
     // Worked out before the commit (core.publish), never by reading the source again.
@@ -664,7 +671,7 @@ function cmdUnshare(root, args) {
     // From the final entry, whatever the command found at its start (r.already).
     const fv = version ? d.versions.find((x) => x.n === Number(version)) : null;
     if (d.visibility === "shared" && (!version || (fv && !fv.takenDown))) {
-      raced = (version ? now + " v" + version : now) + " is public: another machine has since shared it; if the owner still wants it down, run: " + CMD + " unshare " + now + (version ? " --version " + version : "");
+      raced = (version ? now + " v" + version : now) + " is public: another machine has since shared it; if the owner still wants it down, run: " + CMD + " unshare " + shq(now) + (version ? " --version " + version : "");
       return { lines: [raced, ...renamed, "private: " + u.priv, ...(siteOk ? ["public: " + u.pub] : [])], priv: u.priv };
     }
     // A version marked on a page that is not shared: nothing public changed.
@@ -875,8 +882,9 @@ function cmdList(ws, args) {
   console.log(siteLine(site));
 }
 
-// Open a page's private link in the default browser (open on macOS,
-// xdg-open elsewhere). The link is printed first, so it can be opened by
+// Open a page's private link in the default browser (the program per
+// platform is lib/opener.js's: open on macOS, xdg-open on Linux, Windows'
+// own call on Windows and inside WSL). The link is printed first, so it can be opened by
 // hand if the browser cannot be started. Waits up to 5 seconds for the
 // opener's answer: exit 1 when it could not start or failed. One still
 // running then (some block until the browser closes) is left to it: exit 0,
@@ -886,8 +894,14 @@ function cmdOpen(ws, args) {
   const d = core.getDoc(ws, args[0]);
   const link = urls(ws.config, d).priv;
   console.log("private: " + link);
-  const opener = process.platform === "darwin" ? "open" : "xdg-open";
-  const c = spawn(opener, [link], { detached: true, stdio: "ignore" });
+  const how = require(path.join(ENGINE, "lib", "opener.js")).opener(link);
+  const opener = how.file;
+  if (how.error) {
+    console.error("could not open a browser (" + opener + ": " + how.error + "); open the link above by hand");
+    process.exitCode = 1;
+    return;
+  }
+  const c = spawn(opener, how.args, { detached: true, stdio: "ignore" });
   const fail = (why) => {
     console.error("could not open a browser (" + opener + ": " + why + "); open the link above by hand");
     process.exitCode = 1;
@@ -986,7 +1000,7 @@ function hostArgs(args) {
       die("refusing: the --token-name you gave is not set in the environment; nothing was changed. A name typed here is looked up in the environment only, never handed to the secretCommand: " +
         "if it were a token pasted by mistake, that would put it on another program's command line.\n" +
         "Two ways on: store the token under the default name " + adapter.tokenName + " (in the environment, or in the secret manager secretCommand reads) and leave --token-name out; " +
-        "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" " + CMD + " host " + kind + " ... --token-name NAME\n" +
+        (WIN ? "or put it in this terminal's environment first (in PowerShell): $env:NAME = (<your secret command> NAME); " : "or put it in the environment for this one run: NAME=\"$(<your secret command> NAME)\" ") + CMD + " host " + kind + " ... --token-name NAME\n" +
         REVOKE + "\n" + guide);
     }
   }
@@ -1000,7 +1014,7 @@ function cmdHost(root, args) {
       die("refusing: the token name " + tokenName + " (the default for " + adapter.name + ")" +
         " resolves to no secret: it is not set in the environment" + (secret.why ? ", and the secretCommand " + secret.why : ", and no secretCommand is set in " + settings.file()) +
         "; nothing was changed. Store the token under that name first (in the environment, or in a secret manager read by secretCommand), check it by its length, then run this again" +
-        " (a variable added to a shell profile reaches only a new terminal, or export it here).\n" + guide);
+        (WIN ? " (a variable set for your account reaches only a new terminal, or set it in this one with $env:" + tokenName + ").\n" : " (a variable added to a shell profile reaches only a new terminal, or export it here).\n") + guide);
     }
   }
   // The host this run writes, to tell whether the commit reported still has it.
@@ -1059,6 +1073,7 @@ function copyTree(from, to) {
 function cmdInit(args) {
   if (args.length > 1) die("usage: " + CMD + " init [<path>]");
   const target = path.resolve(args[0] || workspace.defaultStore());
+  if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) die("refusing: " + target + " exists and is a file, not a folder; nothing was changed");
   if (fs.existsSync(target) && fs.readdirSync(target).length) die("refusing: " + target + " exists and is not empty");
   // A path that is not the default is recorded, unless FORGE_WORKSPACE (which
   // comes first) is set; the setting file is read before anything is made, so
@@ -1093,10 +1108,29 @@ function cmdInit(args) {
     run(["add", "-A"]);
     run(["commit", "-q", "-m", "init: store from template v" + workspace.SUPPORTED_TEMPLATE_VERSION]);
     core.testPause("init");
+    const taken = "refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there";
+    if (process.platform === "win32") {
+      // Windows' rename replaces a file at the target and refuses even an
+      // empty folder there: refuse anything but a folder, and take a folder
+      // away only while it is empty (rmdir refuses one with anything in it).
+      // shortcut: this step and the rename are two steps, so a file put at the target in the instant between them is replaced; Node offers no rename there that refuses an existing target.
+      let st = null;
+      try { st = fs.lstatSync(target); } catch { /* absent */ }
+      if (st && !st.isDirectory()) die(taken);
+      if (st) {
+        try {
+          fs.rmdirSync(target);
+        } catch (e) {
+          if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EPERM", "EBUSY"].includes(e.code)) die(taken);
+          throw e;
+        }
+      }
+    }
     try {
       fs.renameSync(temp, target); // onto an absent or empty folder only
     } catch (e) {
-      if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EISDIR"].includes(e.code)) die("refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there");
+      // EPERM: Windows, for a folder that is there by now.
+      if (["ENOTEMPTY", "EEXIST", "ENOTDIR", "EISDIR"].includes(e.code) || (e.code === "EPERM" && fs.existsSync(target))) die(taken);
       throw e;
     }
   } catch (e) {
@@ -1109,7 +1143,7 @@ function cmdInit(args) {
       settings.write({ store: target });
     } catch (e) {
       die("NOT FINISHED: the store was created at " + target + ", but recording it in " + settings.file() + " failed (" + (e.code || e.message) + "), so forge does not use it yet.\n" +
-        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or set FORGE_WORKSPACE=" + shq(target), NOT_FINISHED);
+        "finish with: " + CMD + " store " + shq(target) + " (once the setting file can be written), or " + (WIN ? "set it in this terminal (in PowerShell): $env:FORGE_WORKSPACE = " : "set FORGE_WORKSPACE=") + shq(target), NOT_FINISHED);
     }
     console.log("recorded in " + settings.file() + ": forge uses this store from now on");
   }
@@ -1135,6 +1169,183 @@ function cmdStore(args) {
   console.log("forge now uses the store at " + target + " (recorded in " + settings.file() + ")");
   const env = process.env.FORGE_WORKSPACE;
   if (env && path.resolve(env) !== target) console.log("note: FORGE_WORKSPACE is set and comes first: while it is set, forge uses " + path.resolve(env));
+}
+
+// forge feedback: one block for whoever helps when something goes wrong,
+// printed, and handed to a clipboard tool. Every line is built from parts
+// Forge writes itself: a word from Forge's source (lib/feedback.js holds the
+// ones for what comes from outside: the system, git, an error's code), a
+// version's numbers, a count, a yes/no fact or the commit's 12 hex digits. No
+// error text, path, name, token, config value or a system's own label ever
+// reaches it, whatever goes wrong, so nothing private can; the secret command
+// is never run. A helper who needs more asks for a screenshot of forge check,
+// which the person reads before sending. It contacts no link site and takes no
+// lock. It always exits 0.
+function cmdFeedback(args) {
+  if (args.length) die("usage: " + CMD + " feedback");
+  const os = require("node:os");
+  const { inWsl } = require(path.join(ENGINE, "lib", "opener.js"));
+  const fb = require(path.join(ENGINE, "lib", "feedback.js"));
+  // The installed command's name, as a fixed word.
+  let set = null;
+  try { set = settings.read(); } catch { /* the setting file line says why */ }
+  const NAME = (set && set.command === "forgee") || CMD === "forgee" ? "forgee" : "forge";
+  const { code } = fb;
+  const yn = (b) => (b ? "yes" : "no");
+  const lines = ["Forge feedback"];
+  const say = (k, f) => {
+    let v;
+    try { v = f(); } catch (e) { v = "NOT KNOWN: " + (e instanceof settings.SettingsError ? e.kind : code(e)); }
+    lines.push(k + ": " + v);
+  };
+  const run = (file, a) => spawnSync(file, a, { encoding: "utf8", timeout: 15000 });
+  say("forge", () => {
+    const top = git.git(ENGINE, ["rev-parse", "--show-toplevel"]);
+    if (!top.ok) return "Forge " + VERSION + ", commit NOT KNOWN (not a git checkout)";
+    if (fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) return "Forge " + VERSION + ", commit NOT KNOWN (not its own checkout)";
+    const c = git.git(ENGINE, ["rev-parse", "--short=12", "HEAD"]).out;
+    return "Forge " + VERSION + ", commit " + (/^[0-9a-f]{12}$/.test(c) ? c : "NOT KNOWN (not read)");
+  });
+  say("command", () => (CMD === "forge" || CMD === "forgee" ? CMD : "other"));
+  // This terminal's own PATH (the one this process inherited), not the account's:
+  // a terminal opened before the install does not find the command.
+  say("this terminal finds " + NAME, () => {
+    const exts = WIN ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((e) => e.toLowerCase()) : [""];
+    const names = [...(WIN && process.env.MSYSTEM ? [NAME] : []), ...exts.map((e) => NAME + e)];
+    const mine = fs.realpathSync(path.join(ENGINE, "bin", "forge"));
+    const same = (a, b) => (WIN ? a.toLowerCase() === b.toLowerCase() : a === b);
+    for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+      if (!dir) continue;
+      for (const n of names) {
+        const p = path.join(dir, n);
+        try {
+          fs.accessSync(p, fs.constants.X_OK);
+          if (!fs.statSync(p).isFile()) continue;
+        } catch {
+          continue;
+        }
+        if (same(fs.realpathSync(p), mine)) return "yes, this Forge";
+        // On Windows: a launcher bin/install wrote (its first line) for this checkout (its "Forge checkout:" line).
+        const t = fs.readFileSync(p, "latin1").slice(0, 4096);
+        const id = /^(?:rem|#) Forge checkout: (.+?)\r?$/m.exec(t);
+        const launcher = /^(?:@echo off\r\nrem|#!\/bin\/sh\n#) Forge's command, written by Forge's bin\/install;/.test(t);
+        return launcher && id && same(path.resolve(id[1].replace(/^%USERPROFILE%/i, () => os.homedir())), ENGINE) ? "yes, this Forge" : "yes, but another program";
+      }
+    }
+    return "no (a terminal opened before the install, or not installed)";
+  });
+  say("system", () => fb.system(process.platform, os.release(), WIN ? os.version() : "", process.platform === "linux" && inWsl()));
+  say("shell", () => {
+    const e = process.env;
+    if (!WIN) {
+      if (!e.SHELL) return "unknown";
+      const b = path.basename(e.SHELL);
+      return (["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "csh", "pwsh", "nu"].includes(b) ? b : "other") + " (the login shell, from SHELL)";
+    }
+    if (e.MSYSTEM) return "Git Bash (from MSYSTEM)";
+    // PowerShell puts its user module folder in PSModulePath, and whatever it starts inherits it
+    // (on the CI runner the Command Prompt did): so only that much is said.
+    if (/\\Documents\\PowerShell\\Modules/i.test(e.PSModulePath || "")) return "PowerShell 7, or a program started from it (from PSModulePath)";
+    if (/\\Documents\\WindowsPowerShell\\Modules/i.test(e.PSModulePath || "")) return "Windows PowerShell, or a program started from it (from PSModulePath)";
+    return "unknown";
+  });
+  say("node", () => (/^v\d+\.\d+\.\d+$/.test(process.version) ? process.version : "version not read"));
+  // A program's version, read by parse (its numbers, or null); never its other text.
+  const version = (file, a, parse, what) => {
+    const r = run(file, a);
+    if (r.error || r.status !== 0) return "NOT FOUND (" + (r.error ? code(r.error) : fb.ended(r)) + ")" + what;
+    return parse(r.stdout) || "found, version not read";
+  };
+  say("git", () => version("git", ["--version"], fb.git, ""));
+  if (!WIN) say("perl", () => version("perl", ["-e", "print $^V"], (out) => (/^v\d+\.\d+\.\d+$/.test(out || "") ? "found (" + out + ")" : null), ": the store lock needs it"));
+  say("setting file", () => {
+    settings.read();
+    return fs.existsSync(settings.file()) ? "ok" : "none";
+  });
+  // Where the store is, by fixed facts about its path; the path itself is never printed.
+  let where = null;
+  say("store", () => {
+    let w;
+    try { w = workspace.whereStore(); } catch { return "NOT KNOWN (the setting file cannot be used)"; }
+    const from = w.from === "FORGE_WORKSPACE" ? "from FORGE_WORKSPACE" : w.from.startsWith("the default") ? "the default" : "from the setting file";
+    let state = "absent";
+    if (fs.existsSync(w.root) && fs.statSync(w.root).isDirectory()) {
+      where = w;
+      const missing = ["manifest.json", "TEMPLATE_VERSION", ".git"].filter((f) => !fs.existsSync(path.join(w.root, f)));
+      state = missing.length ? "incomplete (missing: " + missing.join(", ") + ")" : "present";
+    }
+    const home = os.homedir() + path.sep;
+    const inHome = WIN ? w.root.toLowerCase().startsWith(home.toLowerCase()) : w.root.startsWith(home);
+    return from + "; " + state + "; in the home folder: " + yn(inHome) + "; spaces: " + yn(/\s/.test(w.root)) +
+      "; non-ASCII letters: " + yn(/[^\x00-\x7f]/.test(w.root)) + "; OneDrive: " + yn(/onedrive/i.test(w.root));
+  });
+  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(path.join(where.root, f), "utf8")); } catch { return null; } };
+  const manifest = where && readJson("manifest.json");
+  const config = where && readJson("config.json");
+  say("check", () => {
+    if (!where) return "not run (no store)";
+    let problems;
+    try {
+      problems = core.check(workspace.load(where.root));
+    } catch {
+      return "not run: the store cannot be loaded (" + NAME + " check says why)";
+    }
+    // How many, never what: the problems name pages and files.
+    return problems.length ? "FAIL, " + problems.length + " problem" + (problems.length > 1 ? "s" : "") + " (" + NAME + " check lists them)" : "OK";
+  });
+  say("host", () => {
+    if (!where) return "none (no store)";
+    if (!config) return "NOT KNOWN (config.json could not be read)";
+    if (!config.host) return "none";
+    return hosts.kinds.includes(config.host.kind) ? config.host.kind : "a kind Forge does not know";
+  });
+  if (config && config.host) {
+    say("token", () => {
+      const t = config.host.tokenSecret;
+      if (typeof t !== "string" || !t) return "NOT KNOWN (config.json names no token)";
+      // The environment only: the secret command is never run here (it may prompt or use the network).
+      if ((process.env[t] || "").trim()) return "set in the environment";
+      if (!set) return "not in the environment; the setting file cannot be used";
+      return set.secretCommand ? "not in the environment; a secret command is configured (not run)" : "not in the environment, and no secret command is set";
+    });
+  }
+  if (where) say("pages", () => (manifest && manifest.deliverables && typeof manifest.deliverables === "object" ? String(Object.keys(manifest.deliverables).length) : "NOT KNOWN (manifest.json could not be read)"));
+  say("install", () => {
+    const r = run(process.execPath, [path.join(ENGINE, "bin", "install"), "--check"]);
+    if (r.error) return "NOT KNOWN (" + code(r.error) + ")";
+    // Counted by the first words of its lines, the installer's own vocabulary; the rest of a line (a path) is never printed.
+    const KINDS = [["stale", /^ok: .* \(an earlier installer's text; /], ["ok", /^ok: /], ["MISSING", /^MISSING: /], ["NOT OURS", /^NOT OURS /],
+      ["linked", /^linked: /], ["skipped", /^skipped: /], ["not linked by choice", /^not linked, by choice: /]];
+    const n = new Map(KINDS.map(([k]) => [k, 0]));
+    let command = "", userPath = "", notOnPath = false, other = 0;
+    for (const l of ((r.stdout || "") + (r.stderr || "")).split(/\r?\n/)) {
+      if (!l.trim()) continue;
+      const c = /^command: (forge|forgee)(?: |$)/.exec(l);
+      const u = /^user PATH: (ok|MISSING|NOT KNOWN):/.exec(l);
+      const k = KINDS.find(([, re]) => re.test(l));
+      if (c) command = c[1];
+      else if (u) userPath = u[1];
+      else if (/^note: .* is not on PATH; /.test(l)) notOnPath = true;
+      else if (/^this terminal was opened before the install/.test(l) || /^full path(?:, in [A-Za-z ]+)?: /.test(l)) continue; // said above, or a path
+      else if (k) n.set(k[0], n.get(k[0]) + 1);
+      else other++;
+    }
+    return [fb.ended(r), ...(command ? ["command: " + command] : []), ...KINDS.filter(([k]) => n.get(k)).map(([k]) => n.get(k) + " " + k),
+      ...(userPath ? ["user PATH: " + userPath] : []), ...(notOnPath ? ["the command folder is not on PATH"] : []), ...(other ? ["other lines: " + other] : [])].join("; ");
+  });
+  const block = lines.join("\n") + "\n";
+  process.stdout.write(block);
+  // Each clipboard tool is started with no shell and fed the block; "copied"
+  // only once one has exited 0. The block is ASCII, which every tool reads
+  // alike (clip.exe kept a UTF-16 byte order mark as a character in front).
+  const linux = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]];
+  const tools = WIN ? [["clip.exe"]] : process.platform === "darwin" ? [["pbcopy"]] : inWsl() ? [["clip.exe"], ...linux] : linux;
+  const took = tools.find(([file, ...a]) => {
+    const r = spawnSync(file, a, { input: block, stdio: ["pipe", "ignore", "ignore"], timeout: 5000 });
+    return !r.error && r.status === 0;
+  });
+  console.error(took ? "copied to the clipboard (" + took[0] + "): paste it, with a screenshot, where you ask for help"
+    : "not copied (no clipboard tool here took it): select the block above, copy it, and paste it, with a screenshot, where you ask for help");
 }
 
 // X.Y.Z strings compared as numbers: is a newer than b?
@@ -1170,9 +1381,10 @@ function cmdUpdate(args) {
   const top = g(["rev-parse", "--show-toplevel"]);
   // The checkout must be this engine's own: a copy unpacked inside another
   // repository would otherwise fetch and move that repository.
-  if (!top.ok || fs.realpathSync(top.out) !== ENGINE) {
+  // Real paths in the operating system's own form: git prints C:/... on Windows, and a temp folder may have a short name there.
+  if (!top.ok || fs.realpathSync.native(top.out) !== fs.realpathSync.native(ENGINE)) {
     die("refusing: this copy of Forge (" + ENGINE + ") is not a git checkout, so " + CMD + " update cannot update it; nothing was changed.\n" +
-      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run bin/install there, or download the latest release from " + RELEASES);
+      "To update, clone it again (git clone https://github.com/rishmadaan/forge-artifacts) and run node \"" + path.join("<that clone>", "bin", "install") + "\" there, or download the latest release from " + RELEASES);
   }
   const f = spawnSync("git", ["fetch", "--quiet", "--tags", "origin"], { cwd: ENGINE, encoding: "utf8", timeout: 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (f.status !== 0) {
@@ -1239,14 +1451,14 @@ function cmdUpdate(args) {
   if (ver.status !== 0 || said !== "Forge " + latest) {
     const why = ver.status === 0 ? "printed '" + said + "'" : "failed (" + (((ver.stderr || "").trim().split("\n").find((l) => /Error/.test(l))) || (ver.error ? ver.error.message : "exit " + ver.status)) + ")";
     die("this checkout of Forge moved to " + tag + " (" + short(target.out) + "), but the updated " + CMD + " --version " + why + " instead of printing Forge " + latest + ", so this copy of Forge may not work.\n" +
-      "To go back to " + VERSION + ": git -C " + shq(ENGINE) + " reset --keep " + was.out);
+      "To go back to " + VERSION + PS + ": git -C " + shq(ENGINE) + " reset --keep " + was.out);
   }
   console.log("updated Forge " + VERSION + " -> " + latest);
   for (const s of sections) console.log("\n" + s.text);
   // The command and skill links made by bin/install follow this folder.
   // Store-installed skills update separately; report the local links here.
   const inst = spawnSync(process.execPath, [path.join(ENGINE, "bin", "install"), "--check"], { encoding: "utf8" });
-  console.log("\nbin/install --check:\n" + indent(((inst.stdout || "") + (inst.stderr || "")).trim()));
+  console.log("\nnode " + shq(path.join(ENGINE, "bin", "install")) + " --check:\n" + indent(((inst.stdout || "") + (inst.stderr || "")).trim()));
 }
 
 function main() {
@@ -1263,6 +1475,7 @@ function main() {
   if (cmd === "init") return cmdInit(rest);
   if (cmd === "store") return cmdStore(rest);
   if (cmd === "update") return cmdUpdate(rest);
+  if (cmd === "feedback") return cmdFeedback(rest);
   const known = ["host", "open", "publish", "share", "unshare", "rename", "list", "check", "regenerate", "deploy", "sync", "recover", "import"];
   if (!known.includes(cmd)) die("unknown command: " + cmd + "\n\n" + USAGE);
   // Needs no store: a token pasted into host is refused (with the revoke
@@ -1281,7 +1494,11 @@ function main() {
   storeRoot = root;
   if (LOCKED.has(cmd) && !lock.weHoldIt(root)) {
     if (process.env.FORGE_LOCK_HELD) die("refusing: started as the lock holder's command, but the store lock is not held; nothing was changed");
-    process.exit(lock.runLocked(root, [process.execPath, BIN, ...argv]));
+    // Windows: this process takes the lock and holds it until it exits (lib/lock.js).
+    if (lock.IN_PROCESS) {
+      const busy = lock.take(root);
+      if (busy) die(busy, 75);
+    } else process.exit(lock.runLocked(root, [process.execPath, BIN, ...argv]));
   }
   if (cmd === "publish") cmdPublish(root, rest);
   else if (cmd === "share") cmdShare(root, rest);

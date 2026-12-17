@@ -111,7 +111,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     }
   });
 
-  await check("the push lands but reports failure: with fetch failing exit 4 (not known), with fetch working it is saved", () => {
+  await check.notOnWindows("its git stand-in is a shell script", "the push lands but reports failure: with fetch failing exit 4 (not known), with fetch working it is saved", () => {
     const wrap = tmp("gitwrap");
     const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     fs.writeFileSync(path.join(wrap, "git"), [

@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { check, done, run, tmp, makeStore, makeSrc, start, git } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("it checks the perl program that takes the lock on macOS and Linux; windows.test.js checks the Windows lock");
 
 // Shapes of real tokens, including a dashed one and a digit-led one.
 const TOKENS = ["nfp_Xk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0GaK2eU", "aB3dE5gH7jK9mN1pQ3sT5vX7", "Zx9-Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBa9Zy8", "7c1a9f0e2b8d4c6a5e3f1b9d7c5a3e1f"];

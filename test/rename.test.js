@@ -140,8 +140,8 @@ function seed(store, env) {
     const before = identity(store);
     const cases = [
       [["rename", "nope", "other"], /^unknown document: nope \(forge list shows every name\)$/m],
-      [["rename", "plan", ""], /^refusing: the new name is empty; a page needs a name\. Nothing was changed\. Run: forge rename 'plan' '<new-name>'$/m],
-      [["rename", "plan", "zulu"], /^refusing: zulu is already a page \(forge list shows it\); pick another new name\. Nothing was changed\. Run: forge rename 'plan' '<new-name>'$/m],
+      [["rename", "plan", ""], /^refusing: the new name is empty; a page needs a name\. Nothing was changed\. Run(?: \(in PowerShell\))?: forge rename 'plan' '<new-name>'$/m],
+      [["rename", "plan", "zulu"], /^refusing: zulu is already a page \(forge list shows it\); pick another new name\. Nothing was changed\. Run(?: \(in PowerShell\))?: forge rename 'plan' '<new-name>'$/m],
       [["rename", "plan", "plan"], /^refusing: plan already has that name, so there is nothing to rename\. Nothing was changed\.$/m],
       [["rename", "plan"], /^usage: forge rename <old> <new>$/m],
       [["rename", "plan", "a", "b"], /^usage: forge rename <old> <new>$/m],

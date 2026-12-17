@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { check, done, tmp, ENGINE } = require("./helpers.js");
+if (process.platform === "win32") require("./helpers.js").skipFile("macOS and Linux: links and a POSIX home folder; install-windows.test.js covers Windows");
 
 const INSTALL = path.join(ENGINE, "bin", "install");
 // pathDirs: folders put before /usr/bin:/bin on PATH (where a test's other "forge" lives).
@@ -211,6 +212,35 @@ const OURS = {
     assert.strictEqual(settingsOf(home), null, "nothing to record");
   });
 
+  // WSL puts the Windows PATH after its own, so a Windows install's Git Bash
+  // launcher (whose text install-windows.test.js pins to this fixture) is a
+  // program named forge there; run under Linux it refuses with nothing on stdout.
+  await check("a Forge launcher on PATH (the Windows one, as WSL sees it) is this tool, read and never run: installs as forge, names no other program, records nothing", () => {
+    const home = tmp("home");
+    const win = tmp("winbin");
+    fs.writeFileSync(path.join(win, "forge"), fs.readFileSync(path.join(__dirname, "windows-sh-launcher.fixture")), { mode: 0o755 });
+    const r = install(home, [win]);
+    assert.strictEqual(r.status, 0, r.err);
+    assert.deepStrictEqual(state(home), OURS);
+    assert.ok(!fs.existsSync(forgee(home)) && !r.out.includes("another program"), r.out);
+    assert.strictEqual(settingsOf(home), null, "nothing to record");
+  });
+
+  await check("the full-path line the installer prints (install and --check) names the command it chose and runs as printed in sh, from a home folder with a space and an apostrophe", () => {
+    const home = path.join(tmp("home"), "Pat O'Brien");
+    fs.mkdirSync(home);
+    for (const args of [["--command", "forgee"], ["--check"]]) {
+      const r = install(home, ...args);
+      assert.strictEqual(r.status, 0, r.out + r.err);
+      const lines = r.out.split("\n").filter((l) => l.startsWith("full path: "));
+      assert.strictEqual(lines.length, 1, r.out);
+      const line = lines[0].slice("full path: ".length);
+      assert.ok(line.endsWith("/.local/bin/forgee'"), line);
+      const x = spawnSync("sh", ["-c", line + " --version"], { encoding: "utf8" });
+      assert.match(x.stdout, /^Forge \d+\.\d+\.\d+/, args[0] + ": " + line + "\n" + x.stdout + x.stderr);
+    }
+  });
+
   await check("--command forge|forgee chooses explicitly and is recorded; anything else is refused", () => {
     let home = tmp("home");
     let r = install(home, "--command", "forgee");
@@ -236,7 +266,7 @@ const OURS = {
     r = install(home);
     assert.strictEqual(r.status, 0, r.err);
     assert.deepStrictEqual(state(home), { forge: OURS.forge, agents: null, claude: null }, "a later bin/install keeps the choice");
-    assert.match(r.out, /not linked, by the choice recorded in .*settings\.json \(--no-skill\); bin\/install --skill links it/);
+    assert.match(r.out, /not linked, by the choice recorded in .*settings\.json \(--no-skill\); node \S*bin\/install --skill links it/);
     r = install(home, "--check");
     assert.strictEqual(r.status, 0, r.out);
     for (const k of ["agents", "claude"]) assert.ok(r.out.includes("not linked, by choice: " + P(home)[k] + " (--no-skill, recorded in "), k + ":\n" + r.out);

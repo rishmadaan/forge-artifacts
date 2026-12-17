@@ -61,7 +61,10 @@ Tests make scratch stores and a scratch home folder under the OS temp folder.
   additive manifest field that older stores can omit (like `stableExtras`),
   or an optional `config.json` key that older stores can omit and older
   engines can ignore (like `brand.iconFile`), does not bump it; a required
-  field or a changed meaning does.
+  field or a changed meaning does. A file every new store gets that is
+  required only on a platform where no store ran before (like `.gitattributes`
+  on Windows) does not bump it either: older stores keep working where they
+  ran, and the loader on that platform gives the migration steps.
 
 ## Releasing
 

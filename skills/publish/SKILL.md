@@ -9,34 +9,51 @@ description: Use whenever a page meant to be read (a report, plan, explainer, de
 already owns the name `forge`. Take the name from the owner's instructions;
 else from the `command` key of the forge setting file
 (`~/.config/forge/settings.json`, or under `$XDG_CONFIG_HOME`); else from
-`bin/install --check` in the Forge repository (its `command:` line). Never
-find out by running `forge`: where another program owns that name, that
-starts it. The rule in full: `docs/reference.md`, "The command's name". Every
+`node "<the clone>/bin/install" --check` (its `command:` line). Never find
+out by running `forge`: where another program owns that name, that starts
+it. The rule in full: `docs/reference.md`, "The command's name". Every
 example here says `forge`: type `forgee` instead when that is the name it has
 on this machine. forge's own messages print the name it was started as, so a
-command they name can be run as printed.
+command they name can be run as printed; on Windows those lines are
+PowerShell lines, whether or not a line says so ("in PowerShell"): run them
+in PowerShell (Git Bash reads some of them otherwise). On Windows, PowerShell and the Command
+Prompt start forge through `forge.cmd`, a Command Prompt script, which changes
+a file or page name holding `&` or `^` with no space, or a `%NAME%` pair with
+or without a space, quoted or not; give such a name through Git Bash's
+`forge`, or in PowerShell as `node "<the clone>/bin/forge" ...`, and run a
+printed line holding one in PowerShell with `node "<the clone>/bin/forge"` in
+place of its `forge`.
 
 **Not installed, or no store?** If the command is not found (and
-`bin/install --check` does not say it is installed), look for a Forge clone
-the owner already made (a folder holding `bin/install` and `SETUP.md`): two
-levels up from the target of `~/.local/bin/forge` or `~/.local/bin/forgee`
-(read the link with `readlink`; never run it), or two levels up from this
+`node "<the clone>/bin/install" --check` does not say it is installed), look
+for a Forge clone the owner already made (a folder holding `bin/install` and
+`SETUP.md`): two
+levels up from the target of the command's link, `forge` or `forgee` in
+`~/.local/bin` (read the link with `readlink`; never run it; on Windows these
+are small files, `forge.cmd` and `forge` or `forgee.cmd` and `forgee`, whose
+`Forge checkout:` line names the clone itself, `%USERPROFILE%` standing for
+the home folder: read the file as text, never run it), or two levels up from this
 skill's real path, unless that is a folder kept by an agent's plugin or
 extension manager (such as one under `~/.claude/plugins` or
 `~/.gemini/extensions`). If there is one, walk the owner through that
 clone's `SETUP.md` from step 1. Otherwise ask the owner first, then clone
 `https://github.com/rishmadaan/forge-artifacts` into a folder they choose
-(suggest `~/forge-artifacts`) and walk them through that clone's `SETUP.md`
-from step 1 (its step 2 says to run `bin/install --no-skill` when this skill
-came from a plugin, an extension or skills.sh). If forge stops with `no store
+(suggest `"$HOME/forge-artifacts"`: in Windows PowerShell, git makes a folder
+named `~` of `~/forge-artifacts`) and walk them through that clone's `SETUP.md`
+from step 1 (its step 2 says to run
+`node "<the clone>/bin/install" --no-skill` when this skill came from a
+plugin, an extension or skills.sh). If forge stops with `no store
 at ...`, walk the owner through `SETUP.md` in the Forge repository (the
 folder the command's real path is in, one level up) from its step 3. Do not
 publish elsewhere meanwhile.
 
 1. **Publish:** `forge publish <file.html>`, or `forge publish <folder>` when the
    page has images or other files (the folder needs `index.html` at its top;
-   images referenced by relative paths). Add `--name <name>` to choose the
-   link's name; republishing the same source updates the same link.
+   images referenced by relative paths). Write the page as UTF-8: on Windows
+   never with PowerShell's `>` or a bare `Set-Content` (in Windows PowerShell
+   they write another encoding; `Set-Content -Encoding UTF8` writes UTF-8).
+   Add `--name <name>` to choose the link's name; republishing the same
+   source updates the same link.
    Updating a page that is already **shared** is refused unless you add
    `--live`, because the new version goes public at once; forge's refusal
    prints the rule. Ask the owner first: "<name> is public at <link>;
@@ -69,6 +86,13 @@ publish elsewhere meanwhile.
    Claude's Artifact tool) unless the owner asks for that vendor's by name.
 
 Other commands: `forge list` (every page and its links), `forge check`.
+When a forge command fails and the owner wants to report it, run
+`forge feedback` and give them the block it prints (only versions, counts,
+yes/no facts and fixed words Forge chose, such as the host's kind and the
+shell's name: no names of the owner's, paths, tokens or error text; it is handed to a
+clipboard tool, and its last line says whether one took it), to paste, with a screenshot of the error, where they ask for help. A
+helper who needs more asks for a screenshot of `forge check`, which the owner
+reads before sending.
 
 **Running it safely:**
 - Give every `forge` command a timeout of at least 10 minutes, and never stop it

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +24,435 @@ jobs:
           git config --global user.email "ci@example.invalid"
       - name: Test
         run: node test/run.js
+        env:
+          FORGE_TEST_TAIL: "200"
+          FORGE_TEST_KEEP_GOING: "1"
+      # The census's table: every command in SETUP, README and the skill, and each shell's verdict here.
+      - name: The command census, as a table
+        run: node test/census.test.js
+        env:
+          FORGE_CENSUS_TABLE: "1"
+      # The documented install, in bash, from a home folder with a space in
+      # its path; then bash runs the command by its plain name. On Windows this
+      # is Git Bash, where Node reads the home folder from USERPROFILE, and the
+      # user PATH is a scratch file (lib/userpath.js), never the runner's own.
+      - name: The documented install commands, in bash
+        shell: bash
+        run: |
+          set -e
+          export HOME="$RUNNER_TEMP/bash home"
+          mkdir -p "$HOME"
+          if [ "$RUNNER_OS" = Windows ]; then export USERPROFILE="$(cygpath -w "$HOME")" FORGE_TEST_USER_PATH="$RUNNER_TEMP/bash-user-path.txt"; fi
+          git -C "$GITHUB_WORKSPACE" branch -f walk HEAD
+          git clone --quiet --branch walk "$GITHUB_WORKSPACE" "$HOME/forge-artifacts"
+          node "$HOME/forge-artifacts/bin/install"
+          node "$HOME/forge-artifacts/bin/install" --check
+          export PATH="$HOME/.local/bin:$PATH"
+          printed="$(forge --version)"
+          echo "forge --version in bash: $printed"
+          case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
+          # forge feedback with this runner's own clipboard tool, if it has one (pbcopy on macOS).
+          forge feedback
+
+  # Windows, walked as a person would, in Windows PowerShell 5.1: a home folder
+  # with spaces in its path, the documented commands, a new terminal (its PATH
+  # read from the registry, as one opened from the Start menu gets it, with no
+  # perl on it), then the first commands. Then the same store from PowerShell 7,
+  # the Command Prompt and Git Bash, each finding forge by its plain name.
+  windows-walk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Walk the setup guide in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $walkHome = Join-Path $env:RUNNER_TEMP 'Pat Q Doe'
+          New-Item -ItemType Directory $walkHome | Out-Null
+          # The later steps, the cleanup included, use this home folder and find forge.
+          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEDRIVE=$(Split-Path $walkHome -Qualifier)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "HOMEPATH=$(Split-Path $walkHome -NoQualifier)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          (Join-Path $walkHome '.local\bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          # A new PowerShell takes $HOME from HOMEDRIVE and HOMEPATH (5.1) or USERPROFILE (7); Node and git read these too.
+          $env:USERPROFILE = $walkHome
+          $env:HOMEDRIVE = Split-Path $walkHome -Qualifier
+          $env:HOMEPATH = Split-Path $walkHome -NoQualifier
+          Remove-Item Env:HOME -ErrorAction SilentlyContinue
+          # The user PATH before the install, for the uninstall step to compare with.
+          [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') | Set-Content -NoNewline -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          git -C $env:GITHUB_WORKSPACE branch -f walk HEAD
+          $node = Split-Path (Get-Command node).Source
+          $one = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          node --version; ok 'node --version'
+          git --version; ok 'git --version'
+          git config --global user.name "Walk Tester"; ok 'git config'
+          git config --global user.email "walk@example.invalid"; ok 'git config'
+          # The guide clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" "$HOME/forge-artifacts"; ok 'git clone'
+          node "$HOME/forge-artifacts/bin/install"; ok 'bin/install'
+          # This terminal was opened before the install: the installer's check and forge feedback (by its full path) say so.
+          $chk = node "$HOME/forge-artifacts/bin/install" --check | Out-String; ok 'the installer check'
+          Write-Output $chk
+          if ($chk -notmatch 'this terminal was opened before the install, so it does not find `forge` yet') { throw '--check in the install terminal does not say it was opened before the install' }
+          $fb = node "$HOME/forge-artifacts/bin/forge" feedback | Out-String; ok 'forge feedback by its full path'
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^this terminal finds forge: no \(a terminal opened before the install, or not installed\)') { throw 'forge feedback in the install terminal does not say it cannot find forge' }
+          # What ~ means to git typed in this PowerShell (the README prompt and the skill once named ~/forge-artifacts).
+          Push-Location $env:RUNNER_TEMP
+          git clone --quiet "$env:GITHUB_WORKSPACE" ~/tilde-probe; ok 'git clone ~/tilde-probe'
+          Write-Output ("git clone ... ~/tilde-probe, typed in PowerShell $($PSVersionTable.PSVersion): a folder named ~ in the current folder: " + (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP '~\tilde-probe')) + "; in the home folder: " + (Test-Path -LiteralPath (Join-Path $HOME 'tilde-probe')))
+          Pop-Location
+          '@
+          $two = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "a new terminal: PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          if (Get-Command perl -ErrorAction SilentlyContinue) { throw 'perl is on PATH; the walk must run without it' }
+          $src = (Get-Command forge).Source
+          Write-Output "forge is: $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
+          forge init; ok 'forge init'
+          Set-Location $HOME
+          # SETUP.md "On Windows": Set-Content -Encoding UTF8, with a letter outside ASCII in the page.
+          $zoe = 'Zo' + [char]0x00EB
+          Set-Content -Encoding UTF8 -Path hello.html -Value "<html><head><title>Hello</title></head><body><p>Hello from Windows, $zoe.</p></body></html>"
+          Set-Content -Path bare.html -Value $zoe
+          Write-Output ("a bare Set-Content writes $zoe as the bytes: " + (([IO.File]::ReadAllBytes((Join-Path $HOME 'bare.html')) | ForEach-Object { '{0:x2}' -f $_ }) -join ' '))
+          forge publish hello.html; ok 'forge publish'
+          $page = Get-ChildItem -Recurse -Filter index.html (Join-Path $HOME '.forge\private\d') | Select-Object -First 1
+          $hex = ([IO.File]::ReadAllBytes($page.FullName) | ForEach-Object { '{0:x2}' -f $_ }) -join ''
+          if (-not $hex.Contains('5a6fc3ab')) { throw "the published page does not hold $zoe as UTF-8" }
+          Write-Output "the published page holds $zoe as UTF-8 (bytes 5a 6f c3 ab), its first bytes: $($hex.Substring(0, 12))"
+          forge list; ok 'forge list'
+          forge check; ok 'forge check'
+          forge open hello; ok 'forge open'
+          # forge feedback, its copy by the real clip.exe on its own line (stderr).
+          $fb = forge feedback | Out-String; ok 'forge feedback'
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^Forge feedback' -or $fb -notmatch '(?m)^shell: Windows PowerShell, or a program started from it \(from PSModulePath\)') { throw 'forge feedback: no block, or its shell line is not Windows PowerShell' }
+          if ($fb -notmatch '(?m)^this terminal finds forge: yes, this Forge') { throw 'forge feedback in a new terminal does not find this Forge' }
+          if ($fb -notmatch '(?m)^install: exit 0; command: forge; 2 ok; 2 linked; user PATH: ok\r?$') { throw 'forge feedback in a new terminal: the install line is not all ok' }
+          if ($fb.Contains($HOME)) { throw 'forge feedback prints the home folder' }
+          # What a paste gives: the printed block from its first character (no byte order mark), its line ends Windows' CRLF.
+          $clip = Get-Clipboard -Raw
+          if ($clip[0] -cne 'F' -or ($clip -replace "`r`n", "`n") -cne ($fb -replace "`r`n", "`n")) { throw ('the clipboard is not the printed block; its first character: U+{0:X4}' -f [int]$clip[0]) }
+          Write-Output 'the clipboard holds the printed block, from its first character'
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'one.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the install session failed" }
+          # A new terminal: PATH as Windows builds it for one (machine, then user, from the registry),
+          # with Node where its installer puts it and no folder that holds perl.
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'perl.exe')) }) -join ';'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'two.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the new-terminal session failed" }
+          Start-Sleep -Seconds 8
+          $store = Join-Path $walkHome '.forge'
+          $browsers = Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.CommandLine -like "*$store*" }
+          if (-not $browsers) { throw "forge open: no browser was started with the page in $store" }
+          Write-Output ("forge open started the browser: " + ($browsers | Select-Object -First 1).CommandLine)
+      - name: The same store from PowerShell 7
+        shell: pwsh
+        run: |
+          $src = (Get-Command forge).Source
+          Write-Output "PowerShell $($PSVersionTable.PSVersion): forge is $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
+          forge list
+          if ($LASTEXITCODE -ne 0) { throw "forge list exited $LASTEXITCODE" }
+          forge check
+          if ($LASTEXITCODE -ne 0) { throw "forge check exited $LASTEXITCODE" }
+          $fb = forge feedback | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "forge feedback exited $LASTEXITCODE" }
+          Write-Output $fb
+          if ($fb -notmatch '(?m)^shell: PowerShell 7, or a program started from it \(from PSModulePath\)') { throw 'forge feedback: its shell line is not PowerShell 7' }
+      - name: The same store from the Command Prompt
+        shell: cmd
+        run: |
+          rem A script runs a .cmd with call, or stops after it (typed at the prompt, forge list works as it is).
+          call forge --version | findstr /b /c:"Forge " || exit /b 1
+          call forge list || exit /b 1
+          call forge check || exit /b 1
+          call forge feedback || exit /b 1
+      - name: The same store from Git Bash, by the plain name
+        shell: bash
+        run: |
+          set -e
+          echo "forge is: $(command -v forge)"
+          # What the Git Bash launcher reads (it refuses only under Linux and Darwin).
+          echo "uname -s here: $(uname -s); with MSYSTEM=UCRT64: $(MSYSTEM=UCRT64 uname -s); with MSYSTEM=CLANGARM64: $(MSYSTEM=CLANGARM64 uname -s)"
+          printed="$(forge --version)"
+          echo "forge --version: $printed"
+          case "$printed" in "Forge "[0-9]*) ;; *) exit 1 ;; esac
+          forge list
+          forge check
+          fb="$(forge feedback)"
+          echo "$fb"
+          case "$fb" in *"shell: Git Bash (from MSYSTEM)"*) ;; *) echo "forge feedback: its shell line is not Git Bash"; exit 1 ;; esac
+      # SETUP.md step 5's line for keeping a token as a user variable, as
+      # written there, with the prompt for the token replaced by a fixed value.
+      - name: SETUP.md's token line, in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = (Select-String -Path SETUP.md -Pattern 'SetEnvironmentVariable\(''FORGE_CLOUDFLARE_TOKEN''').Line.Trim().Trim('`')
+          Write-Output "SETUP.md: $line"
+          $run = $line.Replace("Read-Host 'token' -AsSecureString", "ConvertTo-SecureString 'not-a-real-token' -AsPlainText -Force")
+          if ($run -eq $line) { throw "the prompt for the token was not found in the line" }
+          Invoke-Expression $run
+          $env:FORGE_CLOUDFLARE_TOKEN = [Environment]::GetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', 'User')
+          [Environment]::SetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', $null, 'User')
+          Write-Output ("the length check SETUP.md gives: " + $env:FORGE_CLOUDFLARE_TOKEN.Length)
+          if ($env:FORGE_CLOUDFLARE_TOKEN.Length -ne 16) { throw "the user variable does not hold the value typed" }
+      # What a name typed after forge reaches it as, through forge.cmd: a copy
+      # of each installed launcher that runs a recorder instead of bin/forge.
+      # The values are the ones SETUP.md ("On Windows") and README (Limits) state.
+      - name: What forge.cmd passes on, typed in PowerShell 5.1, PowerShell 7 and the Command Prompt; and what Git Bash's forge and node pass on
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path $env:RUNNER_TEMP 'argv probe'
+          New-Item -ItemType Directory $bin -Force | Out-Null
+          $rec = Join-Path $bin 'rec.js'
+          Set-Content -Path $rec -Value 'console.log(JSON.stringify(process.argv.slice(2)))'
+          $cmd = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge.cmd')
+          $sh = Get-Content -Raw (Join-Path $env:USERPROFILE '.local\bin\forge')
+          if (-not $cmd.Contains('%USERPROFILE%\forge-artifacts\bin\forge')) { throw 'forge.cmd does not name the clone as expected' }
+          if (-not $sh.Contains("`"`$USERPROFILE`"'\forge-artifacts\bin\forge'")) { throw 'the Git Bash launcher does not name the clone as expected' }
+          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec.cmd') -Value $cmd.Replace('%USERPROFILE%\forge-artifacts\bin\forge', $rec)
+          Set-Content -NoNewline -Path (Join-Path $bin 'forgerec') -Value $sh.Replace("`"`$USERPROFILE`"'\forge-artifacts\bin\forge'", "'" + $rec + "'")
+          $env:Path = "$bin;$env:Path"
+          $temp = '["publish","' + $env:TEMP.Replace('\', '\\') + '.html"]'
+          $ps = @'
+          param($rec)
+          $ErrorActionPreference = 'Continue'
+          $temp = '["publish","' + $env:TEMP.Replace('\', '\\') + '.html"]'
+          $fail = 0
+          function want($what, $out, $expected) {
+            $got = @($out | Where-Object { "$_".StartsWith('[') })[0]
+            $line = "  $what -> $got"
+            if ($got -ne $expected) { $line += "   EXPECTED $expected"; $script:fail++ }
+            Write-Output $line
+          }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), through forge.cmd:"
+          want "forge publish 'Q&A.html'   " (forgerec publish 'Q&A.html' 2>$null) '["publish","Q"]'
+          want "forge publish a^b.html     " (forgerec publish a^b.html 2>$null) '["publish","ab.html"]'
+          want "forge publish 'a^b.html'   " (forgerec publish 'a^b.html' 2>$null) '["publish","ab.html"]'
+          want "forge publish 100%.html    " (forgerec publish 100%.html 2>$null) '["publish","100%.html"]'
+          want "forge publish '%TEMP%.html'" (forgerec publish '%TEMP%.html' 2>$null) $temp
+          want "forge publish 'a b&c.html' " (forgerec publish 'a b&c.html' 2>$null) '["publish","a b&c.html"]'
+          want "forge publish '%TEMP% b.html'" (forgerec publish '%TEMP% b.html' 2>$null) ('["publish","' + $env:TEMP.Replace('\', '\\') + ' b.html"]')
+          Write-Output "  node, no forge.cmd:"
+          want "node <clone>/bin/forge publish 'Q&A.html' 'a^b.html' '%TEMP%.html'" (node $rec publish 'Q&A.html' 'a^b.html' '%TEMP%.html') '["publish","Q&A.html","a^b.html","%TEMP%.html"]'
+          exit $fail
+          '@
+          Set-Content -Path (Join-Path $bin 'typed.ps1') -Value $ps
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'typed.ps1') $rec
+          $fail = $LASTEXITCODE
+          pwsh -NoProfile -File (Join-Path $bin 'typed.ps1') $rec
+          $fail += $LASTEXITCODE
+          # The Command Prompt reads typed lines from its input as it reads them from the keyboard.
+          $typed = @('forgerec publish "Q&A.html"', 'forgerec publish "a^b.html"', 'forgerec publish 100%.html', 'forgerec publish "%TEMP%.html"')
+          $want = @('["publish","Q&A.html"]', '["publish","a^b.html"]', '["publish","100%.html"]', $temp)
+          $got = @((($typed + 'exit') -join "`r`n") + "`r`n" | cmd.exe /d /q 2>$null | ForEach-Object { if ("$_" -match '(\["publish".*\])$') { $Matches[1] } })
+          Write-Output "the Command Prompt, typed at the prompt, through forge.cmd:"
+          for ($i = 0; $i -lt $typed.Count; $i++) { $line = "  " + $typed[$i].Replace('forgerec', 'forge') + " -> " + $got[$i]; if ($got[$i] -ne $want[$i]) { $line += "   EXPECTED " + $want[$i]; $fail++ }; Write-Output $line }
+          $g = & 'C:\Program Files\Git\bin\bash.exe' -c "forgerec publish 'Q&A.html' 'a^b.html' '%TEMP%.html'"
+          $line = "Git Bash, through its forge: forge publish 'Q&A.html' 'a^b.html' '%TEMP%.html' -> $g"
+          if ($g -ne '["publish","Q&A.html","a^b.html","%TEMP%.html"]') { $line += "   EXPECTED every name as typed"; $fail++ }
+          Write-Output $line
+          if ($fail) { throw "$fail of these differ from what SETUP.md and README say" }
+      # Forge starts npm's npx-cli.js with no shell (lib/deploy.js); this is
+      # what real npm then hands the package's program, from a local package
+      # whose program records its arguments.
+      - name: What real npm hands a package's program (npx, as forge starts it)
+        shell: pwsh
+        run: |
+          $js = @'
+          const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
+          const { npxCommand } = require(path.join(process.env.GITHUB_WORKSPACE, "lib", "deploy.js"));
+          const npx = npxCommand();
+          console.log("npx: " + JSON.stringify(npx));
+          for (const where of ["Pat Q Doe", "npm hop & 100% Q"]) {
+            const base = path.join(process.env.RUNNER_TEMP, where);
+            const pkg = path.join(base, "fixture pkg");
+            fs.mkdirSync(pkg, { recursive: true });
+            fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "forge-argv-fixture", version: "1.0.0", bin: { "forge-argv-fixture": "rec.js" } }));
+            fs.writeFileSync(path.join(pkg, "rec.js"), "#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.REC, JSON.stringify(process.argv.slice(2)));\n");
+            const rec = path.join(base, "argv.json");
+            const dir = path.join(base, "export dir");
+            fs.mkdirSync(dir, { recursive: true });
+            const args = [dir, "a&b", "x^y", "100%", "%PATH%", "say \"hi\" & bye", "C:\\dir with space\\"];
+            const r = spawnSync(npx.file, [...npx.pre, "--yes", pkg, ...args], { encoding: "utf8", env: { ...process.env, REC: rec, npm_config_cache: path.join(base, "npm cache"), npm_config_update_notifier: "false", npm_config_audit: "false", npm_config_fund: "false" } });
+            console.log("\nnpm cache and package under " + base + ": npx exit " + r.status + (r.stderr.trim() ? "\n  stderr: " + r.stderr.trim().split("\n").join("\n  stderr: ") : ""));
+            const got = fs.existsSync(rec) ? JSON.parse(fs.readFileSync(rec, "utf8")) : null;
+            if (!got) { console.log("  the program did not run"); continue; }
+            for (let i = 0; i < args.length; i++) console.log((got[i] === args[i] ? "  intact:  " : "  CHANGED: ") + JSON.stringify(args[i]) + (got[i] === args[i] ? "" : " -> " + JSON.stringify(got[i])));
+            if (got.length !== args.length) console.log("  it received " + got.length + " arguments: " + JSON.stringify(got));
+          }
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'npm-hop.js') -Value $js
+          node (Join-Path $env:RUNNER_TEMP 'npm-hop.js')
+      - name: The installer's check, then uninstall removes only what it added
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = Get-Content -Raw -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          node "$env:USERPROFILE/forge-artifacts/bin/install" --check
+          if ($LASTEXITCODE -ne 0) { throw "--check exited $LASTEXITCODE" }
+          node "$env:USERPROFILE/forge-artifacts/bin/install" --uninstall
+          if ($LASTEXITCODE -ne 0) { throw "--uninstall exited $LASTEXITCODE" }
+          $after = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          $bin = Join-Path $env:USERPROFILE '.local\bin'
+          Write-Output "user PATH before the install: $before"
+          Write-Output "user PATH after --uninstall:  $after"
+          if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
+          if ((Test-Path (Join-Path $bin 'forge.cmd')) -or (Test-Path (Join-Path $bin 'forge'))) { throw "a launcher is still there" }
+
+  # The person whose first attempt failed: the old guide's clone (a real
+  # v0.1.3 checkout, its files converted to CRLF by Git for Windows) is still in
+  # her home folder (here named with a letter outside ASCII). The README
+  # prompt's own words check it read-only and clone fresh beside it; the old
+  # folder is byte for byte as it was at the end. Then a new terminal finds
+  # forge from PowerShell, the Command Prompt and Git Bash.
+  windows-walk-earlier-clone:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: An earlier attempt's clone is left as it was and nothing is run from it; the README prompt's words clone fresh beside it, and a second run's clone is told Forge is installed, in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $walkHome = Join-Path $env:RUNNER_TEMP ('Zo' + [char]0x00EB + ' Q')
+          New-Item -ItemType Directory $walkHome | Out-Null
+          "USERPROFILE=$walkHome" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $env:USERPROFILE = $walkHome
+          $env:HOMEDRIVE = Split-Path $walkHome -Qualifier
+          $env:HOMEPATH = Split-Path $walkHome -NoQualifier
+          Remove-Item Env:HOME -ErrorAction SilentlyContinue
+          [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') | Set-Content -NoNewline -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          git -C $env:GITHUB_WORKSPACE branch -f walk HEAD
+          $node = Split-Path (Get-Command node).Source
+          # The earlier attempt: the old guide's clone, at the release it had then (v0.1.3, before Forge ran on Windows).
+          $old = Join-Path $walkHome 'forge-artifacts'
+          git clone --quiet --branch v0.1.3 "$env:GITHUB_WORKSPACE" $old
+          if ($LASTEXITCODE -ne 0) { throw 'git clone v0.1.3 failed' }
+          if (Test-Path (Join-Path $old 'lib\userpath.js')) { throw 'the earlier clone already runs on Windows' }
+          # Every file of the old folder, .git included, by name and bytes.
+          function tree($dir) { (Get-ChildItem -LiteralPath $dir -Recurse -Force -File | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($dir.Length) + ' ' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }) -join "`n" }
+          $before = tree $old
+          Write-Output ("the earlier clone: v0.1.3, " + @($before -split "`n").Count + " files; its lib/pages.js holds CR bytes: " + ([IO.File]::ReadAllBytes((Join-Path $old 'lib\pages.js')) -contains 13))
+          $one = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion), home: $HOME"
+          git config --global user.name "Walk Tester"; ok 'git config'
+          git config --global user.email "walk@example.invalid"; ok 'git config'
+          # The README prompt's own words, read from README.md: the folder to clone to, and the one beside it.
+          $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $env:GITHUB_WORKSPACE 'README.md')
+          $prompt = [regex]::Match($readme, '(?s)```text\r?\n(Set up Forge for me:.*?)```').Groups[1].Value -replace '\s+', ' '
+          $first = [regex]::Match($prompt, 'forge-artifacts to "(\$HOME/forge-artifacts)"').Groups[1].Value
+          $fresh = [regex]::Match($prompt, 'clone into "(\$HOME/forge-artifacts-2)"').Groups[1].Value
+          if (-not $first -or -not $fresh -or $prompt -notmatch 'run nothing from it') { throw "the README prompt's folders were not found in: $prompt" }
+          # The prompt clones https://github.com/rishmadaan/forge-artifacts; here, the checkout under test.
+          $dest = $ExecutionContext.InvokeCommand.ExpandString($first)
+          $ErrorActionPreference = 'Continue'
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $dest 2>&1 | ForEach-Object { "  git: $_" }
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($code -eq 0) { throw 'the clone into the existing folder succeeded' }
+          Write-Output "README prompt: clone to $first ($dest): git refused it (exit $code), the folder exists, so nothing is run from it"
+          $new = $ExecutionContext.InvokeCommand.ExpandString($fresh)
+          Write-Output "README prompt: clone into $fresh ($new)"
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $new; ok 'git clone'
+          if ([IO.File]::ReadAllBytes((Join-Path $new 'lib\pages.js')) -contains 13) { throw 'the fresh clone has CRLF in lib/pages.js' }
+          node "$new/bin/install"; ok 'bin/install'
+          '@
+          # A second setup run (the person pasted the prompt again): -2 exists too, so the next free number.
+          $again = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          $launcher = Join-Path $HOME '.local\bin\forge.cmd'
+          $before = (Get-FileHash -LiteralPath $launcher).Hash
+          $next = "$HOME/forge-artifacts-3"
+          Write-Output "a second setup run: forge-artifacts and forge-artifacts-2 exist, so clone into $next"
+          git clone --quiet --branch walk "$env:GITHUB_WORKSPACE" $next; ok 'git clone'
+          # Its output read as UTF-8 from files (the home folder's name holds a letter outside ASCII).
+          $o = Join-Path $env:RUNNER_TEMP 'again-out.txt'; $e = Join-Path $env:RUNNER_TEMP 'again-err.txt'
+          $installer = Join-Path $next 'bin\install'
+          $p = Start-Process -FilePath node -ArgumentList "`"$installer`"" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+          $err = [IO.File]::ReadAllText($e, [Text.Encoding]::UTF8)
+          Write-Output ([IO.File]::ReadAllText($o, [Text.Encoding]::UTF8) + $err)
+          if ($p.ExitCode -ne 1) { throw "the second clone's installer exited $($p.ExitCode)" }
+          $want = 'refusing: Forge is already installed from ' + (Join-Path $HOME 'forge-artifacts-2') + ' (' + $launcher + ' is its command); nothing was changed. forge update updates it.'
+          if (-not $err.StartsWith($want)) { throw "the second clone's installer did not say Forge is installed from forge-artifacts-2" }
+          if ((Get-FileHash -LiteralPath $launcher).Hash -ne $before) { throw 'the installed launcher changed' }
+          Write-Output 'the second clone changed nothing: Forge stays installed from forge-artifacts-2'
+          '@
+          $two = @'
+          $ErrorActionPreference = 'Stop'
+          function ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what exited $LASTEXITCODE" } }
+          Write-Output "a new terminal: home: $HOME"
+          $src = (Get-Command forge).Source
+          Write-Output "forge is: $src"
+          if ($src -notlike '*\forge.cmd') { throw 'the plain name forge does not run forge.cmd here' }
+          forge init; ok 'forge init'
+          Set-Location $HOME
+          Set-Content -Path hello.html -Value '<html><head><title>Hello</title></head><body><p>Hello again.</p></body></html>'
+          forge publish hello.html; ok 'forge publish'
+          forge list; ok 'forge list'
+          forge check; ok 'forge check'
+          cmd.exe /d /c "forge list"; ok 'forge list in the Command Prompt'
+          & 'C:\Program Files\Git\bin\bash.exe' -c 'forge list'; ok 'forge list in Git Bash'
+          '@
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'one.ps1') -Value $one
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'two.ps1') -Value $two
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'again.ps1') -Value $again
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'one.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the install session failed" }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'again.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the second setup run failed" }
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = (("$node;$machinePath;$userPath" -split ';') | Where-Object { $_ }) -join ';'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'two.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "the new-terminal session failed" }
+          if ((tree $old) -cne $before) { throw 'the earlier clone changed' }
+          Write-Output 'the earlier clone is byte for byte as it was (every file, .git included)'
+      - name: Uninstall removes only what it added
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = Get-Content -Raw -Path (Join-Path $env:RUNNER_TEMP 'user-path-before.txt')
+          node "$env:USERPROFILE/forge-artifacts-2/bin/install" --uninstall
+          if ($LASTEXITCODE -ne 0) { throw "--uninstall exited $LASTEXITCODE" }
+          $after = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          if ($after -cne $before) { throw "--uninstall did not give the user PATH back as it was" }
+
+  # The guard mutants that concern Windows, on Windows: each guard removed must
+  # fail its test there.
+  windows-mutants:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Windows guard mutants
+        run: node test/mutate.js --windows

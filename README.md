@@ -28,7 +28,7 @@ and every version stay in your own Git repository.
 
 ## Try Forge
 
-macOS and Linux. Your first page stays private on your computer: no hosting
+macOS, Linux and Windows. Your first page stays private on your computer: no hosting
 account needed. Sharing it is a later, separate step.
 
 **Let your agent do it.** Paste this into Claude Code, Codex, Gemini CLI or
@@ -36,15 +36,18 @@ any agent that can run commands on your computer:
 
 ```text
 Set up Forge for me: clone https://github.com/rishmadaan/forge-artifacts to
-~/forge-artifacts (if that folder exists, stop and ask me), then follow its
-SETUP.md steps 1 to 4 only, making the test page in a new empty folder.
-Explain each step, run the commands yourself, and stop once the private page
-opens. Do not set up a host or share anything until I ask.
+"$HOME/forge-artifacts". If git says that folder exists, leave it as it is and
+run nothing from it: clone into "$HOME/forge-artifacts-2" (or the next free
+number) and use that one. Follow its SETUP.md steps 1 to 4 only, making the
+test page in a new empty folder. If its SETUP.md says Forge is already
+installed from another folder, tell me and stop there. Explain each
+step, run the commands yourself, and stop once the private page opens. Do not
+set up a host or share anything until I ask.
 ```
 
 Your agent may ask for permission to download Forge or save files in your home folder.
 
-<a id="quick-start"></a>**Or do it yourself.** Run the three blocks in order, continuing only when each succeeds.
+<a id="quick-start"></a>**Or do it yourself.** Run the three blocks in order, continuing only when each succeeds (on Windows, follow [SETUP.md](SETUP.md) steps 1 to 4 in PowerShell instead).
 
 1. Check the prerequisites: Node 22 or newer, git with your name and email
    set (every change to the store is a git commit), and perl (the store lock
@@ -62,16 +65,16 @@ Your agent may ask for permission to download Forge or save files in your home f
 2. Install the command. Use an empty destination for the clone.
 
    ```sh
-   git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts &&
-     ~/forge-artifacts/bin/install &&
+   git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts" &&
+     node "$HOME/forge-artifacts/bin/install" &&
      export PATH="$HOME/.local/bin:$PATH" &&
-     ~/forge-artifacts/bin/install --check
+     node "$HOME/forge-artifacts/bin/install" --check
    ```
 
    The last line it prints, `command: forge`, names the command. If it says
    `command: forgee`, another program already owns the name `forge` (see
    [`forge` or `forgee`](#forge-or-forgee)): use `forgee` in every Forge command below and
-   in the linked guides, including sharing and updates. For new terminals, add
+   in the linked guides, including sharing and updates. For new terminals in zsh or bash, add
    `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
 
 3. Create your store, then make a sample in a fresh folder and publish it privately.
@@ -116,18 +119,18 @@ publish this way, see SETUP.md step 6.
 
 ## Install
 
-macOS and Linux only (on Windows, inside WSL: [SETUP.md](SETUP.md#on-windows)
-says how). Needs Node 22 or newer (with `npx`, which comes with it),
-git, and perl (for the store lock). No npm packages are installed: a deploy
+macOS, Linux and Windows (in PowerShell, no WSL: [SETUP.md](SETUP.md#on-windows)
+says what differs). Needs Node 22 or newer (with `npx`, which comes with it),
+git, and on macOS and Linux perl (for the store lock). No npm packages are installed: a deploy
 runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
 in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 
-`bin/install` links the command into `~/.local/bin` and the `publish` skill
-into `~/.agents/skills/publish` and `~/.claude/skills/publish`;
-`bin/install --check` reports what it linked. On a second machine, clone the
-store's remote and run `forge store <path>`. Update with `forge update` when
-no other forge command is running (`--check` only looks; releases are in
-[CHANGELOG.md](CHANGELOG.md)).
+`bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and a Git Bash
+`forge` there, the folder added to the user PATH) and the `publish` skill into
+`~/.agents/skills/publish` and `~/.claude/skills/publish`; with `--check`
+(`node "$HOME/forge-artifacts/bin/install" --check`) it reports what it linked. If the clone (SETUP.md, "The clone")
+is another folder, use its path in these lines: for `forge-artifacts-2`, `node "$HOME/forge-artifacts-2/bin/install" --check`.
+On a second machine, clone the store's remote and run `forge store <path>`. Update with `forge update` when no other forge command is running (`--check` only looks; releases are in [CHANGELOG.md](CHANGELOG.md)).
 
 <details>
 <summary>From your agent's plugin store</summary>
@@ -148,25 +151,23 @@ gemini extensions install https://github.com/rishmadaan/forge-artifacts   # Gemi
 npx skills add rishmadaan/forge-artifacts   # skills.sh (add -g for every project)
 ```
 
-Then install the command alone with `~/forge-artifacts/bin/install --no-skill`
-after cloning, so your agent does not see the skill twice (run it once if you
-already used plain `bin/install`). `forge update` updates the command only;
-update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
+Then install the command alone with `node "$HOME/forge-artifacts/bin/install" --no-skill`
+after cloning, so your agent does not see the skill twice (run it once if you already installed
+without it), with the clone's path: for `forge-artifacts-2`, `node "$HOME/forge-artifacts-2/bin/install" --no-skill`.
+`forge update` updates the command only; update the skill with `claude plugin update forge-artifacts@forge-artifacts`,
 `gemini extensions update forge-artifacts`, or `npx skills update`.
 
 </details>
 
 ### `forge` or `forgee`
 
-If another program named `forge` is already on your `PATH`, `bin/install`
-leaves that name to it and installs this one as **`forgee`**, and records the
-choice. Choose it yourself with `bin/install --command forge` or
-`bin/install --command forgee`. This tool's `--version` prints
-`Forge <version>`; that is how the installer tells the two apart. An agent
-learns this machine's name from its instructions, else the `command` key in
-your setting file, else `bin/install --check` (docs/reference.md, "The
-command's name"). Every command forge prints for you to run uses the name you
-started it as.
+If another program named `forge` is already on your `PATH`, `bin/install` leaves that name to it and
+installs this one as **`forgee`**, and records the choice. Choose it yourself by adding `--command forge`
+or `--command forgee`: `node "$HOME/forge-artifacts/bin/install" --command forgee`, with the clone's path
+(for `forge-artifacts-2`, `node "$HOME/forge-artifacts-2/bin/install" --command forgee`). This tool's
+`--version` prints `Forge <version>`; that is how the installer tells the two apart. An agent learns this
+machine's name from its instructions, else the `command` key in your setting file, else the installer's
+`--check` (docs/reference.md, "The command's name"). Every command forge prints for you to run uses the name you started it as.
 
 ## Why Forge
 
@@ -298,8 +299,8 @@ says how to add another host.
 
 ## Limits
 
-- macOS and Linux only (the store lock uses `flock` through perl); on Windows,
-  inside WSL ([SETUP.md](SETUP.md#on-windows)).
+- On Windows, a command waiting for the store lock cannot name its holder, and
+  `forge open` knows only that Windows took the link, not that a browser showed it. In PowerShell, a name holding `&` or `^` with no space, or a `%NAME%` pair with or without one, reaches Forge changed (`forge.cmd` hands it to the Command Prompt; SETUP.md says how): use Git Bash's `forge` for it, or `node "<clone>/bin/forge"` in place of `forge`, also in a line Forge prints. Keep the clone under your home folder.
 - Static pages only: no server code, no database, no calls to a model.
 - Cloudflare Pages is tested for real; Vercel and Netlify against a stand-in.
 - A private link without `privateBaseUrl` is a file on this machine.
@@ -307,7 +308,7 @@ says how to add another host.
 
 ## Contributing
 
-Issues and pull requests are welcome; questions, ideas and things you built
+When something goes wrong, run `forge feedback` (if `forge` is not found: `node "$HOME/forge-artifacts/bin/forge" feedback`, with the folder you installed Forge from, such as `forge-artifacts-2`, in place of `forge-artifacts`) and paste the block it prints, with a screenshot of the error, where you ask for help: it holds only versions, counts, yes/no facts and fixed words Forge chose (the host's kind, the shell's name), with no names of yours, paths, tokens or error text, and it is handed to a clipboard tool (its last line says whether one took it). A helper who needs more asks for a screenshot of `forge check`, which you read before sending. Issues and pull requests are welcome; questions, ideas and things you built
 with Forge go in [Discussions](https://github.com/rishmadaan/forge-artifacts/discussions). Run the tests with `node test/run.js`
 (and `node test/mutate.js`, which checks that every guard's test can fail).
 [AGENTS.md](AGENTS.md) holds the rules the code follows.

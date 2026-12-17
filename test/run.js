@@ -14,16 +14,31 @@ const dir = __dirname;
 // and forge prints real paths.
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "forge-run-")));
 process.on("exit", () => fs.rmSync(scratch, { recursive: true, force: true }));
+// The temp folder (TMPDIR on macOS and Linux, TEMP and TMP on Windows). On
+// Windows also a scratch home folder (Node reads USERPROFILE there) and a
+// scratch user PATH, so even a test that forgot to set its own never reaches
+// the real ones.
+const childEnv = { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch };
+if (process.platform === "win32") {
+  childEnv.USERPROFILE = childEnv.HOME = path.join(scratch, "home");
+  fs.mkdirSync(childEnv.HOME);
+  childEnv.FORGE_TEST_USER_PATH = path.join(scratch, "user-path.txt"); // lib/userpath.js: never the real user PATH
+}
+// FORGE_TEST_TAIL: how many lines of a failed file's output to print (15).
+const tail = Number(process.env.FORGE_TEST_TAIL || 15);
 const files = fs.readdirSync(dir).filter((f) => f.endsWith(".test.js")).sort();
 let failed = 0;
 let ran = 0;
 for (const f of files) {
   ran++;
-  const r = spawnSync(process.execPath, [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch } });
+  const r = spawnSync(process.execPath, [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: { ...childEnv, FORGE_DEPLOY: "0" } });
+  const out = ((r.stdout || "") + (r.stderr || "")).trim();
+  // A file or check that cannot run on this operating system is said, not hidden.
+  for (const l of out.split("\n")) if (l.startsWith("SKIPPED ")) console.log(l + (l.startsWith("SKIPPED " + f) ? "" : " [" + f + "]"));
   if (r.status !== 0) {
     failed++;
     console.log("FAIL " + f);
-    console.log(((r.stdout || "") + (r.stderr || "")).trim().split("\n").slice(-15).map((l) => "    " + l).join("\n"));
+    console.log(out.split("\n").slice(-tail).map((l) => "    " + l).join("\n"));
   }
 }
 const pyFiles = fs.readdirSync(dir).filter((f) => f.endsWith(".test.py")).sort();
@@ -31,7 +46,7 @@ const probe = pyFiles.length ? spawnSync("python3", ["-c", "import playwright"],
 for (const f of pyFiles) {
   if (probe.status !== 0) { console.log("SKIPPED " + f + " (python3 cannot import playwright)"); continue; }
   ran++;
-  const r = spawnSync("python3", [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: { ...process.env, TMPDIR: scratch } });
+  const r = spawnSync("python3", [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: childEnv });
   const out = ((r.stdout || "") + (r.stderr || "")).trim();
   // A browser the test could not start is said, not hidden.
   for (const l of out.split("\n")) if (l.startsWith("SKIPPED ")) console.log(l + " [" + f + "]");

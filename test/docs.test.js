@@ -14,13 +14,13 @@ const read = (f) => fs.readFileSync(path.join(ENGINE, f), "utf8");
 const flat = (s) => s.replace(/\s+/g, " ");
 
 (async () => {
-  await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS and Linux only", () => {
+  await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS, Linux and Windows", () => {
     const r = flat(read("README.md"));
     for (const s of [
       "a private-by-default page publisher any AI agent can use",
-      "## Install", "macOS and Linux only", "bin/install",
+      "## Install", "macOS, Linux and Windows (in PowerShell, no WSL", "bin/install",
       "## Where the store lives", "FORGE_WORKSPACE", "~/.forge", "forge store <path>",
-      "### `forge` or `forgee`", "bin/install --command forgee", "prints `Forge <version>`",
+      "### `forge` or `forgee`", 'node "$HOME/forge-artifacts/bin/install" --command forgee', "prints `Forge <version>`",
       "| `cloudflare-pages` |", "| `vercel` |", "| `netlify` |", "for real", "against a stand-in host only",
       "secretCommand", "## Page names", "^[a-z0-9][a-z0-9._-]*$",
       "forge open <name>", "## Limits", "SETUP.md", "docs/adding-a-host.md",
@@ -54,7 +54,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
       assert.ok(i > at, "SETUP.md step missing or out of order: " + h);
       at = i;
     }
-    for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", "bin/install --check", "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
+    for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", 'bin/install" --check', "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
   });
 
   await check("the command's name comes from the owner's instructions, else the setting file's command key, else bin/install --check; the reference owns the rule and no document has an agent run forge to find out", () => {
@@ -63,7 +63,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(i >= 0, "the reference owns the rule");
     const rule = ref.slice(i, ref.indexOf("## ", i + 5));
     let at = -1;
-    for (const x of ["the owner's instructions", "the `command` key", "`bin/install --check`"]) {
+    for (const x of ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`']) {
       const j = rule.indexOf(x);
       assert.ok(j > at, "the rule names, in order: " + x + "\n" + rule);
       at = j;
@@ -114,6 +114,89 @@ const flat = (s) => s.replace(/\s+/g, " ");
     };
     walk(ENGINE, "");
     assert.deepStrictEqual(hits, [], "labels found:\n" + hits.join("\n"));
+  });
+
+  // One spelling for running the installer, in every shipped file: node and its
+  // path. Typed without node (bin/install --check, ~/forge-artifacts/bin/install),
+  // Windows PowerShell hands the file to Windows, which runs nothing. A command
+  // is bin/install with a flag after it or a path in front of it; the name
+  // alone in a sentence ("bin/install writes ...") is not one.
+  await check("every shipped file runs the installer as node <its path>: no bin/install with a flag after it or a path in front, outside the listed exemptions", () => {
+    // What must not change, and the launchers' marker line (the launcher's text, kept so an installed launcher stays current).
+    const EXEMPT = { "gemini-extension.json": ["(bin/install --no-skill)"], "bin/install": ['" bin/install --uninstall removes it."'] };
+    const NODE = /node\s+(?:\\?"[^"\n]*?|'[^'\n]*?|[^\s"'`]*?)bin[\/\\]+install/g;
+    const RUN = /[^\s"'`(]+[\/\\]+bin[\/\\]+install|bin[\/\\]+install["'`]?\s+\[?--[a-z]|\b[Rr]un\s+["'`]?bin[\/\\]+install/;
+    // Every file in the engine but the tests (which hold the bare form on purpose), the store and images.
+    const files = [];
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
+        const r = rel ? rel + "/" + e.name : e.name;
+        if (!rel && ["workspace", ".git", "node_modules", ".tmp", "test"].includes(e.name)) continue;
+        if (e.isDirectory()) walk(r);
+        else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
+      }
+    };
+    walk("");
+    assert.ok(files.includes("README.md") && files.includes("bin/forge") && files.includes("skills/publish/SKILL.md"), "the walk finds the engine's files");
+    const hits = [];
+    for (const f of files) {
+      let text = read(f);
+      // Released CHANGELOG sections are frozen; the rule reads the Unreleased one.
+      if (f === "CHANGELOG.md") text = text.slice(0, text.indexOf("\n## [", text.indexOf("## [Unreleased]")));
+      for (const e of EXEMPT[f] || []) text = text.split(e).join("");
+      text.split("\n").forEach((l, i) => { if (RUN.test(l.replace(NODE, ""))) hits.push(f + ":" + (i + 1) + ": " + l.trim()); });
+    }
+    assert.deepStrictEqual(hits, [], "the installer run without node:\n" + hits.join("\n"));
+  });
+
+  await check("SETUP's install commands work as written in bash, zsh and Windows PowerShell: node runs bin/install, the path in double quotes from $HOME; Windows needs no perl and a new terminal", () => {
+    const s = flat(read("SETUP.md"));
+    const two = s.split("## 2. Install the command")[1].split("## 3.")[0];
+    assert.ok(two.includes('`git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`'), "the clone line");
+    for (const x of ['`node "$HOME/forge-artifacts/bin/install"`', '`node "$HOME/forge-artifacts/bin/install" --check`', '`node "$HOME/forge-artifacts/bin/install" --no-skill`']) assert.ok(two.includes(x), "step 2 lacks " + x);
+    assert.ok(!/`~\/forge-artifacts\/bin\/install/.test(two), "no bare ~/... path PowerShell would hand to Windows");
+    const win = s.split("### On Windows")[1].split("## 2.")[0];
+    for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", 'bin/install" --uninstall']) assert.ok(s.includes(x), "SETUP lacks: " + x);
+    assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
+  });
+
+  // A document cannot carry a program's guards (which checkout this is, its
+  // origin, files git ignores), so the guides never change a folder they did
+  // not make, nor run anything from it: a new clone is made beside it, and
+  // whether Forge is installed is the new clone's installer's answer.
+  await check("SETUP, README and the skill run no git command that changes a folder (pull, reset, rm, checkout, merge); for an existing folder the README prompt and SETUP step 2 item 1 run nothing from it (no bin/install there) and clone beside it", () => {
+    const MUTATES = /\bgit\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?(?:pull|reset|rm|checkout|merge)\b/;
+    const hits = [];
+    for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
+      const text = read(f);
+      // Commands: every inline code span (fence lines removed first, so their backticks pair nothing), and every line of a fenced block.
+      const code = [...flat(text.replace(/^```.*$/gm, "")).matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      for (const block of text.split(/^```.*$/m).filter((x, i) => i % 2)) code.push(...block.split("\n"));
+      for (const c of code) if (MUTATES.test(c)) hits.push(f + ": " + c.trim());
+    }
+    assert.deepStrictEqual(hits, [], "a git command that changes a folder:\n" + hits.join("\n"));
+    const prompt = flat((/```text\n(Set up Forge for me:[\s\S]*?)```/.exec(read("README.md")) || [])[1] || "");
+    const item1 = flat(read("SETUP.md").split("## 2. Install the command")[1].split(/^2\. /m)[0]);
+    for (const [where, s] of [["README prompt", prompt], ["SETUP step 2 item 1", item1]]) {
+      assert.ok(s.includes('"$HOME/forge-artifacts-2"') && s.includes("run nothing from it"), where + ": an existing folder is left as it is, and a new one cloned beside it:\n" + s);
+      assert.ok(!/bin\/install/.test(s), where + " runs the installer of a folder it did not just clone:\n" + s);
+    }
+    assert.ok(prompt.includes("If its SETUP.md says Forge is already installed from another folder, tell me and stop there"), "the prompt stops where the installer says Forge is installed");
+  });
+
+  // The command's full path depends on the name the installer chose (forge or
+  // forgee), so the guides never write it as a line to run: the installer
+  // prints it ("full path"), and the guides point there.
+  await check("SETUP, README and the skill never give the command's full path as a line to run; SETUP points at the installer's full path line", () => {
+    const RUNNABLE = /^(?:&\s*)?["']?(?:~|\$HOME|%USERPROFILE%)[\/\\]\.local[\/\\]bin[\/\\]forgee?(?:\.cmd)?["']?(?:\s|$)/;
+    const hits = [];
+    for (const f of ["SETUP.md", "README.md", "skills/publish/SKILL.md"]) {
+      const code = [...flat(read(f).replace(/^```.*$/gm, "")).matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      for (const block of read(f).split(/^```.*$/m).filter((x, i) => i % 2)) code.push(...block.split("\n").map((l) => l.trim()));
+      for (const c of code) if (RUNNABLE.test(c)) hits.push(f + ": `" + c + "`");
+    }
+    assert.deepStrictEqual(hits, [], "the command's full path written as a line to run:\n" + hits.join("\n"));
+    assert.ok(flat(read("SETUP.md")).includes("run forge by the full path the installer printed instead, on its line `full path:`"), "SETUP points at the installer's line");
   });
 
   await check("SETUP never has an agent run forge --version to learn the name (another program may own it): the installer's line or bin/install --check says it", () => {

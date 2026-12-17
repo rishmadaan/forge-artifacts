@@ -7,7 +7,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
+const { check, done, run, git, makeSrc, twoMachines, WIN } = require("./helpers.js");
 
 (async () => {
   await check("commits the remote lacks: publish and sync refuse naming git -C <store> push, nothing changes; after the push, publish works", () => {
@@ -23,7 +23,7 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     for (const args of [["publish", "hello.html"], ["sync"]]) {
       const r = run(a, args, { cwd: src.dir });
       assert.strictEqual(r.status, 1, args[0] + ": " + r.all);
-      assert.ok(r.err.includes("git -C " + a + " push"), args[0] + " names the push: " + r.err);
+      assert.ok(r.err.includes("git -C " + require("../lib/command.js").shq(a) + " push"), args[0] + " names the push: " + r.err);
       assert.match(r.err, /1 commit\(s\) its remote lacks/, args[0]);
       assert.strictEqual(git(bare, ["rev-parse", "main"]), remote, args[0] + ": the remote is unchanged");
       assert.strictEqual(git(a, ["rev-parse", "HEAD"]), local, args[0] + ": this copy is unchanged");
@@ -45,7 +45,9 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     src.page("hello.html", "Hello", "hi");
     let r = run(a, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with this line, then run the same command again:\n  git -C " + a + " commit -m \"store setting\" config.json && git -C " + a + " push"), r.err);
+    const q = require("../lib/command.js").shq(a); // quoted where a path needs it (a backslash, a space)
+    // Windows: two lines, since Windows PowerShell 5.1 has no && (windows.test.js runs them there).
+    assert.ok(r.err.includes("if you changed config.json on purpose, commit it with " + (WIN ? "these lines (in PowerShell)" : "this line") + ", then run the same command again:\n  git -C " + q + " commit -m \"store setting\" config.json" + (WIN ? "\n  " : " && ") + "git -C " + q + " push"), r.err);
     git(a, ["checkout", "--", "config.json"]);
     fs.writeFileSync(path.join(a, "stray.txt"), "x");
     r = run(a, ["publish", "hello.html"], { cwd: src.dir });

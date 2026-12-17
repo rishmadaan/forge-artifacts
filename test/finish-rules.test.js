@@ -20,7 +20,8 @@ const flat = (s) => s.replace(/\s+/g, " ");
 // A git that runs the real one, except: at a push it can make forge's temporary
 // folders unremovable (WRAP_LOCK_WT) and lose the push's answer
 // (WRAP_LOSE_ANSWER); after that push, fetch can fail (WRAP_FETCH_FAIL).
-const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+// (Not on Windows, where the checks that use it are skipped and sh may not be on PATH.)
+const realGit = process.platform === "win32" ? "" : execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 const wrapDir = tmp("gitwrap");
 fs.writeFileSync(path.join(wrapDir, "git"), [
   "#!/bin/sh",
@@ -128,7 +129,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.match(r.out, /another machine has since published v3; the stable link shows v3/);
   });
 
-  await check("forge's temporary folder cannot be removed after the push: the result stands (exit 0, private line), the folder is named, and forge recover removes it", () => {
+  await check.notOnWindows("its git stand-in is a shell script", "forge's temporary folder cannot be removed after the push: the result stands (exit 0, private line), the folder is named, and forge recover removes it", () => {
     const store = twoMachines().a;
     const t = tmp("wt");
     const src = makeSrc();
@@ -147,7 +148,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.deepStrictEqual(forgeFolders(t), [], "recover removed it: " + rec.all);
   });
 
-  await check("the same with the push's answer lost and the remote unreadable: exit 4, never 1", () => {
+  await check.notOnWindows("its git stand-in is a shell script", "the same with the push's answer lost and the remote unreadable: exit 4, never 1", () => {
     const store = twoMachines().a;
     const t = tmp("wt");
     const src = makeSrc();
@@ -162,7 +163,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.ok(!NOTHING_CHANGED.test(r.all), r.all);
   });
 
-  await check("an exception that escapes after the push exits 3 (saved, private line) or 4 (not known), never 1", () => {
+  await check.notOnWindows("its git stand-in is a shell script", "an exception that escapes after the push exits 3 (saved, private line) or 4 (not known), never 1", () => {
     const { a } = twoMachines();
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
@@ -261,7 +262,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     for (const x of [r, d]) assert.ok(!/owner said/.test(x.all), x.all);
   });
 
-  await check("a take-down whose answer was lost (exit 4) is finished by the printed next step (forge sync, forge list, forge deploy): exit 0, the last upload lacks the page, one take-down commit", () => {
+  await check.notOnWindows("its git stand-in is a shell script", "a take-down whose answer was lost (exit 4) is finished by the printed next step (forge sync, forge list, forge deploy): exit 0, the last upload lacks the page, one take-down commit", () => {
     const { a, bare } = twoMachines(() => host.store());
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
@@ -303,7 +304,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const r = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.match(r.err, /forge recover --set-aside/);
-    const p = (r.err.match(/(\/\S*reference\.md)/) || [])[1];
+    const p = (r.err.match(/((?:[A-Za-z]:\\|\/)\S*reference\.md)/) || [])[1]; // C:\... on Windows
     assert.ok(p && path.isAbsolute(p) && fs.existsSync(p), "an absolute path to the engine's reference that exists: " + r.err);
     assert.ok(fs.readFileSync(p, "utf8").includes("## Setting changes aside (only when the owner asks)"), p);
     const init = path.join(tmp("init"), "s");
@@ -314,7 +315,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.match(tpl, /forge recover --set-aside/);
   });
 
-  await check("a half-updated copy names forge recover --set-aside; it moves the lock aside (kept), clears the copy, and forge sync then catches up", () => {
+  await check("a half-updated copy names forge recover --set-aside; it moves the lock aside (kept), clears the copy, and forge sync then catches up", async () => {
     const { a, b } = twoMachines();
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
@@ -337,15 +338,18 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
         if (busy.status !== 0) break;
       }
       assert.strictEqual(busy.status, 1, busy.all);
-      assert.ok(busy.all.includes(String(holder.pid)), "names the process: " + busy.all);
+      // Windows does not say which process has a file open.
+      if (process.platform === "win32") assert.ok(busy.all.includes("(Windows does not say which)"), "says a process has it open: " + busy.all);
+      else assert.ok(busy.all.includes(String(holder.pid)), "names the process: " + busy.all);
       assert.ok(fs.existsSync(lockFile), "the lock stays while a process has it open");
     } finally {
       holder.kill("SIGKILL");
     }
+    if (holder.exitCode === null && holder.signalCode === null) await new Promise((ok) => holder.once("exit", ok));
     const r = run(a, ["recover", "--set-aside"]);
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
-    const kept = (r.out.match(/(\/\S*index\.lock)/) || [])[1];
+    const kept = (r.out.match(/((?:[A-Za-z]:\\|\/)\S*index\.lock)/) || [])[1];
     assert.ok(kept && fs.existsSync(kept), "names where the lock went: " + r.out);
     assert.strictEqual(git(a, ["status", "--porcelain", "--untracked-files=all"]), "");
     const s = run(a, ["sync"]);

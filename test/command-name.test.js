@@ -12,9 +12,15 @@ const { check, done, tmp, env, makeStore, makeSrc, FORGE } = require("./helpers.
 
 const bin = tmp("bin");
 const FORGEE = path.join(bin, "forgee");
-fs.symlinkSync(FORGE, FORGEE);
+// macOS and Linux: a link named forgee, as bin/install makes. Windows: the
+// name the forgee.cmd launcher sets for bin/forge (install-windows.test.js
+// checks the launcher itself).
+const WIN = process.platform === "win32";
+if (!WIN) fs.symlinkSync(FORGE, FORGEE);
 const forgee = (store, args, opts = {}) => {
-  const r = spawnSync(FORGEE, args, { cwd: opts.cwd || bin, env: env(store, opts.env), encoding: "utf8" });
+  const r = WIN
+    ? spawnSync(process.execPath, [FORGE, ...args], { cwd: opts.cwd || bin, env: { ...env(store, opts.env), FORGE_INVOKED_AS: "forgee" }, encoding: "utf8" })
+    : spawnSync(FORGEE, args, { cwd: opts.cwd || bin, env: env(store, opts.env), encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
 };
 // A command forge prints for someone to run, under the wrong name.
@@ -41,7 +47,7 @@ const WRONG = /(^|[^\w-])forge (publish|share|unshare|rename|list|check|regenera
     go(["share", "plan"], "finish with: forgee deploy", { env: { FORGE_TEST_THROW: "pushed" } });
     go(["list"], "master index:");
     src.page("plan.html", "Plan", "p2");
-    go(["publish", "plan.html"], "on yes:  forgee publish 'plan.html' --live", { cwd: src.dir });
+    go(["publish", "plan.html"], "forgee publish 'plan.html' --live", { cwd: src.dir });
     const none = forgee(path.join(tmp("none"), "x"), ["list"]);
     runs.push(["no store", none]);
     assert.ok(none.err.includes("forgee init") && none.err.includes("forgee store <path>"), none.err);

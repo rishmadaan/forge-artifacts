@@ -73,7 +73,7 @@ function expectRefused(store, problem) {
   await check("no store at all: says how to create one", () => {
     const r = run(path.join(tmp("none"), "nope"), ["list"]);
     assert.strictEqual(r.status, 1);
-    assert.match(r.err, /^no store at .*nope \(from FORGE_WORKSPACE\)\n  make one there: +forge init .*nope\n  or use a store that exists: +forge store <path>/);
+    assert.match(r.err, /^no store at .*nope \(from FORGE_WORKSPACE\)\n  make one there: +forge init .*nope'?\n  or use a store that exists: +forge store <path>/);
   });
 
   await check("a fresh forge init store loads as it is (private-only); a CHANGE-ME value someone writes still refuses", () => {
@@ -167,10 +167,43 @@ function expectRefused(store, problem) {
     assert.strictEqual(git(store, ["symbolic-ref", "--short", "HEAD"]), "main");
     assert.strictEqual(git(store, ["log", "--format=%s"]), "init: store from template v1");
     assert.deepStrictEqual(git(store, ["ls-files"]).split("\n").sort(), [
-      ".gitignore", "README.md", "TEMPLATE_VERSION", "config.example.json", "config.json", "manifest.json",
+      ".gitattributes", ".gitignore", "README.md", "TEMPLATE_VERSION", "config.example.json", "config.json", "manifest.json",
       "private/.gitkeep", "public/404.html", "public/_headers", "public/index.html", "schema.md",
     ]);
   });
+
+  // Windows holds names equal after upper-casing as one (the loader refuses such
+  // a store there; windows.test.js clones one): the pure part, on every system.
+  await check("the names a Windows folder holds as one: files and folders equal after upper-casing, the two Greek sigmas, and none for names that differ otherwise", () => {
+    const { caseClashes } = require("../lib/workspace.js");
+    const cases = [
+      [["p/Logo.svg", "p/logo.svg"], [["p/Logo.svg", "p/logo.svg"]]],
+      [["p/Images/a.png", "p/images/b.png"], [["p/Images", "p/images"]]],
+      [["p/Images/a.png", "p/images/A.png"], [["p/Images", "p/images"], ["p/Images/a.png", "p/images/A.png"]]],
+      [["p/\u03c3.txt", "p/\u03c2.txt", "p/\u03a3.txt"], [["p/\u03c3.txt", "p/\u03c2.txt"], ["p/\u03c3.txt", "p/\u03a3.txt"]]],
+      [["p/stra\u00dfe.svg", "p/STRASSE.svg"], [["p/stra\u00dfe.svg", "p/STRASSE.svg"]]],
+      [["P/a.svg", "p/b.svg", "q/a.svg"], [["P", "p"]]],
+      [["p/logo.svg", "p/logo.svg.bak", "p/log0.svg", "q/logo.svg", "manifest.json", "public/_headers"], []],
+    ];
+    for (const [paths, want] of cases) assert.deepStrictEqual(caseClashes(paths), want, JSON.stringify(paths));
+  });
+
+  // On a system whose folders tell such names apart, the store keeps working.
+  if (process.platform === "linux") {
+    await check("Linux: a folder page holding Logo.svg and logo.svg publishes, and the store loads", () => {
+      const store = makeStore();
+      const src = tmp("src");
+      fs.writeFileSync(path.join(src, "index.html"), "<html><head><title>Case</title></head><body><img src=Logo.svg><img src=logo.svg></body></html>");
+      fs.writeFileSync(path.join(src, "Logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg'><text>upper</text></svg>");
+      fs.writeFileSync(path.join(src, "logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg'><text>lower</text></svg>");
+      let r = run(store, ["publish", src, "--name", "case-pair"]);
+      assert.strictEqual(r.status, 0, r.all);
+      const files = git(store, ["ls-files"]).split("\n");
+      assert.ok(files.some((f) => f.endsWith("/v1/Logo.svg")) && files.some((f) => f.endsWith("/v1/logo.svg")), files.join("\n"));
+      r = run(store, ["check"]);
+      assert.strictEqual(r.status, 0, r.all);
+    });
+  }
 
   done();
 })().catch((e) => {

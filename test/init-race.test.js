@@ -37,6 +37,7 @@ const temps = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((e) => e
     const r = await A.closed;
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes(target), r.err);
+    assert.match(r.err, /exists and is not empty/, "the refusal, not a raw error");
     assert.strictEqual(fs.readFileSync(path.join(parent, "notes.txt"), "utf8"), "someone's notes\n");
     assert.strictEqual(fs.readFileSync(target, "utf8"), "someone's file\n");
     assert.deepStrictEqual(temps(parent), [], "the temporary folder is gone");

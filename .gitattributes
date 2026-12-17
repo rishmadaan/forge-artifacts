@@ -1,0 +1,5 @@
+# Every file keeps the bytes it was committed with, on every machine. Git for
+# Windows turns LF into CRLF on checkout by default (core.autocrlf), which would
+# change the page bytes Forge stamps (lib/pages.js embeds its own source) and
+# the template files a new store is made from.
+* -text

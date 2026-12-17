@@ -73,6 +73,49 @@ is compared on `sha256` instead: the hash of the stamped page with its
 version metadata left blank, not the hash of the written file (the written
 page carries its version number and date).
 
+## .gitattributes
+
+```
+* -text
+```
+
+Git never changes a file's line endings in the store, whatever a machine's
+git settings say (Git for Windows turns LF into CRLF on checkout by default),
+so every page is byte-identical on every machine and a republish of an
+unchanged page stays unchanged. Added without a template version change:
+macOS and Linux need no migration. On Windows the loader refuses a store
+without this line, because a copy of it there may already have had its line
+endings changed.
+
+To bring an older store to Windows:
+
+1. Where the store already works (macOS, Linux or WSL), add the file and
+   save it to the store's history and remote:
+
+   ```
+   printf '* -text\n' > <store>/.gitattributes
+   git -C <store> add .gitattributes
+   git -C <store> commit -m "keep file bytes" -- .gitattributes
+   git -C <store> push
+   ```
+
+   (`git add` first: a new file is not tracked yet, and `git commit --
+   <path>` refuses an untracked one.) If the store already has a
+   `.gitattributes`, it was edited by hand, since Forge writes only this
+   line: replace its content with this one line, or ask whoever added the
+   other lines first; Forge supports a store whose file holds only this rule.
+   If git on that machine converts line endings
+   (`git -C <store> config core.autocrlf` prints `true`), that copy's files
+   may differ from the bytes git holds, and this commit does not change
+   them: after it, use a fresh clone on that machine too, and keep the
+   original until `forge check` passes in both fresh copies.
+2. On Windows, clone the store into a new folder, never one cloned before
+   step 1 (its files may already have changed line endings), and use it:
+   `git clone <the store's remote> "$HOME/forge-store"`, then
+   `forge store "$HOME/forge-store"`.
+3. Run `forge check` there. Keep any earlier copy on Windows until it says
+   `forge check OK`; then that earlier copy can go.
+
 ## Folders
 
 ```

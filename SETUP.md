@@ -12,74 +12,161 @@ Forge publishes HTML pages to a link site the person owns. A new page is
 private; one more command shares it. Read `README.md` in this repository, and
 `docs/reference.md` for each command in full, if you need detail.
 
+**The clone** is the folder Forge is installed from: the one this SETUP.md
+sits in, or the folder step 2's installer names when it says Forge is
+already installed from another folder. The lines below write it as
+`"$HOME/forge-artifacts"`; if it is another folder (`forge-artifacts-2`,
+and so on), use its path there instead. Once Forge is installed, the clone
+stays where it is, under its name: the command runs from that folder. The
+installer prints the exact lines that run the command by its full path
+(`full path:`), and the command's name: `forge`, or `forgee` when another
+program owns that name (step 2); the steps say `forge`.
+
+**If something goes wrong** and the person wants help, run `forge feedback`.
+When `forge` is not found in a terminal opened before the install, run the
+installer's `full path` line with ` feedback` after it; before the install,
+`node "$HOME/forge-artifacts/bin/forge" feedback` (the clone, above). It prints only
+versions, counts, yes/no facts and fixed words Forge chose (the host's kind,
+the shell's name), with no names of theirs, paths, tokens or error text, and
+never runs their secret command. It hands the block to a clipboard tool,
+and its last line says whether one took it; the
+person pastes it, with a screenshot of the error, where they ask for help. A
+helper who needs more asks for a screenshot of `forge check`, which the person
+reads before sending.
+
 ## 1. Check the prerequisites
 
-macOS or Linux, with:
+macOS, Linux, or Windows 10 or 11, with:
 
 - Node 22 or newer: `node --version` (it brings `npx`, which runs the host's
   upload tool).
-- git: `git --version`, with a name and email set, since every change to the
-  store is a git commit: `git config --global user.name` and
-  `git config --global user.email` must each print a value. If one is empty,
-  ask for it and set it with `git config --global user.name "Their Name"`
-  and `git config --global user.email "their@email"`.
-- perl: `perl -v` (the store lock uses it).
+- git: `git --version` (on Windows, Git for Windows), with a name and email
+  set, since every change to the store is a git commit:
+  `git config --global user.name` and `git config --global user.email` must
+  each print a value. If one is empty, ask for it and set it with
+  `git config --global user.name "Their Name"` and
+  `git config --global user.email "their@email"`.
+- On macOS and Linux, perl (in bash or zsh: `perl -v`; the store lock uses
+  it there). Windows needs no perl.
 
 If one is missing, help them install it with their system's usual package
-manager, then check again.
+manager (on Windows, the installers from nodejs.org and git-scm.com, or
+`winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`), then open a
+new terminal and check again (an agent's own session sees a new install only
+once it is restarted, or by the program's full path).
 
 ### On Windows
 
-This version of Forge does not run in PowerShell or the Command Prompt.
-Running `bin/install` there prints nothing and installs nothing, so the first
-error is `forge` not being found, two steps later. On Windows, Forge runs
-inside WSL, Microsoft's Linux system for Windows:
+Forge runs natively on Windows; it needs no WSL. Do the setup in Windows
+PowerShell, the one Windows opens by default: steps 1 to 4 below were walked
+there as written. Once installed, `forge` also runs from PowerShell 7, the
+Command Prompt and Git Bash. What differs:
 
-1. Look for a WSL Linux that already has Forge before adding one, since an
-   earlier session may have set it up: `wsl -l -q` lists them, and for each
-   name `wsl -d <name> -- bash -lc 'ls -l ~/.local/bin/forge ~/.local/bin/forgee'`
-   shows where the installer's link points. A link into a Forge checkout's
-   `bin/forge` means Forge is there: use that Linux, run that checkout's
-   `bin/install --check` in it for the command's name and `forge store` for
-   its store, and go on from the first step not yet done there.
-2. If none has it, ask before adding one (it adds a Linux system and may need
-   a restart): `wsl --install -d Ubuntu`, then open it once to create its
-   user. If that shows no progress for several minutes and `Ubuntu` never
-   appears in `wsl -l -q`, try `wsl --install -d Ubuntu --web-download`.
-   If that stalls too, `wsl --import` brings in an official Ubuntu WSL image;
-   an imported one starts as root, so add a normal user and set it as the
-   default in `/etc/wsl.conf` (`[user]`, `default=<user>`).
-3. Do every step of this guide inside that Linux: open it with
-   `wsl -d <name>`, or run one command from Windows with
-   `wsl -d <name> -- bash -lc '<command>'`. Windows files are under `/mnt/c`
-   there: `C:\Users\you\page.html` is `/mnt/c/Users/you/page.html`.
-4. A `private:` link there is a file inside the Linux, which a Windows
-   browser cannot open as printed, and `forge open` has no browser to start.
-   Open a page in the Windows browser with
-   `explorer.exe "$(wslpath -w <file>)"`, where `<file>` is the link without
-   its `file://` start.
-5. The agents that will publish run on Windows, outside the Linux, so the
-   skill links `bin/install` makes inside it do not reach them. In step 6,
-   add this line to the paragraph you paste, so a later session neither
-   searches nor installs Forge a second time: `On this machine Forge runs in
-   WSL: run it as wsl -d <name> -- bash -lc '<command> ...', and open a
-   private: link with explorer.exe and wslpath -w.`
+- Type the install commands exactly as step 2 shows them: `node` first, then
+  the path in double quotes. Typed without `node`, PowerShell hands the file
+  `bin/install` to Windows, which does not run it, and nothing is installed.
+  Every installer line in this guide, and in Forge's own messages, starts
+  with `node`.
+- `bin/install` writes the command as two small files in
+  `%USERPROFILE%\.local\bin`: `forge.cmd`, which PowerShell and the Command
+  Prompt run, and `forge`, which Git Bash runs (Claude Code on Windows runs
+  its commands in Git Bash). It adds that folder to their user PATH (the list
+  of folders Windows keeps for their account) and says so. Only a terminal
+  opened afterwards finds `forge`: after step 2, they close the terminal and
+  open a new PowerShell window (an editor's built-in terminal needs the editor
+  restarted). `node "$HOME/forge-artifacts/bin/install" --uninstall` removes
+  that folder from the user PATH again, only if it added it.
+- The skill folders are junctions, Windows' folder links, which need no
+  administrator rights.
+- Make pages with a text editor, the agent's own file tool, or PowerShell's
+  `Set-Content -Encoding UTF8`, never with `>` or a bare `Set-Content`:
+  Windows PowerShell writes UTF-16 or the system's code page that way, and
+  Forge reads a page as UTF-8, so an accented letter or any non-Latin text
+  would be garbled in the published page.
+- Keep the clone under their home folder (step 2's default): there
+  `forge.cmd` names it through `%USERPROFILE%` and holds only plain letters.
+  From a folder outside it whose name holds a letter outside ASCII (such as
+  `ë`), the Command Prompt can misread `forge.cmd`, since it reads a batch
+  file in the console's code page.
+- In PowerShell, a file or page name that holds `&` or `^` with no space in
+  it, or a `%NAME%` pair with or without a space, reaches Forge changed,
+  quoted or not: PowerShell hands it to `forge.cmd`, and the Command Prompt
+  reads it. `'Q&A.html'` arrives as `Q` (and the Command Prompt tries to run
+  `A.html` as a command), `a^b.html` as `ab.html`, `'%TEMP%.html'` and
+  `'%TEMP% b.html'` with the temp folder's path in them; a lone `%`
+  (`100%.html`) arrives as typed, and so does `'a b&c.html'` (PowerShell puts
+  a name with a space in double quotes, which keep `&` and `^` but not a
+  `%NAME%` pair). In the Command Prompt, quote such a name (`"Q&A.html"`); a
+  `%NAME%` pair is read there whatever the quotes. For such names use Git
+  Bash's `forge`, or in PowerShell `node "$HOME/forge-artifacts/bin/forge" ...`,
+  which passes every name as typed. The lines Forge prints on Windows are
+  PowerShell lines, whether or not a line says so ("in PowerShell"); run
+  them there. When such a line holds one of these names, put
+  `node "$HOME/forge-artifacts/bin/forge"` in place of its `forge` and run it
+  in PowerShell.
+
+Forge already set up inside WSL keeps working there, and `forge open` there
+now opens the page in the Windows browser (with `xdg-open`, as before, when
+WSL leaves the Windows folders off its PATH). WSL puts a Windows install's
+`forge` (the Git Bash one) on its PATH too, where it stops with one line. An
+installer from Forge 0.1.3 or earlier takes that file for another program
+and installs the command as `forgee`, so inside WSL update Forge (step 7)
+before running its installer again after a Windows install: run `forgee
+update` if the WSL installer named the command `forgee`; otherwise run `forge
+update`. If it said `forgee`,
+`node "$HOME/forge-artifacts/bin/install" --command forge`, run with WSL's
+own clone, takes the name back.
 
 ## 2. Install the command
 
+These commands work as written in bash, zsh and Windows PowerShell.
+
 1. Clone this repository somewhere they will keep it, for example
-   `git clone https://github.com/rishmadaan/forge-artifacts ~/forge-artifacts`.
-2. Run `~/forge-artifacts/bin/install`, then `~/forge-artifacts/bin/install --check`.
+   `git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`.
+   If you are reading this file from a clone you just made, this item is
+   done: that folder is the clone. If git says that folder already exists
+   (an earlier attempt, or Forge installed before), that is expected: leave
+   it as it is and run nothing from it. Clone into the next free folder instead,
+   `"$HOME/forge-artifacts-2"` (then `-3`, and so on), and use that folder
+   from then on ("The clone", at the top). The old folder is theirs to keep
+   or delete, unless the installer, in item 2, says Forge is already
+   installed from it (on macOS and Linux, it names a link to that folder's
+   `bin/forge`): then keep it where it is, under its name (the command runs
+   from it), and the new clone is the one to delete.
+2. Run `node "$HOME/forge-artifacts/bin/install"`, then
+   `node "$HOME/forge-artifacts/bin/install" --check`.
+   If the installer says Forge is already installed from another folder
+   (Windows), or names a link to another folder's `bin/forge` that still
+   exists (macOS and Linux), Forge is installed and nothing was changed: tell
+   them so and stop there (`forge update` updates it, step 7). If the folder
+   it names is gone, follow the refusal instead: move the old command aside
+   and run the installer again.
    If the agent already has Forge's `publish` skill from a plugin store (a
    Claude Code plugin, a Gemini CLI extension, or `npx skills add`), run
-   `~/forge-artifacts/bin/install --no-skill` instead: it links the command
-   only, and records that choice so later runs keep it
-   (`bin/install --skill` links the skill again).
-3. If `--check` says `~/.local/bin` is not on `PATH`, add it to their shell
-   profile (for example `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`
-   or `~/.bashrc`) and open a new terminal.
-4. The command's name is the one the installer printed: `bin/install --check`
-   says it on its line `command: <name>`. It is `forge`, or `forgee` when
+   `node "$HOME/forge-artifacts/bin/install" --no-skill` instead: it links the
+   command only, and records that choice so later runs keep it
+   (`node "$HOME/forge-artifacts/bin/install" --skill` links the skill again).
+3. On macOS and Linux: if `--check` says `~/.local/bin` is not on `PATH`, add
+   it to their shell profile, in bash or zsh (for example
+   `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc` or `~/.bashrc`). On
+   Windows the installer added it to the user PATH (`--check` says
+   `user PATH: ok`). Then:
+   - **The person** closes this terminal and opens a new one (on Windows, a
+     new PowerShell window): `forge` works there.
+   - **You, the agent,** keep the PATH your session started with. If it
+     started before the install, add the folder for this session
+     (PowerShell: `$env:Path += ";$HOME\.local\bin"`; Git Bash:
+     `export PATH="$HOME/.local/bin:$PATH"`). If your shell starts fresh for
+     every command (Claude Code's does), that is gone by the next one: run
+     forge by the full path the installer printed instead, on its line
+     `full path:` (on Windows, `full path, in PowerShell:` and
+     `full path, in Git Bash:`; `--check` prints them again). That line names
+     the command the installer chose, `forge` or `forgee`. Tell them that
+     later agent sessions find the command by its name once the agent is
+     restarted.
+4. The command's name is the one the installer printed:
+   `node "$HOME/forge-artifacts/bin/install" --check` says it on its line
+   `command: <name>`. It is `forge`, or `forgee` when
    another program already owns the name `forge`. Do not find out by running
    `forge` itself: on such a machine that starts the other program
    (`docs/reference.md`, "The command's name", owns this rule). Use that
@@ -113,7 +200,14 @@ there that must upload ends `NOT FINISHED`.
 A new store works at once for private pages: there is nothing to fill in and
 no host account is needed yet.
 
-1. Make a small page, for example `hello.html` with a `<title>Hello</title>`.
+1. Make a small page in a new empty folder (`mkdir hello-test`, then, only
+   if that worked, `cd hello-test`; if the name is taken, pick another, so
+   an earlier page is never written over), for example
+   `hello.html` with a `<title>Hello</title>`. In PowerShell:
+   `Set-Content -Encoding UTF8 hello.html '<title>Hello</title><p>Hello</p>'`;
+   in bash or zsh:
+   `printf '<title>Hello</title><p>Hello</p>\n' > hello.html`. On Windows
+   never use PowerShell's `>` or a bare `Set-Content` (see "On Windows").
 2. `forge publish hello.html`. It prints `published hello v1 (private)` and a
    `private:` link: the page's file on this machine. `forge open hello`
    opens it in the browser. Forge adds a dark-mode switch (unless the page
@@ -194,19 +288,30 @@ are not secrets; the token is).
 forge reads the token by its name (the host's name above): from the
 environment, or from their secret manager. Offer the two:
 
-- **Environment:** they add `export FORGE_CLOUDFLARE_TOKEN=<token>` (their
+- **Environment:** in bash or zsh, they add `export FORGE_CLOUDFLARE_TOKEN=<token>` (their
   host's name) to their shell profile themselves (you do not see the value),
-  then open a new terminal: a profile change reaches only new terminals.
+  then open a new terminal: a profile change reaches only new terminals. On
+  Windows they run this in PowerShell themselves; it asks for the token
+  without showing it and keeps it as a variable of their account, which
+  only new terminals see:
+  `$t = Read-Host 'token' -AsSecureString; [Environment]::SetEnvironmentVariable('FORGE_CLOUDFLARE_TOKEN', [Net.NetworkCredential]::new('', $t).Password, 'User')`
 - **Secret manager:** they store the token there under that name, then you set
   in the setting file (`$XDG_CONFIG_HOME/forge/settings.json`, else
   `~/.config/forge/settings.json`) the key `"secretCommand"` to the command
   that prints it, with `{name}` where the name goes, for example
-  `"fnox get {name}"` or `"op read op://Private/{name}/credential"`.
+  `"fnox get {name}"` or `"op read op://Private/{name}/credential"`. On
+  Windows the command must start a program (an `.exe`), not a `.cmd` or `.bat`
+  file, named by a path without spaces: give just its name when its folder is
+  on PATH.
 
-Check it without printing the value, by its length: `printenv
+Check it without printing the value, by its length. In bash or zsh: `printenv
 FORGE_CLOUDFLARE_TOKEN | wc -c` for the environment, or the secret command
-with the real name piped to `wc -c`. A number above 1 means it is there.
-If your own length check reads 0 after they changed their shell profile, your
+with the real name piped to `wc -c`; a number above 1 means it is there. In
+PowerShell: `$env:FORGE_CLOUDFLARE_TOKEN.Length`, or
+`"$(fnox get FORGE_CLOUDFLARE_TOKEN)".Length` for the secret command; a number
+above 0 means it is there.
+If your own length check reads 0 after they changed their shell profile (on
+Windows, their account's variables), your
 session started before the change and does not see it: ask them to restart
 the agent's session from a new terminal, then check again. For an agent, the
 secret manager with the default name is the smoother route: the secret
@@ -230,7 +335,9 @@ saved in `config.json`, committed and printed. Never put a token there.
    there by mistake would otherwise reach another program's command line).
    For a token kept in a secret manager under another name, put it in the
    environment for that one run: `NAME="$(fnox get NAME)" forge host ...
-   --token-name NAME`. The name is saved, and every later share and deploy
+   --token-name NAME` (in PowerShell: `$env:NAME = (fnox get NAME); forge
+   host ... --token-name NAME`, which keeps it in that terminal until it
+   closes). The name is saved, and every later share and deploy
    reads it from the environment, then from the secret command, so a
    later deploy needs NAME in the environment again, or a secretCommand that
    answers NAME. forge never prints what was typed; if what was typed was the
@@ -268,17 +375,18 @@ one (`docs/reference.md`, "Is the link site current?").
 
 ## 6. Make every agent use Forge
 
-1. Run `bin/install --check` again and read its two skill lines. `linked:`
-   means agents that read skills from that folder (`~/.agents/skills` or
-   `~/.claude/skills`) find Forge's `publish` skill there. `skipped:` means
-   another tool's `publish` skill is there, and agents reading that folder get
-   that one, not Forge's. For a folder marked `skipped:`, and for agents that
-   read neither folder, point them at Forge's skill file by its full path,
-   `<this repository>/skills/publish/SKILL.md` (`--check` prints it).
-   `not linked, by choice:` means only that skill linking was turned off
-   (`bin/install --no-skill`). It does not check that a plugin store
-   installed the skill: for each agent, confirm Forge's skill is enabled
-   where that agent will use it.
+1. Run `node "$HOME/forge-artifacts/bin/install" --check` again and read its
+   two skill lines. `linked:` means agents that read skills from that folder
+   (`~/.agents/skills` or `~/.claude/skills`) find Forge's `publish` skill
+   there. `skipped:` means another tool's `publish` skill is there, and agents
+   reading that folder get that one, not Forge's. For a folder marked
+   `skipped:`, and for agents that read neither folder, point them at Forge's
+   skill file by its full path, `<this repository>/skills/publish/SKILL.md`
+   (`--check` prints it). `not linked, by choice:` means only that skill
+   linking was turned off
+   (`node "$HOME/forge-artifacts/bin/install" --no-skill`). It does not check
+   that a plugin store installed the skill: for each agent, confirm Forge's
+   skill is enabled where that agent will use it.
 2. Paste this paragraph into the instructions file each agent reads (for
    example `AGENTS.md`, `CLAUDE.md`, or the agent's global instructions),
    with `<command>` replaced by the name from step 2 (`forge` or `forgee`),

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Forge's command, written by Forge's bin/install; bin/install --uninstall removes it.
+# Forge checkout: %USERPROFILE%\forge-artifacts
+case "$(uname -s)" in
+  Linux|Darwin) echo "forge: this is the Windows Forge, for Git Bash; to use Forge here, install it here (SETUP.md, step 2)" >&2; exit 1 ;;
+esac
+export FORGE_INVOKED_AS=forge
+exec node "$USERPROFILE"'\forge-artifacts\bin\forge' "$@"

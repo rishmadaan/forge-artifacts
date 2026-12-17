@@ -269,7 +269,7 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     const plain = src.file("fixture.html", "<html><head><title>Plain</title></head><body>p</body></html>");
     assert.strictEqual(core.publish(ws, plain).version, 3, "same folder, no suffix, recorded source is -v3: a sibling");
     const elsewhere = src.file("other/fixture-v4.html", TWO + "x");
-    assert.throws(() => core.publish(ws, elsewhere), /the name fixture already belongs to a private page published from a different file: .*fixture\.html\nUsually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of fixture:\n {2}forge publish '.*' --name '<new-name>'\nOnly if the owner wants this file to REPLACE that page, ask the owner, even if the request named that page \(that is not a yes to replacing it with a different file\): "fixture is a private page made from .*fixture\.html; replace it with .*other\/fixture-v4\.html\?" On yes:\n {2}forge publish '.*' --name 'fixture'\n/);
+    assert.throws(() => core.publish(ws, elsewhere), /the name fixture already belongs to a private page published from a different file: .*fixture\.html\nUsually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of fixture(?: \(in PowerShell\))?:\n {2}forge publish '.*' --name '<new-name>'\nOnly if the owner wants this file to REPLACE that page, ask the owner, even if the request named that page \(that is not a yes to replacing it with a different file\): "fixture is a private page made from .*fixture\.html; replace it with .*other[\\/]fixture-v4\.html\?" On yes(?: \(in PowerShell\))?:\n {2}forge publish '.*' --name 'fixture'\n/);
     const folder = path.join(src.dir, "deck");
     src.page("deck/index.html", "Deck", "a");
     core.publish(ws, folder);
@@ -335,6 +335,29 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.ok(!fs.existsSync(path.join(ws.root, "private", "d")));
   });
 
+  await check("a v2 source holding V1/ or Versions/ is refused on every system, and v1's bytes stay as they were", () => {
+    const crypto = require("node:crypto");
+    const { ws, src } = setup();
+    const doc = path.join(src.dir, "deck");
+    src.page("deck/index.html", "Deck", "one");
+    src.file("deck/chart.svg", "<svg><title>blue</title></svg>");
+    const r = core.publish(ws, doc);
+    const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    const v1 = { "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) };
+    assert.strictEqual(v1["chart.svg"], crypto.createHash("sha256").update("<svg><title>blue</title></svg>").digest("hex"));
+    const before = treeState(ws.root);
+    const manifestBefore = JSON.stringify(ws.manifest);
+    fs.rmSync(path.join(doc, "chart.svg"));
+    for (const top of ["V1", "Versions"]) {
+      src.file("deck/" + top + "/chart.svg", "<svg><title>green</title></svg>");
+      assert.throws(() => core.publish(ws, doc), new RegExp('"' + top + '" would collide'), top);
+      fs.rmSync(path.join(doc, top), { recursive: true });
+      assert.deepStrictEqual(treeState(ws.root), before, top + ": nothing written in the store");
+      assert.strictEqual(JSON.stringify(ws.manifest), manifestBefore, top + ": the manifest is as it was");
+      assert.deepStrictEqual({ "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) }, v1, top + ": v1's files byte-identical");
+    }
+  });
+
   await check("the Markdown export's frozen link is always the public address, even for a private doc", () => {
     const { ws, file } = setup();
     const r = core.publish(ws, file);
@@ -376,7 +399,7 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     const before = fs.readFileSync(pub(ws, r.slug, "v1", "index.html"));
     const manifestBefore = fs.readFileSync(path.join(ws.root, "manifest.json"), "utf8");
     fs.rmSync(pub(ws, r.slug, "versions", "index.html"));
-    const written = core.regenerate(ws);
+    const written = core.regenerate(ws).map((f) => f.split(path.sep).join("/")); // paths in the OS's own form
     assert.deepStrictEqual(written.sort(), ["public/d/" + ws.manifest.indexSlug + "/index.html", "public/d/" + r.slug + "/versions/index.html"].sort());
     assert.ok(before.equals(fs.readFileSync(pub(ws, r.slug, "v1", "index.html"))));
     assert.strictEqual(fs.readFileSync(path.join(ws.root, "manifest.json"), "utf8"), manifestBefore, "manifest untouched");
