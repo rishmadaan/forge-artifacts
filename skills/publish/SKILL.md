@@ -64,6 +64,8 @@ publish elsewhere meanwhile.
    the public or sent one (for example "update the plan") is not a yes: ask.
    On yes, add --live. On no, or if you cannot ask, keep it private with --name '<new-name>' and say a new
    private page was made.
+   "The link pasted" means the page's public link: a pasted private link only
+   names the page, so ask.
 2. **Hand over the private link.** A new page is private. Give the owner the
    `private:` line `forge` prints (see exit 3 below for when it is not on this
    machine's copy yet). Republishing unchanged content is a no-op.

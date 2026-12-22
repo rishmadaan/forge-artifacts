@@ -10,6 +10,9 @@ so under that release. To update a copy cloned with git, run `forge update`
 
 ## [Unreleased]
 
+- The publish skill says that only a pasted **public** link counts as the
+  owner's yes to update a shared page; a private link only names the page.
+
 ## [0.2.0] - 2026-12-17
 
 Forge now runs on Windows. While the version starts with 0, a minor release may change behaviour; the changes that can affect you are marked **Changed**.
