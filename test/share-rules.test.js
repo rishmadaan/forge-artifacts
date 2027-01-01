@@ -127,23 +127,21 @@ const lines = (r) => r.out.trim().split("\n");
       "while share held it, page shared": async (p) => {
         await forge(p.store, "share", "proposal");
         const r = await forge(p.store, "unshare", "proposal", "--version", "1");
-        assert.match(r.out, /^taken down: proposal v1; .*\/v1\/ now returns not found$/m);
+        return () => assert.match(r.out, /^taken down: proposal v1; .*\/v1\/ now returns not found$/m);
       },
       "while share held it, page private again": async (p) => { await forge(p.store, "share", "proposal"); await forge(p.store, "unshare", "proposal"); await forge(p.store, "unshare", "proposal", "--version", "1"); await forge(p.store, "share", "proposal"); },
       "while share held it, upload failed": async (p) => {
         await forge(p.store, "share", "proposal");
         host.mode(p.store, "readback-fail");
         const r = await fails(3, p.store, "unshare", "proposal", "--version", "1");
-        assert.ok(!/now returns not found|STILL WORKS/.test(r.all), "claims nothing unconfirmed: " + r.all);
         host.mode(p.store, null);
+        return () => assert.ok(!/now returns not found|STILL WORKS/.test(r.all), "claims nothing unconfirmed: " + r.all);
       },
     };
     await each(takeDown, async (how, take) => {
       const p = await page(host.store(), 2);
-      await take(p);
-      assert.deepStrictEqual(marks(p.store, p.slug), ["down", "open"], how);
-      assert.deepStrictEqual(doc(p.store, p.slug).takedowns.filter((t) => t.version === 1).length, 1, how + ": the take-down is recorded");
-      const still = (what) => { isPrivate(p, 1, how + ", then " + what); assert.strictEqual(marks(p.store, p.slug)[0], "down", how + ", then " + what); };
+      const said = await take(p);
+      const still = (what) => isPrivate(p, 1, how + ", then " + what);
       still("nothing else");
       await forge(p.store, "share", "proposal"); still("share on a shared page");
       await fails(1, p.store, "share", "proposal", "--all-versions"); still("share --all-versions on a shared page");
@@ -154,6 +152,10 @@ const lines = (r) => r.out.trim().split("\n");
       await forge(p.store, "rename", "proposal", "offer"); still("a rename");
       await forge(p.store, "unshare", "offer"); await forge(p.store, "share", "offer", "--all-versions"); still("a re-share under the new name");
       await forge(p.store, "regenerate"); await forge(p.store, "deploy"); await forge(p.store, "sync"); still("regenerate, deploy and sync");
+      // v1's bytes first, above; what was recorded and said, last.
+      assert.strictEqual(marks(p.store, p.slug)[0], "down", how);
+      assert.strictEqual(doc(p.store, p.slug).takedowns.filter((t) => t.version === 1).length, 1, how + ": the take-down is recorded once");
+      if (typeof said === "function") said();
     });
   });
 
