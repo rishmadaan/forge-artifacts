@@ -9,7 +9,7 @@ changes, this file says what to migrate.
 | Field | Meaning |
 |---|---|
 | `baseUrl` | Optional, set with `host` by `forge host`: the public link site, for example `https://pages.example.org`. No trailing slash. With neither, the store is private-only (sharing refuses until a host is set). |
-| `privateBaseUrl` | Optional. An address where something serves this store privately, for example `http://127.0.0.1:8080/forge`. No trailing slash. Without it, a private link is the page's file in this machine's copy of the store. It serves `private/` and `public/` together at the same paths (no slug is in both, except a shared page's taken-down versions, which sit in `private/` under the page's slug). |
+| `privateBaseUrl` | Optional. An address where something serves this store privately, for example `http://127.0.0.1:8080/forge`. No trailing slash. Without it, a private link is the page's file in this machine's copy of the store. It serves `private/` and `public/` together at the same paths (no slug is in both, except a shared page's versions kept off the link site, which sit in `private/` under the page's slug). |
 | `host` | Optional, set with `baseUrl` by `forge host`. Required once any page is shared. |
 | `host.kind` | `"cloudflare-pages"`, `"vercel"` or `"netlify"` (one adapter each in the engine's `lib/hosts/`). |
 | `host.project` | Cloudflare Pages: the project name. Vercel: the project ID. Netlify: the site's Project ID. |
@@ -40,7 +40,8 @@ someone meant to fill in).
       "versions": [
         { "n": 1, "date": "YYYY-MM-DD", "source": "~/...", "sha256": "<hash>",
           "sourceHashes": [ "<sha256>" ],  // optional; see below
-          "takenDown": "YYYY-MM-DD" }      // only on a version kept off the link site (taken down, or marked before sharing)
+          "takenDown": "YYYY-MM-DD",       // only on a version kept off the link site (taken down, marked before sharing, or held back by share)
+          "heldByShare": true }            // optional, only beside takenDown: share held it back; see below
       ],
       "shared": [ { "date": "YYYY-MM-DD", "note": "...", "latestAtShare": 1 } ],
       "takedowns": [ { "date": "YYYY-MM-DD", "version": 3 | "all" } ],
@@ -64,6 +65,17 @@ folder. `forge check` uses them to recognise a copy of a private page's source o
 the link site. Versions published before the field existed (imported ones)
 have none and are covered by their stored page bytes only. Optional, so a
 version 1 store without it needs no migration.
+
+`heldByShare` (optional, only ever `true`, always beside `takenDown`) says the
+version is kept off the link site because `forge share` puts up the newest
+version only, not because the owner took it down. Only `forge share` sets it.
+Two commands clear it: `forge share --all-versions`, which then clears
+`takenDown` on that version too, so it goes public; and
+`forge unshare <name> --version N`, which keeps `takenDown` and records the
+take-down in `takedowns`, so nothing makes that version public again. A held
+version is not in `takedowns`: nothing was taken down. An older Forge ignores
+the field and respects `takenDown`, so it keeps the version private too.
+Optional, so a version 1 store without it needs no migration.
 
 A republish is a new version only when its source bytes differ from the last
 version's: `sourceHashes` and, for a folder, every other file's bytes against

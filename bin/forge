@@ -84,7 +84,8 @@ const USAGE = `usage: ${CMD} <command> [args]
                                                  publish or update a page (new pages are private);
                                                  updating a SHARED page needs --live (it goes public at once).
                                                  ${core.askLive("<name>", "<link>")}
-  share <name> [note]                            put a page on the public link site, record the share (needs a host)
+  share <name> [--all-versions] [note]           put a page's newest version on the link site and print its public link (needs a host)
+                                                 --all-versions   also share the earlier versions share would hold back
   unshare <name> [--version N]                   take a page (or one old version) off the link site
   rename <old> <new>                             change a page's name only; its links, versions and visibility stay as they are
   list [--json] [--live]                         every page with its links; --live reads the link site now
@@ -112,6 +113,32 @@ but the link site not confirmed or a later step failed (results still printed; d
 names after finish with:); 4 not known whether the change was saved. ${EXIT4}
 75 the store was busy, nothing changed.
 update has its own exit codes (docs/reference.md): its exit 1 can come after this copy of Forge moved.`;
+
+// One command's help, cut from USAGE so the two never differ: its entry is the
+// line whose first word is the command, and the deeper-indented lines after it.
+function helpFor(topic) {
+  const lines = USAGE.split("\n");
+  const at = lines.findIndex((l) => (/^ {2}(\S+)/.exec(l) || [])[1] === topic);
+  if (at === -1) die("unknown command: " + topic + "\n\n" + USAGE);
+  const [syntax, ...said] = lines[at].trim().split(/ {2,}(.*)/).filter(Boolean);
+  for (let i = at + 1; /^ {3}/.test(lines[i]); i++) said.push(lines[i].trim());
+  return ["usage: " + CMD + " " + syntax, ...said.map((l) => "  " + l), "more: " + CMD + " --help"].join("\n");
+}
+const isHelp = (a) => a === "--help" || a === "-h";
+
+// Commands that would otherwise swallow a word meant as an option (share as a
+// note, init as a folder; deploy, sync and regenerate take no words at all),
+// with the options each knows. Any other argument starting with a dash is
+// refused: the hyphen, or a long dash a pasted text can hold.
+const DASH = /^[-\u2010-\u2015\u2212]/;
+const OPTIONS = new Map([["share", ["--all-versions"]], ["init", []], ["deploy", []], ["sync", []], ["regenerate", []]]);
+function refuseDashWords(cmd, args) {
+  const known = OPTIONS.get(cmd);
+  const word = known && args.find((a) => DASH.test(a) && !known.includes(a));
+  if (word === undefined) return;
+  die("refusing: " + cmd + " does not know " + word + "; nothing was changed. " + (known.length ? "Its only option is " + known[0] + ".\nNo word in a note may start with a dash."
+    : "It takes no options." + (cmd === "init" ? " For a folder whose name starts with a dash, put ./ in front of it." : "")));
+}
 
 const PATHS = ["manifest.json", "public", "private"];
 const LOCKED = new Set(["publish", "share", "unshare", "rename", "regenerate", "import", "deploy", "sync", "recover", "host"]);
@@ -589,6 +616,27 @@ function superseded(d, n) {
   return latest !== n ? ["note: another machine has since published v" + latest + "; the stable link shows v" + latest] : [];
 }
 
+// The line on a shared page's earlier versions that are not kept off the link
+// site, each public at its own address. Stated as public only when the link
+// site was confirmed, as the public: line is.
+function openLine(label, name, d, siteOk, down = "to take one down") {
+  const { open } = core.earlierVersions(d);
+  if (!open.length) return [];
+  return [(siteOk ? label + ": " + core.vList(open) : "also shared: " + core.vList(open) + ", public once " + CMD + " deploy succeeds, if not already") +
+    " (" + down + ": " + CMD + " unshare " + shq(name) + " --version N)"];
+}
+// The line on the versions kept off the link site. Private is a fact only when
+// the link site was confirmed: an older upload may still serve them.
+function keptLine(d, siteOk, allVersions) {
+  const { open, kept } = core.earlierVersions(d);
+  if (!kept.length) return [];
+  const one = kept.length === 1;
+  if (!siteOk) return ["held back: " + core.vList(kept) + ", but " + (one ? "it" : "they") + " may still be public until " + CMD + " deploy succeeds"];
+  const why = allVersions && !kept.some((v) => v.heldByShare) ? " (you took " + (one ? "it" : "them") + " down by name; --all-versions never brings " + (one ? "that" : "those") + " back)"
+    : open.length ? "" : " (only the newest version is shared)";
+  return ["kept private: " + core.vList(kept) + why];
+}
+
 function cmdPublish(root, args) {
   let name;
   let live = false;
@@ -612,10 +660,12 @@ function cmdPublish(root, args) {
     lines.push(...renamedNote(r.name, name));
     if (d.visibility !== r.visibility) lines.push("note: another machine has since made " + name + " " + d.visibility);
     lines.push(...superseded(d, r.version));
+    if (d.visibility === "shared" && siteOk) lines.push("public: " + u.pub);
     lines.push("private: " + u.priv);
     // From the config of the commit reported: with no host, share would refuse.
     if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + shq(name));
-    else if (siteOk) lines.push("public: " + u.pub);
+    // An update changes only the newest: a mistake in an older version stays public.
+    else lines.push(...openLine("still public", name, d, siteOk, "to take one down for good"));
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
     // Worked out before the commit (core.publish), never by reading the source again.
     lines.push(...r.warnings);
@@ -624,9 +674,10 @@ function cmdPublish(root, args) {
 }
 
 function cmdShare(root, args) {
-  const [name, ...note] = args;
-  if (!name) die("usage: " + CMD + " share <name> [note]");
-  const t = transaction(root, (ws) => core.share(needHost(ws, "share"), name, note.join(" ")), (r) => "share: " + r.name + " (latest v" + r.latestAtShare + ")");
+  const allVersions = args.includes("--all-versions");
+  const [name, ...note] = args.filter((a) => a !== "--all-versions");
+  if (!name) die("usage: " + CMD + " share <name> [--all-versions] [note]");
+  const t = transaction(root, (ws) => core.share(needHost(ws, "share"), name, note.join(" "), { allVersions }), (r) => "share: " + r.name + " (latest v" + r.latestAtShare + ")");
   const r = t.result;
   finish(root, t, (m, siteOk, config) => {
     const { name: now, d } = bySlug(m, r.slug);
@@ -639,8 +690,10 @@ function cmdShare(root, args) {
         r.wasPrivate ? "shared " + name + " (latest v" + r.latestAtShare + ")" : "recorded: " + name + " shared again, latest at share was v" + r.latestAtShare,
         ...renamedNote(name, now),
         ...superseded(d, r.latestAtShare),
-        "private: " + u.priv,
+        ...openLine("also public", now, d, siteOk),
+        ...keptLine(d, siteOk, allVersions),
         ...(siteOk ? ["public: " + u.pub] : []),
+        "private: " + u.priv,
       ],
       priv: u.priv,
       pending: r.wasPrivate ? "the public link " + u.pub + " is not confirmed to work yet" : null,
@@ -692,7 +745,8 @@ function cmdUnshare(root, args) {
         "private: " + u.priv,
       ],
       priv: u.priv,
-      pending: "the public link " + link + " STILL WORKS until " + CMD + " deploy succeeds",
+      // A version share held back was off the link site already, unless an upload failed.
+      pending: "the public link " + link + (r.wasHeld ? " may STILL WORK" : " STILL WORKS") + " until " + CMD + " deploy succeeds",
     };
   });
   if (raced) die("NOT FINISHED: " + raced, NOT_FINISHED);
@@ -873,7 +927,10 @@ function cmdList(ws, args) {
   for (const x of docs) {
     console.log(x.name + "  (" + x.visibility + ")");
     console.log("  title:   " + x.title);
-    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" + (x.takenDown.length ? ", taken down: v" + x.takenDown.join(", v") : ""));
+    const { open, kept } = core.earlierVersions(ws.manifest.deliverables[x.name]);
+    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" +
+      (x.visibility === "shared" && open.length ? ", also public: " + core.vList(open) : "") +
+      (kept.length ? ", kept off the link site: " + core.vList(kept) + (site.state === "current" ? "" : " (not confirmed: see the link site line)") : ""));
     console.log("  private: " + x.privateUrl);
     if (x.publicUrl) console.log("  public:  " + x.publicUrl);
     console.log("  source:  " + x.source);
@@ -1464,14 +1521,23 @@ function cmdUpdate(args) {
 function main() {
   const argv = process.argv.slice(2);
   const [cmd, ...rest] = argv;
-  if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") return console.log(USAGE);
-  // Another program may own the name forge; this line is how to tell them apart.
-  if (cmd === "--version" || cmd === "version") return console.log("Forge " + VERSION);
   // A token pasted into this slot must not reach perl's argument list (the
   // store lock) or any output: refused before anything else, never repeated.
   if (cmd !== "host" && rest.some((a) => a === "--token-name" || a.startsWith("--token-name="))) {
     die("refusing: --token-name belongs to " + CMD + " host only (share and deploy read the name it saved; to change it, run the same " + CMD + " host line with --replace); nothing was changed. " + REVOKE);
   }
+  // Help anywhere on the line is a question, never an act: decided here, before
+  // any command, store or lock. Only the pasted-token refusals come first
+  // (above, and host's own), so their advice to revoke the token is not lost.
+  const asksHelp = argv.some(isHelp);
+  if (asksHelp && cmd === "host" && rest.some((a) => a.startsWith("--token-name"))) hostArgs(rest);
+  if (!cmd || cmd === "help" || asksHelp) {
+    const topic = argv.find((a) => a !== "help" && !isHelp(a));
+    return console.log(topic === undefined ? USAGE : helpFor(topic === "version" ? "--version" : topic));
+  }
+  // Another program may own the name forge; this line is how to tell them apart.
+  if (cmd === "--version" || cmd === "version") return console.log("Forge " + VERSION);
+  refuseDashWords(cmd, rest);
   if (cmd === "init") return cmdInit(rest);
   if (cmd === "store") return cmdStore(rest);
   if (cmd === "update") return cmdUpdate(rest);
