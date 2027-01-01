@@ -30,6 +30,11 @@ Tests make scratch stores and a scratch home folder under the OS temp folder.
   the outcome record and its exit codes, the privacy check, the folder
   refusals, the loader, the installer's refusal) also runs `node test/mutate.js`:
   every guard removed must fail its test. A new guard gets a mutant there.
+- **Keep the good tests.** A `good test:` comment above a check says which real
+  mistake it caught. Add one when a check catches a mistake in Forge itself;
+  never delete or weaken a check that has one.
+- **Tests never wait a guessed time.** Hold a command with `FORGE_TEST_PAUSE`
+  and let it go with `finish()` or `resume()` (`test/helpers.js`).
 - **Tests never reach out.** `FORGE_DEPLOY=0`, or the fake link site in
   `test/fakehost.js` (a fake `npx` on `PATH` and a local server), never a real
   deploy; scratch stores, scratch `HOME` and temp folders only, removed when

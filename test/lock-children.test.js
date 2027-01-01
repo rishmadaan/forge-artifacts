@@ -97,6 +97,7 @@ async function killForge(a) {
   // While it runs no other writer may take the store: a later unshare waits
   // for it, deploys last, and the page it took down is not served again (an
   // upload finishing after the unshare's would have put it back).
+  // good test: it caught an upload that outlived its command without the lock, so an unshared page could come back (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = spawnSync("sh", ["-c", "command -v npx"], { encoding: "utf8" }).stdout.trim();
     assert.ok(realNpx, "npm's npx is on PATH");

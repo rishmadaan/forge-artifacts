@@ -27,6 +27,7 @@ const temps = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((e) => e
     assert.deepStrictEqual(temps(path.dirname(target)), [], "the temporary folder is gone");
   });
 
+  // good test: it caught a raw error on Windows where a refusal belongs (December 2026).
   await check("an init that fails after making the parent folder removes only its temporary folder; a file put beside it survives", async () => {
     const parent = path.join(tmp("fail"), "q");
     const target = path.join(parent, "store");

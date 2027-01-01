@@ -77,6 +77,7 @@ async function holdOpen(file, exclusive) {
   const fwd = (p) => p.split(path.sep).join("/");
   // Forge's own end, not its output's: a program it started may hold its output open.
   const ended = (a) => new Promise((ok) => (a.c.exitCode !== null || a.c.signalCode !== null ? ok() : a.c.once("exit", ok)));
+  // good test: it showed that a setting meant to pass the lock on to git's hooks did nothing (December 2026).
   await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
     const src = makeSrc();
@@ -124,6 +125,7 @@ async function holdOpen(file, exclusive) {
   // writer may take the store: a later unshare waits for it, deploys last, and
   // the page it took down is not served again (an upload finishing after the
   // unshare's would have put it back).
+  // good test: it showed that the upload tool never got the lock on Windows (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = require("../lib/deploy.js").npxCommand();
     assert.ok(realNpx && realNpx.pre.length === 1, "npm's own npx-cli.js is on PATH: " + JSON.stringify(realNpx));
