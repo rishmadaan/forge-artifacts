@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { shard } = require("./helpers.js");
 
 const ENGINE = path.resolve(__dirname, "..");
 
@@ -3480,7 +3481,7 @@ const MUTANTS = [
 
 const windowsSet = process.argv[2] === "--windows";
 const only = windowsSet ? [] : process.argv.slice(2);
-const list = windowsSet ? MUTANTS.filter((m) => m.os === "win32" || m.windows) : only.length ? MUTANTS.filter((m) => only.includes(m.id)) : MUTANTS;
+const list = windowsSet ? shard(MUTANTS.filter((m) => m.os === "win32" || m.windows)) : only.length ? MUTANTS.filter((m) => only.includes(m.id)) : shard(MUTANTS);
 if (only.length && list.length !== only.length) {
   console.error("unknown mutant id; known: " + MUTANTS.map((m) => m.id).join(", "));
   process.exit(1);

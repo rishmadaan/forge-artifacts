@@ -1,4 +1,4 @@
-// Runs every test/*.test.js, several at once; prints only FAIL lines and a count.
+// Runs every test/*.test.js, several at once; prints only FAIL lines, the slowest files and a count.
 //   node test/run.js
 // The browser tests (test/*.test.py: the Markdown export and dark mode) need
 // Python Playwright; they run when python3 can import playwright and are
@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
+const { shard } = require("./helpers.js");
 
 const dir = __dirname;
 // Every test's scratch stores go in one folder, removed when the run ends.
@@ -45,8 +46,10 @@ if (files.some((f) => f.endsWith(".py")) && spawnSync("python3", ["-c", "import 
 }
 
 let failed = 0;
+const took = [];
 function runFile(f) {
   return new Promise((resolve) => {
+    const from = Date.now();
     const c = spawn(f.endsWith(".py") ? "python3" : process.execPath, [path.join(dir, f)], { timeout: 300000, env: envFor(f), stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
@@ -65,6 +68,7 @@ function runFile(f) {
         console.log("FAIL " + f + (signal ? " (stopped: " + signal + ")" : ""));
         console.log(out.split("\n").slice(-tail).map((l) => "    " + l).join("\n"));
       } else if (f === show) console.log(out);
+      took.push([Math.round((Date.now() - from) / 1000), f]);
       resolve();
     });
   });
@@ -72,8 +76,10 @@ function runFile(f) {
 
 (async () => {
   // The biggest files first, so a long one does not start last and run alone.
-  const queue = [...files].sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size);
+  files = shard([...files].sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size));
+  const queue = [...files];
   await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await runFile(queue.shift()); }));
+  console.log("slowest: " + took.sort((a, b) => b[0] - a[0]).slice(0, 5).map(([s, f]) => f + " " + s + " s").join(", "));
   console.log("ran " + files.length + " test files, " + failed + " failed");
   process.exit(failed ? 1 : 0);
 })();

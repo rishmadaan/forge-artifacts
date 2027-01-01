@@ -47,6 +47,14 @@ const done = () => {
   if (failed) process.exitCode = 1;
 };
 
+// FORGE_TEST_SHARD=<i>/<n> keeps every n-th item from the i-th on, so n machines
+// share one run (test/run.js, test/mutate.js): each item is in exactly one part.
+function shard(list, spec = process.env.FORGE_TEST_SHARD || "1/1") {
+  const [i, n] = spec.split("/").map(Number);
+  if (!(Number.isInteger(i) && Number.isInteger(n) && i >= 1 && i <= n)) throw new Error("FORGE_TEST_SHARD must be <i>/<n>, like 1/3: " + spec);
+  return list.filter((_, k) => k % n === i - 1);
+}
+
 // Every scratch folder a test makes is removed when the test process ends,
 // pass or fail.
 const made = [];
@@ -205,4 +213,4 @@ function twoMachines(makeA = makeStore) {
   return { a, b, bare };
 }
 
-module.exports = { start, twoMachines, HOME, ENGINE, FORGE, WIN, skipFile, tempEnv, check, done, tmp, run, runAsync, git, env, makeStore, makeSrc, manifest, treeState, CONFIG, GIT_ENV };
+module.exports = { shard, start, twoMachines, HOME, ENGINE, FORGE, WIN, skipFile, tempEnv, check, done, tmp, run, runAsync, git, env, makeStore, makeSrc, manifest, treeState, CONFIG, GIT_ENV };

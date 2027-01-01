@@ -700,7 +700,7 @@ writes again (`forge regenerate` puts them back).
 ## Tests
 
 ```
-node test/run.js       # every test; prints only FAIL lines and a count
+node test/run.js       # every test; prints only FAIL lines, the slowest files and a count
 node test/mutate.js    # removes each guard in a scratch copy; each must fail its test
 ```
 
