@@ -336,9 +336,27 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(ref.includes("These are the codes of the commands that write the store, and of `forge check`. `forge update` changes Forge itself and has its own codes, in its row of the command table."), "the reference scopes its table");
   });
 
-  await check("earlier versions: README and the publish skill say sharing shares them, and how to keep one off before sharing", () => {
-    assert.ok(flat(read("README.md")).includes("- **Earlier versions**: sharing a page shares its earlier versions too; its history page lists them for anyone with the link. To keep one off the link site, run `forge unshare <name> --version N` before sharing (it needs a host set; after sharing it takes the version down, but it was public until then), or publish a clean copy under a new `--name`."), "README's bullet");
-    assert.ok(flat(read("skills/publish/SKILL.md")).includes("Before sharing a page with more than one version, tell the owner its earlier versions go public too, and offer to keep one off (`forge unshare <name> --version N` before sharing, which needs a host set; after sharing it takes the version down, but it was public until then) or to publish a clean copy under a new `--name`."), "the skill's share step");
+  await check("earlier versions: README, the reference and the changelog give the rule (newest only, --all-versions, never one taken down by name); the skill asks the version first and keeps the old warning for an older Forge", () => {
+    const readme = flat(read("README.md"));
+    for (const x of ["- **Earlier versions**: `forge share <name>` shares the newest version only and prints the ones it kept private. To share those too, add `--all-versions` while the page is private (on a shared page, `forge unshare <name>` first). It never brings back a version you took down by name (`--version N`).", "Forge before 0.3.0 shares every version."]) assert.ok(readme.includes(x), "README's bullet lacks: " + x);
+    for (const f of ["README.md", "docs/reference.md"]) assert.ok(read(f).includes("| `forge share <name> [--all-versions] [note]` |"), f + ": the share row");
+    assert.ok(flat(read("CHANGELOG.md")).includes("**Update every machine that uses the same store.**"), "the changelog says to update every machine");
+    const skill = flat(read("skills/publish/SKILL.md"));
+    const at = ["first run `<command> --version`, with the command's name you found above", "**0.3.0 or newer:** `forge share <name> [note]` shares the newest version only.", "every `kept private:`, `held back:`, `also public:`, `also shared:` and `still public:` line",
+      "Add `--all-versions` only when the owner asks for earlier versions to be public too.", "**Older than 0.3.0:**",
+      "Before sharing a page with more than one version, tell the owner its earlier versions go public too, and offer to keep one off (`forge unshare <name> --version N` before sharing, which needs a host set; after sharing it takes the version down, but it was public until then) or to publish a clean copy under a new `--name`."].map((x) => { assert.ok(skill.includes(x), "the skill's share step lacks: " + x); return skill.indexOf(x); });
+    assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "in that order");
+    assert.ok(!skill.slice(at[4]).includes("--all-versions"), "no new flag for an older Forge, which takes it as a note");
+    assert.ok(!/<command> --help|forge \S+ (--help|-h)\b/.test(skill), "the skill never suggests a command with --help after it: an older Forge acts on it");
+  });
+
+  await check("SETUP step 5 says to use a new, empty project before any host's steps, and in each host's; Try sharing shows the kept version", () => {
+    const s = flat(read("SETUP.md"));
+    const five = s.slice(s.indexOf("## 5. Pick a host"), s.indexOf("## 6. "));
+    const warning = five.indexOf("Create a new, empty project used only for Forge. Never use a project that already serves a site: Forge's upload replaces what it serves.");
+    assert.ok(warning > 0 && warning < five.indexOf("### Cloudflare Pages"), "before the project is chosen");
+    for (const h of ["### Cloudflare Pages", "### Vercel", "### Netlify"]) assert.ok(/^### [A-Za-z ]+ 1\. Create a new, empty /.test(five.slice(five.indexOf(h))), h + ": its first step");
+    assert.ok(five.slice(five.indexOf("### Try sharing")).includes("shared hello (latest v2) kept private: v1 (only the newest version is shared) public: "), "the share's output");
   });
 
   await check("AGENTS.md is the single source, CLAUDE.md imports it, LICENSE is MIT", () => {
