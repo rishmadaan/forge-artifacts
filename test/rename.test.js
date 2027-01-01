@@ -196,13 +196,13 @@ function seed(store, env) {
     seed(store);
     const src = makeSrc();
     src.page("bravo.html", "Bravo", "b");
-    const slow = runAsync(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_DELAY_MS: "2500" } });
-    await new Promise((r) => setTimeout(r, 900));
+    const slow = start(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
+    await slow.waitFor(/forge-test: paused at before/);
     const before = manifest(store);
     const r = run(store, ["rename", "plan", "other"], { env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(r.status, 75, r.all);
     assert.match(r.err, /another forge command has held the store lock/);
-    assert.strictEqual((await slow).status, 0);
+    assert.strictEqual((await slow.finish()).status, 0);
     assert.deepStrictEqual(Object.keys(manifest(store).deliverables), [...Object.keys(before.deliverables), "bravo"]);
   });
 
@@ -230,12 +230,12 @@ function seed(store, env) {
     seed(a);
     assert.strictEqual(run(b, ["sync"]).status, 0);
     const slug = manifest(a).deliverables.plan.slug;
-    const p = start(a, ["rename", "plan", "constructor"], { env: { FORGE_TEST_PAUSE: "fast-forward:5000" } });
+    const p = start(a, ["rename", "plan", "constructor"], { env: { FORGE_TEST_PAUSE: "fast-forward" } });
     await p.waitFor(/forge-test: paused at fast-forward/);
     assert.strictEqual(run(b, ["sync"]).status, 0);
     const rb = run(b, ["rename", "constructor", "zeta"]);
     assert.strictEqual(rb.status, 0, rb.all);
-    const ra = await p.closed;
+    const ra = await p.finish();
     assert.strictEqual(ra.status, 0, ra.all);
     assert.deepStrictEqual(ra.out.trim().split("\n"), [
       "renamed plan to constructor",
@@ -254,10 +254,10 @@ function seed(store, env) {
       seed(a, H);
       git(a, ["push", "-q"]);
       const before = identity(a);
-      const p = start(a, ["rename", "plan", "team-plan"], { env: { ...H, FORGE_TEST_PAUSE: step + ":8000" } });
+      const p = start(a, ["rename", "plan", "team-plan"], { env: { ...H, FORGE_TEST_PAUSE: step } });
       await p.waitFor(new RegExp("forge-test: paused at " + step));
       process.kill(p.holder(), "SIGKILL");
-      await p.closed;
+      await p.finish();
       assert.deepStrictEqual(identity(a), before, step + ": the live copy is untouched");
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);

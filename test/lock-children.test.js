@@ -188,7 +188,7 @@ async function killForge(a) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const head = git(store, ["rev-parse", "HEAD"]);
     // Its descriptor 3 is another file, open; the environment names the store's lock file.
@@ -203,7 +203,7 @@ async function killForge(a) {
     assert.strictEqual(status, 1, err);
     assert.match(err, /refusing: started as the lock holder's command, but the store lock is not held; nothing was changed/);
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the claimant changed nothing");
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1] });
   });
 

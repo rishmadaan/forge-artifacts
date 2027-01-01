@@ -11,7 +11,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 
 const ENGINE = path.resolve(__dirname, "..");
 
@@ -3486,63 +3486,75 @@ if (only.length && list.length !== only.length) {
   process.exit(1);
 }
 
-// The scratch copy goes on any exit, a stopped run included. On Windows a
-// program a mutant left running can keep a folder in it busy for a while:
+// The scratch copies go on any exit, a stopped run included. On Windows a
+// program a mutant left running can keep a folder in one busy for a while:
 // retried, then left with a note, never ending the run.
-let copy = null;
-const remove = (dir) => {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
-  } catch (e) {
-    console.log("  note: could not remove the scratch copy " + dir + " (" + (e.code || e.message) + ")");
-  }
-};
-const cleanup = () => { if (copy) remove(copy); };
-process.on("exit", cleanup);
+const copies = new Set();
+const KEEP_TRYING = { recursive: true, force: true, maxRetries: 20, retryDelay: 500 };
+const note = (dir, e) => "  note: could not remove the scratch copy " + dir + " (" + (e.code || e.message) + ")";
+process.on("exit", () => { for (const dir of copies) try { fs.rmSync(dir, KEEP_TRYING); } catch (e) { console.log(note(dir, e)); } });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
 
 let survived = 0;
 let skipped = 0;
-// The children's home folder on Windows (Node reads USERPROFILE there).
-const winHome = process.platform === "win32" ? fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-home-")) : null;
-if (winHome) process.on("exit", () => fs.rmSync(winHome, { recursive: true, force: true }));
-for (const m of list) {
+// Runs one mutant in its own copy; its lines are printed together, so several can run at once.
+async function runMutant(m) {
   if (m.os && m.os !== process.platform) {
-    console.log("mutant " + m.id + ": SKIPPED (its guard and test are " + m.os + " only)");
     skipped++;
-    continue;
+    return ["mutant " + m.id + ": SKIPPED (its guard and test are " + m.os + " only)"];
   }
-  copy = fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-" + m.id + "-"));
-  fs.cpSync(ENGINE, copy, { recursive: true, filter: (src) => !/[/\\](\.git|workspace)$/.test(src) });
-  const file = path.join(copy, m.file);
-  const text = fs.readFileSync(file, "utf8");
-  const n = text.split(m.find).length - 1;
-  if (n !== 1) {
-    console.log("BROKEN MUTANT " + m.id + ": the guard text appears " + n + " times in " + m.file);
-    survived++;
-    remove(copy);
-    continue;
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-" + m.id + "-"));
+  copies.add(copy);
+  const lines = [];
+  try {
+    fs.cpSync(ENGINE, copy, { recursive: true, filter: (src) => !/[/\\](\.git|workspace)$/.test(src) });
+    const file = path.join(copy, m.file);
+    const text = fs.readFileSync(file, "utf8");
+    const n = text.split(m.find).length - 1;
+    if (n !== 1) {
+      survived++;
+      lines.push("BROKEN MUTANT " + m.id + ": the guard text appears " + n + " times in " + m.file);
+      return lines;
+    }
+    fs.writeFileSync(file, text.split(m.find).join(m.replace));
+    // The test's scratch stores go inside the copy, so they are removed with it,
+    // and on Windows its home folder too (Node reads USERPROFILE there).
+    const scratch = path.join(copy, ".tmp");
+    const home = path.join(copy, ".home");
+    fs.mkdirSync(scratch);
+    fs.mkdirSync(home);
+    const env = { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(process.platform === "win32" ? { USERPROFILE: home, HOME: home } : {}) };
+    const r = await new Promise((resolve) => {
+      execFile(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, maxBuffer: 64 * 1024 * 1024, env }, (e, stdout, stderr) =>
+        resolve({ status: e ? e.code ?? e.signal : 0, out: stdout + stderr }));
+    });
+    const failed = (r.out.match(/^ {2}not ok - (.*)$/m) || [])[1];
+    const after = r.out.split(/^ {2}not ok - .*$/m)[1] || "";
+    const errLines = after.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l) && !/^\s*(code|operator|diff|generatedMessage):/.test(l)).slice(0, 6);
+    lines.push("mutant " + m.id + ": " + m.what);
+    lines.push("  " + m.file + ": " + JSON.stringify(m.find) + " -> " + JSON.stringify(m.replace));
+    lines.push("  ran test/" + m.test + ": exit " + r.status + ", failing check: " + (failed || "(none)"));
+    for (const l of errLines) lines.push("    " + l.trim().slice(0, 220));
+    if (r.status === 0 || !failed || !m.expect.test(failed)) {
+      survived++;
+      lines.push("  SURVIVED: the test did not fail on the expected check");
+    } else lines.push("  KILLED");
+    return lines;
+  } finally {
+    try {
+      await fs.promises.rm(copy, KEEP_TRYING);
+    } catch (e) {
+      lines.push(note(copy, e));
+    }
+    copies.delete(copy);
   }
-  fs.writeFileSync(file, text.split(m.find).join(m.replace));
-  // The test's scratch stores go inside the copy, so they are removed with it.
-  const scratch = path.join(copy, ".tmp");
-  fs.mkdirSync(scratch);
-  const run = m.test.endsWith(".py") ? "python3" : process.execPath;
-  const r = spawnSync(run, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, env: { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(winHome ? { USERPROFILE: winHome, HOME: winHome } : {}) } });
-  const out = (r.stdout || "") + (r.stderr || "");
-  const failed = (out.match(/^ {2}not ok - (.*)$/m) || [])[1];
-  const after = out.split(/^ {2}not ok - .*$/m)[1] || "";
-  const errLines = after.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l) && !/^\s*(code|operator|diff|generatedMessage):/.test(l)).slice(0, 6);
-  console.log("mutant " + m.id + ": " + m.what);
-  console.log("  " + m.file + ": " + JSON.stringify(m.find) + " -> " + JSON.stringify(m.replace));
-  console.log("  ran test/" + m.test + ": exit " + r.status + ", failing check: " + (failed || "(none)"));
-  for (const l of errLines) console.log("    " + l.trim().slice(0, 220));
-  if (r.status === 0 || !failed || !m.expect.test(failed)) {
-    console.log("  SURVIVED: the test did not fail on the expected check");
-    survived++;
-  } else console.log("  KILLED");
-  remove(copy);
-  copy = null;
 }
-console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
-process.exit(survived ? 1 : 0);
+
+(async () => {
+  // FORGE_TEST_JOBS: how many mutants run at once, as in test/run.js.
+  const jobs = Number(process.env.FORGE_TEST_JOBS) || Math.min(8, os.availableParallelism());
+  const queue = [...list];
+  await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) console.log((await runMutant(queue.shift())).join("\n")); }));
+  console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
+  process.exit(survived ? 1 : 0);
+})();

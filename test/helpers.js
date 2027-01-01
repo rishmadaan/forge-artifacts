@@ -162,9 +162,12 @@ function treeState(dir) {
 }
 
 // Start bin/forge in the background; waitFor resolves when its output matches
-// (and rejects after 20 s, so a pause point that never comes fails the test).
+// (and rejects after 60 s, so a pause point that never comes fails the test).
+// One held with FORGE_TEST_PAUSE stays held until resume(), or finish(), which
+// also waits for it to end: never for a fixed time, which a slow machine outruns.
 function start(store, args, opts = {}) {
-  const c = spawn(process.execPath, [FORGE, ...args], { cwd: opts.cwd || os.tmpdir(), env: env(store, opts.env) });
+  const go = path.join(tmp("resume"), "go");
+  const c = spawn(process.execPath, [FORGE, ...args], { cwd: opts.cwd || os.tmpdir(), env: env(store, { FORGE_TEST_RESUME: go, ...opts.env }) });
   let all = "";
   let out = "";
   const waiters = [];
@@ -174,11 +177,13 @@ function start(store, args, opts = {}) {
   let err = "";
   c.stderr.on("data", (d) => { err += d; });
   const closed = new Promise((r) => c.on("close", (status) => r({ status, all, out, err })));
+  const resume = () => fs.writeFileSync(go, "");
   return {
-    c, closed,
+    c, closed, resume,
+    finish: () => { resume(); return closed; },
     waitFor: (re) => new Promise((ok, bad) => {
       if (re.test(all)) return ok();
-      const t = setTimeout(() => bad(new Error("timed out waiting for " + re + "; output so far:\n" + all)), 20000);
+      const t = setTimeout(() => bad(new Error("timed out waiting for " + re + "; output so far:\n" + all)), 60000);
       waiters.push({ re, ok: () => { clearTimeout(t); ok(); } });
     }),
     // The process that runs the command under the lock: the one forge

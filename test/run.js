@@ -1,60 +1,79 @@
-// Runs every test/*.test.js; prints only FAIL lines and a count.
+// Runs every test/*.test.js, several at once; prints only FAIL lines and a count.
 //   node test/run.js
 // The browser tests (test/*.test.py: the Markdown export and dark mode) need
 // Python Playwright; they run when python3 can import playwright and are
 // reported as skipped otherwise, never silently.
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-
 const os = require("node:os");
+const { spawn, spawnSync } = require("node:child_process");
+
 const dir = __dirname;
 // Every test's scratch stores go in one folder, removed when the run ends.
 // Real path: on macOS the temp folder is under /var, a link to /private/var,
 // and forge prints real paths.
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "forge-run-")));
 process.on("exit", () => fs.rmSync(scratch, { recursive: true, force: true }));
-// The temp folder (TMPDIR on macOS and Linux, TEMP and TMP on Windows). On
-// Windows also a scratch home folder (Node reads USERPROFILE there) and a
-// scratch user PATH, so even a test that forgot to set its own never reaches
-// the real ones.
-const childEnv = { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch };
-if (process.platform === "win32") {
-  childEnv.USERPROFILE = childEnv.HOME = path.join(scratch, "home");
-  fs.mkdirSync(childEnv.HOME);
-  childEnv.FORGE_TEST_USER_PATH = path.join(scratch, "user-path.txt"); // lib/userpath.js: never the real user PATH
-}
 // FORGE_TEST_TAIL: how many lines of a failed file's output to print (15).
 const tail = Number(process.env.FORGE_TEST_TAIL || 15);
-const files = fs.readdirSync(dir).filter((f) => f.endsWith(".test.js")).sort();
+// FORGE_TEST_JOBS: how many files run at once (one per processor, 8 at most).
+const jobs = Number(process.env.FORGE_TEST_JOBS) || Math.min(8, os.availableParallelism());
+// FORGE_TEST_SHOW: a file whose whole output is printed even when it passes.
+const show = process.env.FORGE_TEST_SHOW;
+
+// The environment of one file: a temp folder of its own (TMPDIR on macOS and
+// Linux, TEMP and TMP on Windows). On Windows also a scratch home folder (Node
+// reads USERPROFILE there) and a scratch user PATH, so even a test that forgot
+// to set its own never reaches the real ones, nor those of a file beside it.
+function envFor(f) {
+  const own = path.join(scratch, String(files.indexOf(f)));
+  fs.mkdirSync(own);
+  const env = { ...process.env, TMPDIR: own, TEMP: own, TMP: own };
+  if (f.endsWith(".js")) env.FORGE_DEPLOY = "0";
+  if (process.platform === "win32") {
+    env.USERPROFILE = env.HOME = path.join(own, "home");
+    fs.mkdirSync(env.HOME);
+    env.FORGE_TEST_USER_PATH = path.join(own, "user-path.txt"); // lib/userpath.js: never the real user PATH
+  }
+  return env;
+}
+
+let files = fs.readdirSync(dir).filter((f) => /\.test\.(js|py)$/.test(f)).sort();
+if (files.some((f) => f.endsWith(".py")) && spawnSync("python3", ["-c", "import playwright"]).status !== 0) {
+  for (const f of files.filter((f) => f.endsWith(".py"))) console.log("SKIPPED " + f + " (python3 cannot import playwright)");
+  files = files.filter((f) => !f.endsWith(".py"));
+}
+
 let failed = 0;
-let ran = 0;
-for (const f of files) {
-  ran++;
-  const r = spawnSync(process.execPath, [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: { ...childEnv, FORGE_DEPLOY: "0" } });
-  const out = ((r.stdout || "") + (r.stderr || "")).trim();
-  // A file or check that cannot run on this operating system is said, not hidden.
-  for (const l of out.split("\n")) if (l.startsWith("SKIPPED ")) console.log(l + (l.startsWith("SKIPPED " + f) ? "" : " [" + f + "]"));
-  if (r.status !== 0) {
-    failed++;
-    console.log("FAIL " + f);
-    console.log(out.split("\n").slice(-tail).map((l) => "    " + l).join("\n"));
-  }
+function runFile(f) {
+  return new Promise((resolve) => {
+    const c = spawn(f.endsWith(".py") ? "python3" : process.execPath, [path.join(dir, f)], { timeout: 300000, env: envFor(f), stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    c.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    c.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    c.on("error", (e) => (stderr += e.message));
+    // Stopped at the time limit: a program it left running may hold the pipes open.
+    c.on("exit", (status, signal) => { if (signal) for (const o of [c.stdout, c.stderr]) o.destroy(); });
+    c.on("close", (status, signal) => {
+      const out = (stdout + stderr).trim();
+      // A file or check that cannot run on this operating system, or a browser
+      // that did not start, is said, not hidden.
+      for (const l of out.split("\n")) if (l.startsWith("SKIPPED ")) console.log(l + (l.startsWith("SKIPPED " + f) ? "" : " [" + f + "]"));
+      if (status !== 0) {
+        failed++;
+        console.log("FAIL " + f + (signal ? " (stopped: " + signal + ")" : ""));
+        console.log(out.split("\n").slice(-tail).map((l) => "    " + l).join("\n"));
+      } else if (f === show) console.log(out);
+      resolve();
+    });
+  });
 }
-const pyFiles = fs.readdirSync(dir).filter((f) => f.endsWith(".test.py")).sort();
-const probe = pyFiles.length ? spawnSync("python3", ["-c", "import playwright"], { encoding: "utf8" }) : null;
-for (const f of pyFiles) {
-  if (probe.status !== 0) { console.log("SKIPPED " + f + " (python3 cannot import playwright)"); continue; }
-  ran++;
-  const r = spawnSync("python3", [path.join(dir, f)], { encoding: "utf8", timeout: 300000, env: childEnv });
-  const out = ((r.stdout || "") + (r.stderr || "")).trim();
-  // A browser the test could not start is said, not hidden.
-  for (const l of out.split("\n")) if (l.startsWith("SKIPPED ")) console.log(l + " [" + f + "]");
-  if (r.status !== 0) {
-    failed++;
-    console.log("FAIL " + f);
-    console.log(out.split("\n").slice(-15).map((l) => "    " + l).join("\n"));
-  }
-}
-console.log("ran " + ran + " test files, " + failed + " failed");
-process.exit(failed ? 1 : 0);
+
+(async () => {
+  // The biggest files first, so a long one does not start last and run alone.
+  const queue = [...files].sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size);
+  await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await runFile(queue.shift()); }));
+  console.log("ran " + files.length + " test files, " + failed + " failed");
+  process.exit(failed ? 1 : 0);
+})();

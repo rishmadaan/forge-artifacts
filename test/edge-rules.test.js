@@ -291,10 +291,10 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     src.page("plan.html", "Plan", "p");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
     assert.strictEqual(run(a, ["share", "plan"]).status, 0);
-    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed:8000" } });
+    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed" } });
     await p.waitFor(/forge-test: paused at pushed/);
     assert.strictEqual(run(b, ["share", "plan"]).status, 0);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(r.all.includes("plan is public: another machine has since shared it; if the owner still wants it down, run: forge unshare plan"), r.all);
     const again = run(a, ["unshare", "plan"]);

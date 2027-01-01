@@ -27,10 +27,8 @@ jobs:
         env:
           FORGE_TEST_TAIL: "200"
           FORGE_TEST_KEEP_GOING: "1"
-      # The census's table: every command in SETUP, README and the skill, and each shell's verdict here.
-      - name: The command census, as a table
-        run: node test/census.test.js
-        env:
+          # The census's table too: every command in SETUP, README and the skill, and each shell's verdict here.
+          FORGE_TEST_SHOW: census.test.js
           FORGE_CENSUS_TABLE: "1"
       # The documented install, in bash, from a home folder with a space in
       # its path; then bash runs the command by its plain name. On Windows this

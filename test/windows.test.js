@@ -44,7 +44,7 @@ async function holdOpen(file, exclusive) {
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
     const head = git(store, ["rev-parse", "HEAD"]);
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:15000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(refused.status, 75, refused.all);
@@ -52,7 +52,7 @@ async function holdOpen(file, exclusive) {
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
     const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
     assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-    await a.closed;
+    await a.finish();
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "10" } });
     assert.strictEqual(b.status, 0, b.all);
     await new Promise((r) => setTimeout(r, 300)); // anything the killed writer could still do
@@ -195,13 +195,16 @@ async function holdOpen(file, exclusive) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:3000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
-    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir });
+    const waiting = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    await waiting.waitFor(/forge: waiting for another forge command on this store to finish/);
+    a.resume();
+    const b = await waiting.closed;
     assert.strictEqual(b.status, 0, b.all);
     assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\n"), b.err);
     assert.ok(!/pid \d/.test(b.err), "no holder is named:\n" + b.err);
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });

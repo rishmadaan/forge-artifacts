@@ -78,11 +78,11 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:8000" } });
+    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
     await p.waitFor(/forge-test: paused at pushed/);
     const s = run(b, ["share", "plan"], { env: H });
     assert.strictEqual(s.status, 0, s.all);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.ok(!/already|is public/.test(r.all), r.all);
     const slug = manifest(b).deliverables.plan.slug;
     assert.deepStrictEqual(fs.readdirSync(path.join(b, "public", "d", slug)).sort(), ["index.html", "v2", "versions"], "v1 stayed off the link site");
@@ -95,7 +95,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:8000" } });
+    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
     await p.waitFor(/forge-test: paused at pushed/);
     assert.strictEqual(run(b, ["share", "plan"], { env: H }).status, 0);
     // The other machine then puts v1 back on the link site with plain git.
@@ -108,7 +108,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     git(b, ["add", "-A"]);
     git(b, ["commit", "-q", "-m", "v1 public again"]);
     git(b, ["push", "-q", "origin", "HEAD"]);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.ok(!/already|confirmed not to serve/.test(r.all), r.all);
     assert.match(r.out, /^plan v1 is public/m);
   });
@@ -119,12 +119,12 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     src.page("plan.html", "Plan", "p1");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "pushed:8000" } });
+    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
     await p.waitFor(/forge-test: paused at pushed/);
     src.page("plan.html", "Plan", "p3");
     const s = run(b, ["publish", "plan.html"], { cwd: src.dir, env: H });
     assert.match(s.out, /^published plan v3/m, s.all);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.match(r.out, /^published plan v2 \(private\)$/m, r.all);
     assert.match(r.out, /another machine has since published v3; the stable link shows v3/);
   });
@@ -185,10 +185,10 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     host.mode(a, "readback-fail");
     src.page("plan.html", "Plan", "p");
     // A commit made here while the publish runs: this copy cannot fast-forward past it.
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:4000" } });
+    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await p.waitFor(/paused at fast-forward/);
     git(a, ["commit", "-q", "--allow-empty", "-m", "a commit only this machine has"]);
-    const r = await p.closed;
+    const r = await p.finish();
     host.mode(a, null);
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(!/private link works/.test(r.all), r.all);
@@ -201,7 +201,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     src.page("plan.html", "Plan", "p");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
     const sent = git(a, ["rev-parse", "HEAD"]);
-    const p = start(a, ["deploy"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:8000" } });
+    const p = start(a, ["deploy"], { env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
     await p.waitFor(/forge-test: paused at deployed/);
     git(b, ["pull", "-q", "--ff-only"]);
     fs.mkdirSync(path.join(b, "public", "d", "orphan000000"), { recursive: true });
@@ -210,7 +210,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     git(b, ["commit", "-qm", "a commit that fails the check"]);
     git(b, ["push", "-q"]);
     const bad = git(b, ["rev-parse", "HEAD"]);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(!/Nothing was deployed/.test(r.all), r.all);
     assert.ok(r.err.includes(sent.slice(0, 12)), "names the uploaded commit: " + r.err);
@@ -363,18 +363,18 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     src.page("plan.html", "Plan", "p");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
     assert.strictEqual(run(a, ["share", "plan"]).status, 0);
-    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed:8000" } });
+    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed" } });
     await p.waitFor(/forge-test: paused at pushed/);
     process.kill(p.holder(), "SIGKILL");
-    await p.closed;
+    await p.finish();
     const rec = run(a, ["recover"]);
     assert.strictEqual(rec.status, 0, rec.all);
     assert.match(rec.out, /the change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)/);
     src.page("other.html", "Other", "o");
-    const q = start(a, ["publish", "other.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
+    const q = start(a, ["publish", "other.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await q.waitFor(/forge-test: paused at before/);
     process.kill(q.holder(), "SIGKILL");
-    await q.closed;
+    await q.finish();
     const rec2 = run(a, ["recover"]);
     assert.strictEqual(rec2.status, 0, rec2.all);
     assert.match(rec2.out, /nothing was committed in it/);

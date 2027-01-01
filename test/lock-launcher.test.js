@@ -107,7 +107,7 @@ function perlRecorder() {
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
     const SECRETISH = "zq9-distinctive-argument";
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:6000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const holder = a.holder();
     const b = start(store, ["publish", "bravo.html", "--name", SECRETISH], { cwd: src.dir });
@@ -120,7 +120,7 @@ function perlRecorder() {
     assert.ok(!c.err.includes(SECRETISH), "a waiting command's argument is printed:\n" + c.err);
     assert.ok(!/bin\/forge|alpha\.html|bravo\.html/.test(c.err.split("processes with the store lock file open:")[1] || ""), "a command line is printed:\n" + c.err);
     assert.ok(!/MainThread/.test(c.err), c.err);
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.strictEqual((await b.closed).status, 0);
   });
 
