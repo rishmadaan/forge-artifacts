@@ -86,7 +86,8 @@ machine's copy catch up). The exit code and the words come from that record.
 Result lines are built last, from the manifest at the final commit, so
 when another machine changed the same page meanwhile they say so in plain
 words (for example `shared plan, but another machine has since taken it down:
-plan is private now, so there is no public link`). Output of `publish`, in
+plan is private now, so there is no public link`; while the link site is not
+confirmed, `its public link may still work until forge deploy succeeds`). Output of `publish`, in
 order: the result line (`published <name> vN (private)`, `(shared)`, or
 `unchanged ...`), `public: <link>` when shared and the link
 site was confirmed to show it, `private: <link>`, for a shared page with

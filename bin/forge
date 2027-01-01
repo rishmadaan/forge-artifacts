@@ -683,7 +683,7 @@ function cmdShare(root, args) {
     const { name: now, d } = bySlug(m, r.slug);
     const u = urls(config, d);
     if (d.visibility !== "shared") {
-      return { lines: ["shared " + name + ", but another machine has since taken it down: " + now + " is private now, so there is no public link", ...renamedNote(name, now), "private: " + u.priv], priv: u.priv };
+      return { lines: ["shared " + name + ", but another machine has since taken it down: " + (siteOk ? now + " is private now, so there is no public link" : "its public link may still work until " + CMD + " deploy succeeds"), ...renamedNote(name, now), "private: " + u.priv], priv: u.priv };
     }
     return {
       lines: [
@@ -713,7 +713,7 @@ function cmdUnshare(root, args) {
   }
   if (!name) die("usage: " + CMD + " unshare <name> [--version N]");
   const t = transaction(root, (ws) => core.unshare(needHost(ws, "unshare"), name, { version }),
-    (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already off the link site" : ""));
+    (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already taken down" : ""));
   const r = t.result;
   let raced = null; // the take-down asked for is not what holds at the end
   finish(root, t, (m, siteOk, config) => {

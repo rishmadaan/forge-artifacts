@@ -257,6 +257,28 @@ const lines = (r) => r.out.trim().split("\n");
     });
   });
 
+  await check("with the link site not confirmed, a repeated take-down of v1, and a share another machine undid, never say the link site lacks it", async () => {
+    const { a, b } = twoMachines(() => host.store());
+    const p = await page(a, 2);
+    await forge(a, "unshare", "proposal", "--version", "1");
+    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:15000" } });
+    await s.waitFor(/forge-test: paused at pushed/);
+    ok(await runAsync(b, ["unshare", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
+    host.mode(a, "readback-fail");
+    let r = await s.closed;
+    assert.strictEqual(r.status, 3, r.all);
+    assert.match(r.out, /^shared proposal, but another machine has since taken it down: its public link may still work until forge deploy succeeds$/m);
+    assert.ok(!/is private now|no public link/.test(r.all), r.all);
+    host.mode(a, null);
+    await forge(a, "share", "proposal");
+    host.mode(a, "readback-fail");
+    r = await fails(3, a, "unshare", "proposal", "--version", "1");
+    assert.ok(!/off the link site|confirmed not to serve/.test(r.all), "v1 is not known to be off the link site: " + r.all);
+    assert.match(r.err, /\/v1\/ may STILL WORK until forge deploy succeeds/);
+    host.mode(a, null);
+    isPrivate(p, 1, "after both");
+  });
+
   host.stop();
   done();
 })().catch((e) => {
