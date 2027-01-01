@@ -28,13 +28,15 @@ jobs:
         run: |
           git config --global user.name "Forge CI"
           git config --global user.email "ci@example.invalid"
-      # The scratch folders go on the runner's work disk (RUNNER_TEMP): on Windows
-      # that is D:, several times faster than C:, where TEMP is.
+      # The tests' scratch folders go on the runner's work disk, D:, which is
+      # faster than C:, where TEMP is.
+      - name: Scratch folders on the faster disk (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Test
         run: node test/run.js
         env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
           FORGE_TEST_SHARD: ${{ matrix.shard }}
           FORGE_TEST_TAIL: "200"
           FORGE_TEST_KEEP_GOING: "1"
@@ -467,9 +469,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The tests' scratch folders go on the runner's work disk, D:, which is
+      # faster than C:, where TEMP is.
+      - name: Scratch folders on the faster disk (Windows)
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Windows guard mutants
         run: node test/mutate.js --windows
         env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
           FORGE_TEST_SHARD: ${{ matrix.shard }}
