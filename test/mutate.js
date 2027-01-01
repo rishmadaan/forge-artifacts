@@ -2238,8 +2238,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "  } else if (ws.config.host) console.log(\"dry run (FORGE_DEPLOY=0): the link site was not read\");",
     replace: "  }",
-    test: "dry-run.test.js",
-    expect: /forge check in a dry run/,
+    test: "cli.test.js",
+    expect: /folder with an image: publish, update, share/,
   },
   {
     id: "host-dry-run-line",

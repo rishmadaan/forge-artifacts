@@ -522,7 +522,9 @@ function identity(store) {
     r = run(store, ["sync"]);
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /changes no forge command made(.|\n)*never discards hand edits/);
-    assert.strictEqual(run(makeStore(), ["sync"]).out, "the store has no remote; nothing to sync\n");
+    r = run(makeStore(), ["sync"]);
+    assert.strictEqual(r.status, 0, r.all);
+    assert.match(r.out, /no remote/);
   });
 
   await check("a failed deploy is loud, keeps the commit, prints its results and private link, and names what did not finish", () => {

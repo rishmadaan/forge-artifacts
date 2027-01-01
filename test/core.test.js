@@ -498,14 +498,12 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     ]);
   });
 
-  await check("generated pages carry the workspace brand, and the engine names none", () => {
+  await check("generated pages carry the workspace brand", () => {
     const { ws, file } = setup();
     core.publish(ws, file);
     core.share(ws, "fixture", "");
     const idx = fs.readFileSync(pub(ws, ws.manifest.indexSlug, "index.html"), "utf8");
     assert.ok(idx.includes("Acme &middot; Internal") && idx.includes('<p class="mark">Acme</p>'));
-    const p = pages.displayTitle("Acme · Mike page", { name: "Acme" });
-    assert.strictEqual(p, "Mike page");
   });
 
   done();

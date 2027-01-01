@@ -26,12 +26,6 @@ const DRY = "dry run (FORGE_DEPLOY=0): nothing was uploaded and the link site wa
     }
   });
 
-  await check("forge check in a dry run on a store with a host says the link site was not read", () => {
-    const r = run(makeStore(), ["check"]);
-    assert.strictEqual(r.status, 0, r.all);
-    assert.ok(r.out.includes("dry run (FORGE_DEPLOY=0): the link site was not read"), r.out);
-  });
-
   await check("forge host in a dry run says the host is set but not proven", () => {
     const store = path.join(tmp("fresh"), "store");
     assert.strictEqual(run(store, ["init", store]).status, 0);

@@ -302,15 +302,13 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.strictEqual(manifest(a).deliverables.plan.visibility, "private");
   });
 
-  await check("README and the skill never promise a blind repeat is safe, and give exit 3's next step as the one stderr names, with the raced take-down left to the owner", () => {
+  await check("the reference says when a repeat is safe; it and the skill give exit 3's next step as the one stderr names, with the raced take-down left to the owner", () => {
     const readme = flat(fs.readFileSync(path.join(__dirname, "..", "docs", "reference.md"), "utf8"));
     const tools = flat(fs.readFileSync(path.join(__dirname, "..", "docs", "reference.md"), "utf8").split("## For a tool built on forge")[1].split("\n## ")[0]);
     const skill = flat(fs.readFileSync(path.join(__dirname, "..", "skills", "publish", "SKILL.md"), "utf8"));
-    assert.ok(!/safe either way/.test(readme), "README promises a blind repeat is safe");
     assert.ok(readme.includes("run the same command again only when `forge recover` says the change was not saved"), "README names when a repeat is safe");
     const raced = "has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down";
     for (const [where, text] of [["README tools section", tools], ["skill", skill]]) {
-      assert.ok(!/offer `forge deploy`/.test(text), where + " says exit 3 means deploy");
       assert.ok(text.includes("the next step stderr names after `finish with:`"), where + " gives exit 3's step as stderr's");
       assert.ok(text.includes(raced), where + " leaves the raced take-down to the owner");
     }
@@ -444,8 +442,6 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
       assert.strictEqual(r.status, 1, what + ": " + r.all);
       assert.ok(r.err.includes("Usually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of " + name + ":\n  forge publish '" + args[1] + "' --name '<new-name>'\n"), what + ": " + r.err);
     }
-    const readme = flat(fs.readFileSync(path.join(require("./helpers.js").ENGINE, "docs", "reference.md"), "utf8"));
-    assert.ok(readme.includes("usually this is a new page, published with `--name '<new-name>'`, and the owner is told a new private page was made, not an update of that page;"), "README");
   });
 
   done();

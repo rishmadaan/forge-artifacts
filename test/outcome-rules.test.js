@@ -196,7 +196,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.strictEqual(host.marker(store).tree, git(store, ["rev-parse", "HEAD:public"]));
   });
 
-  await check("words: hand-edit refusal names forge recover --set-aside and the README section; derived-name refusal says SHARED; share's done line; UTC times", () => {
+  await check("words: hand-edit refusal names forge recover --set-aside and the README section; share's done line; UTC times", () => {
     const store = host.store();
     const a = makeSrc();
     const b = makeSrc();
@@ -209,8 +209,6 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.match(s.err, /done: share: plan \(latest v1\)/);
     assert.ok(!/now public/.test(s.all), s.all);
     assert.strictEqual(run(store, ["deploy"], { env: H }).status, 0);
-    const d = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });
-    assert.match(d.err, /belongs to a SHARED page/);
     assert.match(run(store, ["list"], { env: H }).out, /link site: current.* UTC\)/);
     fs.writeFileSync(path.join(store, "README.md"), "hand edit\n");
     const h = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });

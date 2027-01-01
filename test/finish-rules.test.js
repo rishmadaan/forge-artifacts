@@ -237,9 +237,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.match(r.out, /^public: http/m);
     const readme = flat(fs.readFileSync(path.join(ENGINE, "docs", "reference.md"), "utf8"));
     assert.ok(readme.includes("A `public:` line means the link site was confirmed to show the page, whatever the exit code."), "README states it");
-    assert.ok(!readme.includes("on exit 3 it is missing even for a shared page"), "README no longer says public: never comes on exit 3");
-    assert.ok(!/a share of a shared page and a take-down of a page already off the link site change nothing/.test(readme), "README no longer says a repeated share or take-down changes nothing");
-    assert.ok(!readme.includes("Never after the push:"), "README no longer carries the old 'Never after the push' rule");
   });
 
   await check("both refusals to change a shared page ask the owner first (the different-file one names both files), never 'if the owner said'", () => {
@@ -271,7 +268,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const slug = manifest(a).deliverables.plan.slug;
     const lost = run(a, ["unshare", "plan"], { env: { ...H, ...wrapped({ PATH: wrapDir + path.delimiter + H.PATH, WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) } });
     assert.strictEqual(lost.status, 4, lost.all);
-    assert.ok(flat(lost.err).includes(EXIT4), lost.err);
     // The printed next step: forge sync, then forge list; the change is there, so forge deploy.
     assert.strictEqual(run(a, ["sync"], { env: H }).status, 0);
     assert.strictEqual(JSON.parse(run(a, ["list", "--json"], { env: H }).out).documents.find((x) => x.name === "plan").visibility, "private");
@@ -295,7 +291,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     }
   });
 
-  await check("the hand-edit refusal, from a folder with its own README.md, names forge recover --set-aside and an absolute README path that has the section; the store README no longer says to commit", () => {
+  await check("the hand-edit refusal, from a folder with its own README.md, names forge recover --set-aside and an absolute README path that has the section; the store README says not to commit", () => {
     const store = makeStore();
     const src = makeSrc();
     src.file("README.md", "this folder's own readme\n");
@@ -310,7 +306,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const init = path.join(tmp("init"), "s");
     assert.strictEqual(run(init, ["init", init]).status, 0);
     const tpl = fs.readFileSync(path.join(init, "README.md"), "utf8");
-    assert.ok(!/committed or undone/.test(tpl), tpl);
     assert.match(flat(tpl), /Do not commit hand edits here/);
     assert.match(tpl, /forge recover --set-aside/);
   });

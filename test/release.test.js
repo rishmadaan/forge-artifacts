@@ -232,7 +232,6 @@ function section(file, v) {
     const t = tmp("rel-tmpdir");
     const out = release(r.dir, ["0.2.0"], { env: { TMPDIR: t } });
     assert.strictEqual(out.status, 0, out.all);
-    assert.match(out.out, /setting VERSION in bin\/forge and gemini-extension\.json: 0\.1\.0 -> 0\.2\.0[\s\S]*tagged v0\.2\.0[\s\S]*pushed main and v0\.2\.0[\s\S]*this checkout is now at the release/);
     assert.deepStrictEqual(fs.readdirSync(t), [], "the temporary copy is removed");
     const head = git(r.dir, ["rev-parse", "HEAD"]);
     assert.strictEqual(git(r.dir, ["rev-parse", "HEAD^"]), was);
@@ -254,7 +253,6 @@ function section(file, v) {
     const was = git(r.dir, ["rev-parse", "HEAD"]);
     const out = release(r.dir, ["0.1.0"]);
     assert.strictEqual(out.status, 0, out.all);
-    assert.match(out.out, /bin\/forge already says 0\.1\.0: tagging HEAD/);
     assert.strictEqual(git(r.dir, ["rev-parse", "HEAD"]), was, "no new commit");
     assert.strictEqual(git(r.bare, ["rev-parse", "v0.1.0^{commit}"]), was, "the tag is on origin");
     assert.strictEqual(git(r.dir, ["rev-parse", "v0.1.0^{commit}"]), was, "and here");

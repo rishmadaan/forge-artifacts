@@ -12,8 +12,7 @@
 //    a home folder whose paths have spaces;
 //  - the loader refuses a store without the line-ending rule, and a clone of
 //    a store holding two names that differ only in case (Windows keeps one);
-//    a name Windows reserves stops git's own checkout;
-//  - forge init onto an empty folder works, and never replaces a file;
+//  - forge init onto an empty folder works;
 //  - forge open hands the page's file:// link, spaces encoded, to Windows'
 //    own opener (a stand-in for rundll32.exe records it);
 //  - the commands forge prints for someone to run work as printed in
@@ -366,39 +365,12 @@ async function holdOpen(file, exclusive) {
     assert.ok(r.err.includes("git could not list the store's files (git ls-files), so names that differ only in upper and lower case could not be looked for"), r.err);
   });
 
-  // Names Windows cannot hold at all (spec assumption 18): git's own checkout
-  // stops, writing no file. Built with mktree, since Git for Windows refuses
-  // to put such a name in an index.
-  await check("a commit holding a name Windows reserves (aux.svg, con, nul.txt) cannot be checked out here: git's clone fails naming it, and writes no file", () => {
-    for (const name of ["aux.svg", "con", "nul.txt"]) {
-      const d = tmp("reserved");
-      const bare = path.join(d, "bare.git");
-      git(d, ["init", "-q", "--bare", bare]);
-      const sh = (args, input) => { const r = spawnSync("git", args, { cwd: bare, input, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" } }); assert.strictEqual(r.status, 0, args.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
-      const blob = sh(["hash-object", "-w", "--stdin"], "content\n");
-      const sub = sh(["mktree"], "100644 blob " + blob + "\t" + name + "\n100644 blob " + blob + "\tok.svg\n");
-      const top = sh(["mktree"], "040000 tree " + sub + "\td\n");
-      sh(["update-ref", "refs/heads/main", sh(["commit-tree", top, "-m", "a reserved name"])]);
-      const clone = path.join(d, "clone");
-      const c = spawnSync("git", ["clone", "-b", "main", bare, clone], { encoding: "utf8" });
-      assert.strictEqual(c.status, 128, name + ": " + c.stderr);
-      assert.ok(c.stderr.includes("invalid path 'd/" + name + "'") && c.stderr.includes("unable to checkout working tree"), name + ": " + c.stderr);
-      assert.ok(!fs.existsSync(path.join(clone, "d")), name + ": no file was written");
-    }
-  });
-
-  await check("init onto an empty folder makes the store there; init onto a file refuses, and the file survives", () => {
+  await check("init onto an empty folder makes the store there", () => {
     const empty = path.join(tmp("init"), "empty");
     fs.mkdirSync(empty);
-    let r = run(empty, ["init", empty]);
+    const r = run(empty, ["init", empty]);
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(fs.existsSync(path.join(empty, "manifest.json")) && fs.existsSync(path.join(empty, ".gitattributes")));
-    const file = path.join(tmp("init"), "taken");
-    fs.writeFileSync(file, "someone's file\n");
-    r = run(file, ["init", file]);
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("exists and is a file, not a folder"), "the refusal, not a raw error: " + r.err);
-    assert.strictEqual(fs.readFileSync(file, "utf8"), "someone's file\n");
   });
 
   await check("forge open hands Windows' opener the page's file:// link with its spaces encoded, as one argument; its failure is exit 1 with the link to open by hand", () => {

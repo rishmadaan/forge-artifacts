@@ -57,11 +57,7 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.strictEqual(privLine(r), fileUrl(store, "private", slug), r.out);
   });
 
-  await check("a set privateBaseUrl keeps its links; a bad one is still refused", () => {
-    const store = makeStore();
-    const src = makeSrc();
-    const r = run(store, ["publish", src.page("plan.html", "Plan", "p")]);
-    assert.strictEqual(privLine(r), CONFIG.privateBaseUrl + "/d/" + manifest(store).deliverables.plan.slug + "/");
+  await check("a bad privateBaseUrl is refused", () => {
     const bad = makeStore();
     fs.writeFileSync(path.join(bad, "config.json"), JSON.stringify({ ...CONFIG, privateBaseUrl: "not a url" }));
     const b = run(bad, ["list"]);

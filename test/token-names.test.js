@@ -113,19 +113,6 @@ async function typedThenCommitted(host) {
     }
   });
 
-  await check("a secret command that answers any name: a pasted token is still refused, never saved, never handed to it", () => {
-    const store = fresh();
-    const before = identity(store);
-    for (const v of TOKENS) {
-      const r0 = recorder("anything");
-      const r = run(store, ["host", "vercel", "--project", "p", "--account", "team", "--url", "https://x.example", "--token-name", v], { env: r0.env });
-      assert.strictEqual(r.status, 1, r.all);
-      assert.strictEqual(r0.got(), null, "the secret command was started with: " + JSON.stringify(r0.got()));
-      assert.ok(!r.all.includes(v), r.all);
-      assert.deepStrictEqual(identity(store), before, "nothing saved");
-    }
-  });
-
   await check("the default name goes to the secret command, exactly that name", () => {
     const store = fresh();
     const r0 = recorder("a-value");

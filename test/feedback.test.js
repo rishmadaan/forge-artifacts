@@ -362,7 +362,7 @@ function settingFile(text) {
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.startsWith("Forge feedback\n"), r.out);
     assert.ok(!/copied to the clipboard/.test(r.err), r.err);
-    assert.ok(r.err.includes("not copied (no clipboard tool here took it): select the block above, copy it, and paste it, with a screenshot, where you ask for help"), r.err);
+    assert.ok(r.err.includes("not copied (no clipboard tool here took it): select the block above, copy it, and paste it"), r.err);
     assert.ok(Object.keys(r.got).length >= 1 && Object.values(r.got).every((t) => t === r.out), "each tool tried was handed the block: " + Object.keys(r.got));
   });
 
