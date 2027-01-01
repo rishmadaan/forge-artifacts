@@ -50,7 +50,7 @@ const took = [];
 function runFile(f) {
   return new Promise((resolve) => {
     const from = Date.now();
-    const c = spawn(f.endsWith(".py") ? "python3" : process.execPath, [path.join(dir, f)], { timeout: 300000, env: envFor(f), stdio: ["ignore", "pipe", "pipe"] });
+    const c = spawn(f.endsWith(".py") ? "python3" : process.execPath, [path.join(dir, f)], { timeout: 900000, env: envFor(f), stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     c.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));

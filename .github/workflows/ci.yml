@@ -28,9 +28,13 @@ jobs:
         run: |
           git config --global user.name "Forge CI"
           git config --global user.email "ci@example.invalid"
+      # The scratch folders go on the runner's work disk (RUNNER_TEMP): on Windows
+      # that is D:, several times faster than C:, where TEMP is.
       - name: Test
         run: node test/run.js
         env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
           FORGE_TEST_SHARD: ${{ matrix.shard }}
           FORGE_TEST_TAIL: "200"
           FORGE_TEST_KEEP_GOING: "1"
@@ -466,4 +470,6 @@ jobs:
       - name: Windows guard mutants
         run: node test/mutate.js --windows
         env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
           FORGE_TEST_SHARD: ${{ matrix.shard }}

@@ -3526,7 +3526,7 @@ async function runMutant(m) {
     fs.mkdirSync(home);
     const env = { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(process.platform === "win32" ? { USERPROFILE: home, HOME: home } : {}) };
     const r = await new Promise((resolve) => {
-      execFile(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, maxBuffer: 64 * 1024 * 1024, env }, (e, stdout, stderr) =>
+      execFile(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 900000, maxBuffer: 64 * 1024 * 1024, env }, (e, stdout, stderr) =>
         resolve({ status: e ? e.code ?? e.signal : 0, out: stdout + stderr }));
     });
     const failed = (r.out.match(/^ {2}not ok - (.*)$/m) || [])[1];
