@@ -15,7 +15,7 @@ const { check, suite, run, git, twoMachines, makeSrc, tmp, tempEnv, treeState, G
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: GIT_ENV.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" });
 const g = require("../lib/git.js");
 
-const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
+const tempCopies = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
 
 suite(async () => {
   await check("an interrupted change recover cannot check is kept, folder and all, through the stray sweep; once the remote answers, recover removes it", async () => {
@@ -24,7 +24,7 @@ suite(async () => {
     const p = await pausedAt("after-commit", a, ["publish", "plan.html"], { cwd: src.dir });
     process.kill(p.holder(), "SIGKILL");
     await p.finish();
-    const left = worktrees(a);
+    const left = tempCopies(a);
     assert.strictEqual(left.length, 1, "one temporary copy left");
     const folder = path.dirname(left[0]);
     assert.ok(fs.existsSync(folder), folder);
@@ -35,7 +35,7 @@ suite(async () => {
     assert.match(r.out, /^kept a temporary copy of the store from an interrupted forge command \(commit [0-9a-f]{12}: publish: plan v1 \(private\)\)/m, r.all);
     assert.ok(!/removed a temporary folder/.test(r.out), "the kept folder was swept as a stray:\n" + r.out);
     assert.ok(fs.existsSync(path.join(folder, "store", "manifest.json")), "the kept copy is still there, whole");
-    assert.deepStrictEqual(worktrees(a).length, 1, "git still lists it");
+    assert.deepStrictEqual(tempCopies(a).length, 1, "git still lists it");
     fs.renameSync(away, bare);
     r = run(a, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);

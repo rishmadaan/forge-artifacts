@@ -9,7 +9,7 @@ const { check, suite, run, git, makeStore, makeSrc, manifest, twoMachines, ident
 const { startFakeHost } = require("./fakehost.js");
 
 const publicTree = (store) => git(store, ["rev-parse", "HEAD:public"]);
-const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, [d.visibility, d.versions.map((v) => v.n)]]));
+const docStates = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, [d.visibility, d.versions.map((v) => v.n)]]));
 
 suite(async () => {
   const host = await startFakeHost();
@@ -100,7 +100,7 @@ suite(async () => {
     assert.match(r.err, /another machine changed plan while this command ran/);
     assert.ok(!Object.keys(host.live(a)).some((f) => f.includes(slug)), "the link site lacks the page");
     assert.strictEqual(run(a, ["sync"], { env: H }).status, 0);
-    assert.strictEqual(docs(a).plan[0], "private");
+    assert.strictEqual(docStates(a).plan[0], "private");
   });
 
   await check("a repeated command after a failed deploy finishes the pending upload", () => {
@@ -174,7 +174,7 @@ suite(async () => {
     const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.strictEqual(git(a, ["rev-parse", "HEAD"]), git(bare, ["rev-parse", "HEAD"]), "A's copy is the remote's head");
-    assert.deepStrictEqual(docs(a), { bravo: ["private", [1]], alpha: ["private", [1]] });
+    assert.deepStrictEqual(docStates(a), { bravo: ["private", [1]], alpha: ["private", [1]] });
     fs.renameSync(bare, bare + ".away");
     const before = identity(a);
     const u = run(a, ["publish", "charlie.html"], { cwd: src.dir, env: H });
@@ -187,7 +187,7 @@ suite(async () => {
     assert.strictEqual(run(b, ["publish", "delta.html"], { cwd: src.dir, env: H }).status, 0);
     const back = run(a, ["publish", "charlie.html"], { cwd: src.dir, env: H });
     assert.strictEqual(back.status, 0, back.all);
-    assert.deepStrictEqual(Object.keys(docs(a)).sort(), ["alpha", "bravo", "charlie", "delta"]);
+    assert.deepStrictEqual(Object.keys(docStates(a)).sort(), ["alpha", "bravo", "charlie", "delta"]);
   });
 
   await check("with no remote, a change this copy cannot take is refused, never printed as published", async () => {
@@ -257,7 +257,7 @@ suite(async () => {
       assert.strictEqual(fs.readFileSync(path.join(store, "private", "d", slug, "extra.txt"), "utf8"), "HAND ADDED");
       if (args[0] !== "recover") assert.strictEqual(r.status, 1);
     }
-    assert.deepStrictEqual(Object.keys(docs(store)), ["plan"]);
+    assert.deepStrictEqual(Object.keys(docStates(store)), ["plan"]);
     // recover runs even when the hand edit breaks the store's own files
     fs.writeFileSync(path.join(store, "manifest.json"), '{"torn');
     const r = run(store, ["recover"], { env: H });

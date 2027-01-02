@@ -14,7 +14,7 @@ const path = require("node:path");
 const { check, suite, run, git, makeSrc, fresh, recorder } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), config: fs.readFileSync(path.join(store, "config.json"), "utf8") });
+const configState = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), config: fs.readFileSync(path.join(store, "config.json"), "utf8") });
 // Shapes of real tokens: a Netlify personal token (nfp_ and mixed letters and
 // digits), a 24-character mixed string (Vercel's shape), a 40-character mixed
 // string (Cloudflare's shape).
@@ -23,7 +23,7 @@ const TOKENS = ["nfp_Xk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0GaK2eU", "aB3dE5gH7jK9mN1pQ3s
 suite(async () => {
   await check("a token pasted as --token-name never reaches the secret command: exit 1, nothing saved, the value in neither stream, and the refusal says to revoke it", () => {
     const store = fresh();
-    const before = identity(store);
+    const before = configState(store);
     for (const [v, name, kind, ...account] of [[TOKENS[0], "FORGE_NETLIFY_TOKEN", "netlify"], [TOKENS[1], "FORGE_VERCEL_TOKEN", "vercel", "--account", "team"], [TOKENS[2], "FORGE_CLOUDFLARE_TOKEN", "cloudflare-pages", "--account", "acct"]]) {
       const r0 = recorder();
       const r = run(store, ["host", kind, "--project", "p", ...account, "--url", "https://x.example", "--token-name", v], { env: r0.env });
@@ -33,20 +33,20 @@ suite(async () => {
       assert.match(r.err, /looked up in the environment only/);
       assert.match(r.err, /[Ii]f what you typed as --token-name was the token itself, it is now in your shell history \(and in any chat or log it was typed into\): revoke it and create a new one/);
       assert.ok(r.err.includes(name), "names the default name to store it under:\n" + r.err);
-      assert.deepStrictEqual(identity(store), before, "nothing saved");
+      assert.deepStrictEqual(configState(store), before, "nothing saved");
     }
   });
 
   await check("a token that fails the name pattern (a dash, a leading digit) gets the same revoke sentence; the value is in neither stream; nothing saved", () => {
     const store = fresh();
-    const before = identity(store);
+    const before = configState(store);
     for (const v of ["Zx9-Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBa9Zy8", "7c1a9f0e2b8d4c6a5e3f1b9d7c5a3e1f", "cf-9a8b7c6d5e4f3a2b1c0d"]) {
       const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", v]);
       assert.strictEqual(r.status, 1, r.all);
       assert.match(r.err, /--token-name must be the NAME the token is kept under/);
       assert.ok(r.err.includes("If what you typed as --token-name was the token itself, it is now in your shell history (and in any chat or log it was typed into): revoke it and create a new one."), "the revoke sentence:\n" + r.err);
       assert.ok(!r.out.includes(v) && !r.err.includes(v), "the value is printed:\n" + r.all);
-      assert.deepStrictEqual(identity(store), before, "nothing saved");
+      assert.deepStrictEqual(configState(store), before, "nothing saved");
     }
   });
 
@@ -94,11 +94,11 @@ suite(async () => {
   await check("each host has a default token name, so --token-name is optional; an unset default is refused, naming it", () => {
     for (const [kind, extra, name, host] of [["netlify", [], "FORGE_NETLIFY_TOKEN", "Netlify"], ["vercel", ["--account", "team"], "FORGE_VERCEL_TOKEN", "Vercel"], ["cloudflare-pages", ["--account", "acct"], "FORGE_CLOUDFLARE_TOKEN", "Cloudflare Pages"]]) {
       const store = fresh();
-      const before = identity(store);
+      const before = configState(store);
       let r = run(store, ["host", kind, "--project", "p", ...extra, "--url", "https://x.example"]);
       assert.strictEqual(r.status, 1, kind + ": " + r.all);
       assert.ok(r.err.includes("the token name " + name + " (the default for " + host + ") resolves to no secret"), kind + ": " + r.err);
-      assert.deepStrictEqual(identity(store), before);
+      assert.deepStrictEqual(configState(store), before);
       r = run(store, ["host", kind, "--project", "p", ...extra, "--url", "https://x.example"], { env: { [name]: TOKENS[1] } });
       assert.strictEqual(r.status, 0, kind + ": " + r.all);
       assert.strictEqual(JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8")).host.tokenSecret, name);
