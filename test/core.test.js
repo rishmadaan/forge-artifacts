@@ -430,14 +430,17 @@ suite(async () => {
   await check("privacy check: a private page's pages copied into a shared page are named, even under a shared title", () => {
     const { ws, src } = setup();
     // A private folder page with a second page and a logo, and a private
-    // single page whose title a shared page also uses (so the title check is
-    // skipped for it).
+    // single page and a folder page whose title a shared page also uses (so the
+    // title check is skipped for them, and only the recorded source is left).
     src.page("secret/index.html", "Secret Deck", "x");
     src.page("secret/notes.html", "Speaker notes", "the private notes");
     src.file("secret/logo.png", "HOUSE-LOGO-BYTES");
     core.publish(ws, path.join(src.dir, "secret"));
     const budgetSrc = src.page("budget.html", "Quarterly Budget", "the private numbers");
     core.publish(ws, budgetSrc);
+    const boardSrc = src.page("board/index.html", "Quarterly Budget", "the private board");
+    src.file("board/chart.png", "CHART");
+    core.publish(ws, path.join(src.dir, "board"));
     src.page("pubdeck/index.html", "Quarterly Budget", "public deck");
     src.file("pubdeck/logo.png", "HOUSE-LOGO-BYTES");
     core.publish(ws, path.join(src.dir, "pubdeck"));
@@ -445,11 +448,14 @@ suite(async () => {
     assert.deepStrictEqual(core.check(ws), [], "a logo used by a private and a shared page is not a leak, nor a private title a shared page already uses (a clean copy under a new --name)");
     fs.copyFileSync(path.join(src.dir, "secret", "notes.html"), path.join(src.dir, "pubdeck", "notes.html"));
     fs.copyFileSync(budgetSrc, path.join(src.dir, "pubdeck", "budget-copy.html"));
+    fs.copyFileSync(boardSrc, path.join(src.dir, "pubdeck", "board-copy.html"));
     const v2 = core.publish(ws, path.join(src.dir, "pubdeck"), { live: true });
     const at = "public/d/" + v2.slug + "/";
     assert.deepStrictEqual(core.check(ws).sort(), [
+      "privacy: " + at + "board-copy.html is a copy of the source of private document board",
       "privacy: " + at + "budget-copy.html is a copy of the source of private document budget",
       "privacy: " + at + "notes.html is a byte-for-byte copy of a page of private document secret",
+      "privacy: " + at + "v2/board-copy.html is a copy of the source of private document board",
       "privacy: " + at + "v2/budget-copy.html is a copy of the source of private document budget",
       "privacy: " + at + "v2/notes.html is a byte-for-byte copy of a page of private document secret",
     ]);
