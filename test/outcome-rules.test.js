@@ -5,7 +5,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, suite, run, git, makeSrc, twoMachines, identity, worktrees, wrapped, pausedAt, publishPage } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, twoMachines, identity, worktrees, wrapped, pausedAt, publishPage, manifest, treeState } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const NOTHING_CHANGED = /nothing (was )?changed/i;
@@ -163,7 +163,7 @@ suite(async () => {
     assert.strictEqual(host.marker(store).tree, git(store, ["rev-parse", "HEAD:public"]));
   });
 
-  await check("words: derived-name refusal says SHARED and names the other file; share's done line; UTC times", () => {
+  await check("words: derived-name refusal says SHARED and names both files, and the new-page command it prints makes a private page, the shared one untouched; share's done line; UTC times", () => {
     const store = host.store();
     const a = makeSrc();
     const b = makeSrc();
@@ -177,8 +177,23 @@ suite(async () => {
     assert.ok(!/now public/.test(s.all), s.all);
     assert.strictEqual(run(store, ["deploy"], { env: H }).status, 0);
     assert.match(run(store, ["list"], { env: H }).out, /link site: current.* UTC\)/);
+    const key = (src) => require("../lib/core.js").toSourceKey(path.join(src.dir, "plan.html"));
+    const { slug } = manifest(store).deliverables.plan;
+    const pub = path.join(store, "public", "d", slug);
+    const before = treeState(pub);
     const d = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });
-    assert.ok(d.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + require("../lib/core.js").toSourceKey(path.join(a.dir, "plan.html"))), d.err);
+    assert.strictEqual(d.status, 1, d.all);
+    assert.ok(d.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + key(a)), d.err);
+    assert.ok(d.err.includes('"plan is public at ' + host.baseUrl(host.projectOf(store)) + "/d/" + slug + "/, made from " + key(a) + "; replace it with " + key(b) + '?"'), d.err);
+    // The way out it prints, run as printed but for the name to fill in (each word is plain or in single quotes, in every shell).
+    const line = (d.err.match(/^ {2}forge (publish .* --name '<new-name>')$/m) || [])[1] || "";
+    const n = run(store, line.replace("<new-name>", "plan-b").split(" ").map((w) => w.replace(/^'(.*)'$/, "$1")), { cwd: b.dir, env: H });
+    assert.strictEqual(n.status, 0, n.all);
+    assert.match(n.out, /^published plan-b v1 \(private\)$/m);
+    const m = manifest(store).deliverables;
+    assert.deepStrictEqual([m["plan-b"].visibility, m.plan.visibility, m.plan.versions.length], ["private", "shared", 1]);
+    assert.ok(!fs.existsSync(path.join(store, "public", "d", m["plan-b"].slug)), "the new page has nothing in public/");
+    assert.deepStrictEqual(treeState(pub), before, "the shared page's public files are as they were");
   });
 
   host.stop();
