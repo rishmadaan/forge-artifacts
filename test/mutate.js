@@ -883,7 +883,7 @@ const MUTANTS = [
     find: '    if (l.s === "ours") {\n      fs.unlinkSync(l.at);',
     replace: '    if (l.s !== "missing") {\n      fs.unlinkSync(l.at);',
     test: "install.test.js",
-    expect: /--uninstall removes only its own links|another tool's agents folder, and the same relative claude link through it/,
+    expect: /--uninstall removes only its own links|another tool's agents folder with our claude link through it/,
   },
   {
     id: "sink-guard",
@@ -2460,7 +2460,7 @@ const MUTANTS = [
     find: "for (const l of states) if (l.via !== undefined && l.s === \"ours\" && states[l.via].s === \"foreign\") Object.assign(l, { s: \"foreign\", through: true });",
     replace: "",
     test: "install.test.js",
-    expect: /another tool's agents folder, and the same relative claude link through it/,
+    expect: /another tool's agents folder with our claude link through it/,
   },
   {
     id: "host-unproven-line",
@@ -2577,7 +2577,7 @@ const MUTANTS = [
     find: "(l.through ? \" points through \"",
     replace: "(false ? \" points through \"",
     test: "install.test.js",
-    expect: /install over the realistic pair: the claude link is labelled as pointing through another tool's folder/,
+    expect: /another tool's agents folder with our claude link through it/,
   },
   {
     id: "host-no-repeated-pending",

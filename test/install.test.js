@@ -127,7 +127,7 @@ suite(async () => {
     }
   });
 
-  await check("another tool's agents folder, and the same relative claude link through it (the realistic pair): --check says skipped for both, --uninstall leaves both; install over the realistic pair: the claude link is labelled as pointing through another tool's folder, never as not made by this installer, and both are left as they were", () => {
+  await check("another tool's agents folder with our claude link through it: --check, --uninstall and install each label it as the other tool's and leave both as they were", () => {
     const home = tmp("home");
     const p = P(home);
     fs.mkdirSync(p.agents, { recursive: true });
