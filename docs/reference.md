@@ -73,7 +73,8 @@ has no icon until it is published again (even unchanged, which makes one new
 version; see `forge import` above). The
 history pages, the master index, the 404 page and the placeholder are rebuilt
 by every publish that makes a new version, and by `forge share`,
-`forge unshare`, `forge rename` and `forge regenerate`. The 404 page and the
+`forge unshare`, `forge rename` and `forge regenerate` (a take-down leaves the
+404 page and the placeholder alone). The 404 page and the
 placeholder are stamped once: a later change of `brand.iconFile` does not
 replace the icon already on them. A new store's 404 page and placeholder get
 the icon from its first publish; on a store updated from a Forge without
@@ -725,8 +726,9 @@ error, retry once.
   (retyped, reformatted, a screenshot). Versions recorded before source hashes
   existed (every imported version) are covered only by their stored page
   bytes: a copy of such a page's original source file is not detected. What the check
-  guarantees is that nothing on the link site references a private page and no
-  private page is uploaded as it is.
+  guarantees is that nothing on the link site references a private page, but for
+  files that were public already when that page was taken down (below), and that
+  no private page is uploaded as it is.
 
 ## Taking something down
 
@@ -739,14 +741,16 @@ error, retry once.
 - `forge publish --live` replaces only the newest version: a mistake in a
   version that was public stays public at that version's own link until you
   take it down. The output lists them (`still public:`).
-- Another shared page that links to it, or holds a page or a title the same as
-  one of its own, never stops a take-down, in whichever version that is. The
-  output names each such page and the command that takes it down too; a text
-  or title there stays public. From then on the
-  privacy check lets exactly those files through for the page taken down (by
-  their hashes, `alreadyPublic` in `workspace-template/schema.md`); any new
-  public file that names it is refused as always. A Forge older than this
-  refuses to write to such a store, naming those files: update it.
+- Another shared page does not stop a take-down because it links to the page,
+  has the same title or holds the same sub-page, in any version. The output
+  names each such page and says how to take it down too. From then on the
+  privacy check lets those files through for the page taken down, each where it
+  is and as it is (`alreadyPublic` in `workspace-template/schema.md`). Any new
+  or changed public file that names the page is refused as always. A Forge
+  older than this refuses to write to such a store, naming those files: update it.
+  One case still refuses: another shared page whose own title holds the page's
+  link, since the master index would show that title again. Give that page
+  another title, publish it, then take the page down.
 - Nothing is deleted: the page moves to `private/`, and the store's git history
   keeps every byte. Anyone who already opened or saved the page keeps their copy.
 - **On Cloudflare Pages a page taken down can stay open for up to a week.** When

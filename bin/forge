@@ -755,23 +755,24 @@ function cmdShare(root, args) {
 }
 
 // After a whole page is taken down: what still shared pages hold of it, in any
-// version, and the command that takes each down (from the final manifest m). A
+// version, and the command that takes each down (from the final manifest m: the
+// store's state, whatever the link site shows by now). A
 // file of a page's newest version, or of none, comes down with the page only.
 function stillLines(m, now, still) {
-  const HAS = { link: "a link to " + now, copy: "a page that is the same as one in " + now + " (it stays public)", title: "the same title as " + now + " (it stays public)" };
+  const HAS = { link: "a link to " + now, copy: "a page that is the same as one in " + now, title: "the same title as " + now };
   const lines = new Map(); // in order, each line once: a page's newest version is two files
   for (const { kind, file } of still) {
     const [, slug, v] = /^d\/([^/]+)\/(?:v(\d+)\/)?/.exec(file) || [];
     const e = Object.entries(m.deliverables).find(([, x]) => x.slug === slug);
     if (!e) {
-      lines.set("public/" + file + kind, "note: " + path.join(storeRoot, "public", ...file.split("/")) + ", on the link site, has " + HAS[kind] + "; forge did not publish that file, so no forge command takes it down");
+      lines.set("public/" + file + kind, "note: " + path.join(storeRoot, "public", ...file.split("/")) + " has " + HAS[kind] + "; forge did not publish that file, so no forge command takes it down");
       continue;
     }
     const [name, d] = e;
     const old = v && Number(v) !== d.versions[d.versions.length - 1].n ? Number(v) : null;
     if (d.visibility !== "shared" || (old && d.versions.find((x) => x.n === old).takenDown)) continue; // another machine took it down since
     const what = name + (old ? " v" + old : "");
-    lines.set(what + kind, "note: " + what + ", still shared, has " + HAS[kind] + "; to take " + what + " down too: " + CMD + " unshare " + shq(name) + (old ? " --version " + old : ""));
+    lines.set(what + kind, "note: " + what + ", still shared, has " + HAS[kind] + "; to " + (kind === "link" && !old ? "take the link out, edit " + name + " and publish it again, or " : "") + "take " + what + " down too: " + CMD + " unshare " + shq(name) + (old ? " --version " + old : ""));
   }
   return [...lines.values()];
 }

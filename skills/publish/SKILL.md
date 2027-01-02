@@ -103,8 +103,8 @@ publish elsewhere meanwhile.
    held that version back (`kept private:`), run this with 0.3.0 or newer: an
    older Forge says it is already done and records nothing, so a later
    `--all-versions` could put the version up. When a `note:` line names another
-   page that still links to it or holds the same text or title, tell the owner,
-   with the command the line gives.
+   page that still links to it, or has the same title or sub-page, tell the
+   owner, with what the line says to do.
 5. **Rename:** `forge rename <old> <new>` changes only the page's name; its
    links, versions and visibility stay the same, so it needs no owner ask, for a
    private or a shared page (no new version goes public). Tell the owner the old

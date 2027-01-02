@@ -67,7 +67,7 @@ const workspace = require("../lib/workspace.js");
         s.src.page("hub.html", "Hub", '<a href="' + s.link("plan") + '">plan</a>');
         await s.good("publish", "hub.html");
         await s.good("share", "hub");
-        return ["note: hub, still shared, has a link to plan; to take hub down too: forge unshare hub"];
+        return ["note: hub, still shared, has a link to plan; to take the link out, edit hub and publish it again, or take hub down too: forge unshare hub"];
       },
       "a link only in its old version": async (what, s) => {
         await sharedPlan(s);
@@ -85,7 +85,7 @@ const workspace = require("../lib/workspace.js");
         await s.good("share", "other");
         s.src.page("other.html", "Summary", "another plan");
         await s.good("publish", "other.html", "--live");
-        return ["note: other v1, still shared, has the same title as plan (it stays public); to take other v1 down too: forge unshare other --version 1"];
+        return ["note: other v1, still shared, has the same title as plan; to take other v1 down too: forge unshare other --version 1"];
       },
       "the same title now, the other page retitled only after": async (what, s) => {
         await sharedPlan(s);
@@ -102,14 +102,21 @@ const workspace = require("../lib/workspace.js");
           s.src.page(d + "/terms.html", "Terms", "the same terms");
           await s.good("publish", d, "--live");
         }
-        return ["note: other, still shared, has a page that is the same as one in plan (it stays public); to take other down too: forge unshare other"];
+        return ["note: other, still shared, has a page that is the same as one in plan; to take other down too: forge unshare other"];
       },
       "a link in the link site's own front page, written by hand": async (what, s) => {
         await sharedPlan(s);
         const front = path.join(s.store, "public", "index.html");
-        fs.writeFileSync(front, '<!doctype html><html><head><title></title></head><body><a href="' + s.link("plan") + '">plan</a></body></html>'); // no tab icon: forge adds one on its next write
+        fs.writeFileSync(front, '<!doctype html><html><head><title></title></head><body><a href="' + s.link("plan") + '">plan</a></body></html>'); // no tab icon, which forge adds on other writes: a take-down leaves the page alone
         git(s.store, ["commit", "-qam", "a front page"]);
-        return ["note: " + front + ", on the link site, has a link to plan; forge did not publish that file, so no forge command takes it down"];
+        s.front = [front, fs.readFileSync(front)];
+        return ["note: " + front + " has a link to plan; forge did not publish that file, so no forge command takes it down"];
+      },
+      "the title is the heading Forge puts on its master index": async (what, s) => {
+        await sharedPlan(s);
+        s.src.page("plan.html", "Published pages", "PLAN-TEXT");
+        await s.good("publish", "plan.html", "--live");
+        return [];
       },
     }, async (what, route) => {
       const s = setup();
@@ -117,6 +124,7 @@ const workspace = require("../lib/workspace.js");
       const r = await s.good("unshare", "plan");
       assert.match(r.out, /^taken down: plan \(whole document\); .* now returns not found$/m, what);
       assert.deepStrictEqual(r.out.split("\n").filter((l) => l.startsWith("note: ")), notes, what);
+      if (s.front) assert.deepStrictEqual(fs.readFileSync(s.front[0]), s.front[1], what + ": its bytes are as they were");
       if (what.includes("retitled only after")) {
         s.src.page("other.html", "Summary", "another plan");
         await s.good("publish", "other.html", "--live");
@@ -125,24 +133,29 @@ const workspace = require("../lib/workspace.js");
     });
   });
 
-  await check("only the exact bytes that were public are let through: the other page's next version may not link to it, and sharing the page again forgets the record", async () => {
+  await check("only the files that were public are let through, at the place they were: not the other page's next version, not a copy in another shared page", async () => {
     const s = setup();
     await sharedPlan(s);
-    s.src.page("hub.html", "Hub", '<a href="' + s.link("plan") + '">plan</a>');
-    await s.good("publish", "hub.html");
-    await s.good("share", "hub");
+    s.src.page("hub/index.html", "Hub", "h");
+    s.src.page("hub/refs.html", "Refs", "see " + s.link("plan"));
+    s.src.page("other/index.html", "Other", "o");
+    for (const p of ["hub", "other"]) { await s.good("publish", p); await s.good("share", p); }
     await s.good("unshare", "plan");
-    const hub = fs.readFileSync(path.join(s.store, "public", "d", s.entry("hub").slug, "v1", "index.html"));
-    assert.deepStrictEqual(s.entry("plan").alreadyPublic, [core.sha256(hub)], "the one file that links to it, by its hash");
-    assert.strictEqual(s.entry("hub").alreadyPublic, undefined);
-    s.src.page("hub.html", "Hub", 'changed <a href="' + s.link("plan") + '">plan</a>');
-    const r = await s.forge("publish", "hub.html", "--live");
-    assert.strictEqual(r.status, 1, r.all);
-    assert.match(r.err, /contains the slug of private document plan/);
+    const at = "d/" + s.entry("hub").slug + "/";
+    const refs = core.sha256(fs.readFileSync(path.join(s.store, "public", ...at.split("/"), "refs.html")));
+    assert.deepStrictEqual(s.entry("plan").alreadyPublic, { takedown: 1, files: { [at + "refs.html"]: refs, [at + "v1/refs.html"]: refs } });
+    for (const p of ["hub", "other"]) assert.strictEqual(s.entry(p).alreadyPublic, undefined, p);
+    fs.copyFileSync(path.join(s.src.dir, "hub", "refs.html"), path.join(s.src.dir, "other", "refs.html"));
+    s.src.page("hub/index.html", "Hub", "changed, with the same refs.html");
+    for (const p of ["other", "hub"]) {
+      const r = await s.forge("publish", p, "--live");
+      assert.strictEqual(r.status, 1, p + ": " + r.all);
+      assert.match(r.err, /v2\/refs\.html contains the slug of private document plan/, p);
+    }
+    // Shared and taken down again: worked out again, for this take-down.
     await s.good("share", "plan");
-    assert.strictEqual(s.entry("plan").alreadyPublic, undefined);
     await s.good("unshare", "plan");
-    assert.deepStrictEqual(s.entry("plan").alreadyPublic, [core.sha256(hub)], "worked out again");
+    assert.deepStrictEqual(s.entry("plan").alreadyPublic, { takedown: 2, files: { [at + "refs.html"]: refs, [at + "v1/refs.html"]: refs } });
   });
 
   await check("bytes that leave the link site are forgotten: once the linking page is taken down too, sharing it again is refused while it links to the private page", async () => {
@@ -157,7 +170,7 @@ const workspace = require("../lib/workspace.js");
       "its old version": async (what, s) => {
         s.src.page("hub.html", "Hub", "no link now");
         await s.good("publish", "hub.html", "--live");
-        assert.strictEqual(s.entry("plan").alreadyPublic.length, 1, what + ": v1 still links to it");
+        assert.deepStrictEqual(Object.keys(s.entry("plan").alreadyPublic.files), ["d/" + s.entry("hub").slug + "/index.html", "d/" + s.entry("hub").slug + "/v1/index.html"], what + ": recorded at the take-down");
         await s.good("unshare", "hub", "--version", "1");
         assert.strictEqual(s.entry("plan").alreadyPublic, undefined, what);
       },
@@ -223,14 +236,54 @@ const workspace = require("../lib/workspace.js");
     assert.strictEqual(core.check(ws).filter((p) => /contains the slug of private document secret/.test(p)).length, 2, core.check(ws).join("\n"));
   });
 
+  await check("the same place with other bytes is not let through: a front page edited by hand after the take-down, still linking to the page", () => {
+    const { ws } = pages(["plan", "Plan", "p"]);
+    core.share(ws, "plan", "");
+    const front = path.join(ws.root, "public", "index.html");
+    const link = "/d/" + ws.manifest.deliverables.plan.slug + "/";
+    fs.writeFileSync(front, "see " + link);
+    core.unshare(ws, "plan");
+    assert.deepStrictEqual(core.check(ws), []);
+    fs.writeFileSync(front, "edited, see " + link);
+    assert.deepStrictEqual(core.check(ws), ["privacy: public/index.html contains the slug of private document plan"]);
+  });
+
+  await check("a record an older Forge left behind (it shares and takes down without touching it) lets nothing through", () => {
+    const { ws, src } = pages(["plan", "Plan", "p"]);
+    core.share(ws, "plan", "");
+    src.page("hub.html", "Hub", "see /d/" + ws.manifest.deliverables.plan.slug + "/");
+    core.publish(ws, path.join(src.dir, "hub.html"));
+    core.share(ws, "hub", "");
+    core.unshare(ws, "plan");
+    const left = ws.manifest.deliverables.plan.alreadyPublic;
+    assert.ok(left);
+    // The older Forge: plan shared again, hub taken down, plan taken down; the record as it was.
+    core.share(ws, "plan", "");
+    core.unshare(ws, "hub");
+    core.unshare(ws, "plan");
+    ws.manifest.deliverables.plan.alreadyPublic = left;
+    assert.deepStrictEqual(core.check(ws), []);
+    core.share(ws, "hub", ""); // the same bytes at the same place, and not public when plan was last taken down
+    assert.strictEqual(core.check(ws).filter((p) => /contains the slug of private document plan/.test(p)).length, 2, core.check(ws).join("\n"));
+  });
+
   await check("what the take-down itself writes is not already public: a master index that would still name the page is refused", () => {
     const { ws, src } = pages(["plan", "Plan", "p"]);
     core.share(ws, "plan", "");
     src.page("hub.html", "See /d/" + ws.manifest.deliverables.plan.slug + "/", "its title is what the master index lists");
     core.publish(ws, path.join(src.dir, "hub.html"));
     core.share(ws, "hub", "");
+    const before = JSON.stringify(ws.manifest);
+    const was = path.join(ws.root, "..", "as-it-was");
+    fs.cpSync(ws.root, was, { recursive: true });
     core.unshare(ws, "plan");
     assert.deepStrictEqual(core.check(ws), ["privacy: public/d/" + ws.manifest.indexSlug + "/index.html contains the slug of private document plan"]);
+    // The way out the reference names: give that page another title first.
+    const again = { ...load(was), manifest: JSON.parse(before) };
+    src.page("hub.html", "Hub", "its title is what the master index lists");
+    core.publish(again, path.join(src.dir, "hub.html"), { live: true });
+    core.unshare(again, "plan");
+    assert.deepStrictEqual(core.check(again), []);
   });
 
   await check("two private pages holding the same sub-page: letting one through does not hide the other", () => {
@@ -250,12 +303,13 @@ const workspace = require("../lib/workspace.js");
     assert.ok(!core.check(ws).some((p) => /private document other/.test(p)));
   });
 
-  await check("a store whose alreadyPublic is not a list of hashes does not load", () => {
+  await check("a store whose alreadyPublic is not a take-down's number with files and their hashes does not load", () => {
     const { ws, store } = pages(["plan", "Plan", "p"]);
-    for (const bad of ["x", ["x"], [1], {}]) {
+    const hash = "a".repeat(64);
+    for (const bad of ["x", [hash], {}, { takedown: 1 }, { takedown: "1", files: {} }, { takedown: 1, files: { "index.html": "x" } }, { takedown: 1, files: [hash] }]) {
       ws.manifest.deliverables.plan.alreadyPublic = bad;
       core.saveManifest(ws);
-      assert.throws(() => load(store), /plan: alreadyPublic must be a list of sha256 hashes/, JSON.stringify(bad));
+      assert.throws(() => load(store), /plan: alreadyPublic must be \{ takedown, files \}/, JSON.stringify(bad));
     }
   });
 
