@@ -45,26 +45,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(!ref.includes("of the same layout"), "import is described plainly, not by a layout only an old tool had");
   });
 
-  await check("a stranger's first screen: what Forge is, whether it is for them and what a link needs, before any install step; the sharing prompt keeps its promises; every link inside the documents resolves", () => {
-    const raw = read("README.md");
-    const first = flat(raw.slice(0, raw.indexOf("## Try Forge")));
-    for (const x of ["Forge saves the reports, plans and decks your AI writes as web pages", "### Is it for you?", "- **Yes**, if", "- **Not yet**, if", "- **To send a link** you also need three things from a host (Cloudflare Pages, Vercel or Netlify): an account, a new, empty project, and a token", "docs/assets/example-page.png"]) assert.ok(first.includes(x), "the first screen lacks: " + x);
-    assert.ok(!/forge-artifacts-2|forgee|perl|PATH/.test(first), "no setup detail before the install steps");
-    const prompt = flat((/```text\n(Set up sharing for Forge:[\s\S]*?)```/.exec(raw) || [])[1] || "");
-    for (const x of ["in a new, empty project: never one that already serves a site, because the upload replaces it.", "I sign in and create the token myself: never ask me to paste it into this chat.", "never run forge to guess", "Share nothing until I ask."]) assert.ok(prompt.includes(x), "the sharing prompt lacks: " + x);
-    // GitHub's own rule for a heading's link: lower case, punctuation gone, spaces to dashes.
-    const anchors = (f) => [...read(f).matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-")).concat([...read(f).matchAll(/<a id="([^"]+)"/g)].map((m) => m[1]));
-    for (const f of ["README.md", "SETUP.md", "docs/reference.md"]) {
-      for (const [, to] of read(f).matchAll(/(?:\]\(|href="|src(?:set)?=")(?!https?:)([^)"\s]+)/g)) {
-        const [file, hash] = to.split("#");
-        const target = file ? path.posix.join(path.posix.dirname(f), file) : f;
-        assert.ok(fs.existsSync(path.join(ENGINE, target)), f + " points at a missing file: " + to);
-        if (hash) assert.ok(anchors(target).includes(hash), f + " points at a missing part: " + to);
-      }
-    }
-    for (const old of ["try-forge", "quick-start", "private-until-you-share", "install", "forge-or-forgee", "hosts", "forge-and-chat-app-artifacts"]) assert.ok(anchors("README.md").includes(old), "an address others link to is gone: #" + old);
-  });
-
   await check("SETUP.md walks an agent through every step, in order", () => {
     const s = flat(read("SETUP.md"));
     const steps = ["## 1. Check the prerequisites", "## 2. Install the command", "## 3. Choose where the pages live", "## 4. A first private page (no host needed)", "## 5. Pick a host and create its project and token", "## 6. Make every agent use Forge"];
@@ -391,6 +371,27 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(read("AGENTS.md").includes("Forge"));
     const l = read("LICENSE");
     assert.ok(l.startsWith("MIT License") && l.includes("Permission is hereby granted, free of charge"));
+  });
+
+  // Last, so a part that is gone fails its own check above before the links to it do.
+  await check("a stranger's first screen: what Forge is, whether it is for them and what a link needs, before any install step; the sharing prompt keeps its promises; every link inside the documents resolves", () => {
+    const raw = read("README.md");
+    const first = flat(raw.slice(0, raw.indexOf("## Try Forge")));
+    for (const x of ["Forge saves the reports, plans and decks your AI writes as web pages", "### Is it for you?", "- **Yes**, if", "- **Not yet**, if", "- **To send a link** you also need three things from a host (Cloudflare Pages, Vercel or Netlify): an account, a new, empty project, and a token", "docs/assets/example-page.png"]) assert.ok(first.includes(x), "the first screen lacks: " + x);
+    assert.ok(!/forge-artifacts-2|forgee|perl|PATH/.test(first), "no setup detail before the install steps");
+    const prompt = flat((/```text\n(Set up sharing for Forge:[\s\S]*?)```/.exec(raw) || [])[1] || "");
+    for (const x of ["in a new, empty project: never one that already serves a site, because the upload replaces it.", "I sign in and create the token myself: never ask me to paste it into this chat.", "never run forge to guess", "Share nothing until I ask."]) assert.ok(prompt.includes(x), "the sharing prompt lacks: " + x);
+    // GitHub's own rule for a heading's link: lower case, punctuation gone, spaces to dashes.
+    const anchors = (f) => [...read(f).matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-")).concat([...read(f).matchAll(/<a id="([^"]+)"/g)].map((m) => m[1]));
+    for (const f of ["README.md", "SETUP.md", "docs/reference.md"]) {
+      for (const [, to] of read(f).matchAll(/(?:\]\(|href="|src(?:set)?=")(?!https?:)([^)"\s]+)/g)) {
+        const [file, hash] = to.split("#");
+        const target = file ? path.posix.join(path.posix.dirname(f), file) : f;
+        assert.ok(fs.existsSync(path.join(ENGINE, target)), f + " points at a missing file: " + to);
+        if (hash) assert.ok(anchors(target).includes(hash), f + " points at a missing part: " + to);
+      }
+    }
+    for (const old of ["try-forge", "quick-start", "private-until-you-share", "install", "forge-or-forgee", "hosts", "forge-and-chat-app-artifacts"]) assert.ok(anchors("README.md").includes(old), "an address others link to is gone: #" + old);
   });
 
   done();
