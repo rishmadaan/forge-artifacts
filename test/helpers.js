@@ -65,9 +65,19 @@ function shard(list, spec = process.env.FORGE_TEST_SHARD || "1/1") {
 }
 
 // Every scratch folder a test makes is removed when the test process ends,
-// pass or fail.
+// pass or fail. One that cannot be (a program still writing in it) is retried,
+// then left with a note: an error here would end the other exit steps, such as
+// stopping a fake host's server, which then holds the output of a run for ever.
 const made = [];
-process.on("exit", () => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
+process.on("exit", () => {
+  for (const d of made) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (e) {
+      console.error("note: could not remove the scratch folder " + d + " (" + (e.code || e.message) + ")");
+    }
+  }
+});
 function tmp(prefix) {
   const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "forge-test-" + prefix + "-")));
   made.push(d);

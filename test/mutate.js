@@ -11,7 +11,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFile } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { shard } = require("./helpers.js");
 
 const ENGINE = path.resolve(__dirname, "..");
@@ -3816,10 +3816,17 @@ async function runMutant(m) {
     fs.mkdirSync(scratch);
     fs.mkdirSync(home);
     const env = { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(process.platform === "win32" ? { USERPROFILE: home, HOME: home } : {}) };
-    const r = await new Promise((resolve) => {
-      execFile(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 900000, maxBuffer: 64 * 1024 * 1024, env }, (e, stdout, stderr) =>
-        resolve({ status: e ? e.code ?? e.signal : 0, out: stdout + stderr }));
+    // Its output goes to files, not pipes: a program the test left running holds
+    // a pipe open, and the run would wait for it after the test has ended.
+    const outs = ["stdout", "stderr"].map((n) => path.join(copy, "." + n));
+    const fds = outs.map((f) => fs.openSync(f, "w"));
+    const status = await new Promise((resolve) => {
+      const c = spawn(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { timeout: 900000, stdio: ["ignore", ...fds], env });
+      c.on("error", (e) => resolve(e.message));
+      c.on("exit", (code, signal) => resolve(code ?? signal));
     });
+    fds.forEach((fd) => fs.closeSync(fd));
+    const r = { status, out: outs.map((f) => fs.readFileSync(f, "utf8")).join("") };
     const failed = (r.out.match(/^ {2}not ok - (.*)$/m) || [])[1];
     const after = r.out.split(/^ {2}not ok - .*$/m)[1] || "";
     const errLines = after.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l) && !/^\s*(code|operator|diff|generatedMessage):/.test(l)).slice(0, 6);
