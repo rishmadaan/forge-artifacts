@@ -95,7 +95,8 @@ publish elsewhere meanwhile.
      set; after sharing it takes the version down, but it was public until
      then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
-   `forge unshare <name> --version N` (one old version). If it ends `NOT
+   `forge unshare <name> --version N` (one old version). On Cloudflare, tell the
+   owner the old link can still show a saved copy for up to a week. If it ends `NOT
    FINISHED`, treat the page as possibly still public and follow the message. If
    it says another machine shared the page again, ask the owner before repeating
    the take-down. When `forge share`

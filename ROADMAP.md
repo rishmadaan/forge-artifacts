@@ -20,6 +20,10 @@ of a date. Open an issue to suggest one, or to say which you need first.
   speaker notes kept out of the page.
 - [ ] **A second machine, end to end.** A guided path for using one store from
   two machines, tested from a fresh clone.
+- [ ] **A take-down that also reaches saved copies.** On Cloudflare Pages a page
+  opened in the last days can stay open at its old link for up to a week after
+  `forge unshare`, and earlier uploads keep it at their own addresses. Forge
+  should answer the old link itself until the saved copies expire.
 - [ ] **Source hashes for imported pages.** Pages moved in with `forge import`
   lack them, so republishing one unchanged makes a new version instead of
   saying "unchanged".

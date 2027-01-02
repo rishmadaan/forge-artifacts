@@ -146,7 +146,7 @@ private: file:///home/you/.forge/public/d/k3Jq9xW2aB7c/index.html
 - **The `private:` line is still the file on your computer.** Sharing moved it into your store's `public` folder.
 - **Sharing a private page puts up only its newest version**, unless you add `--all-versions`. Sharing a page that is already shared leaves its public versions as they are, and Forge lists them.
 - **To update a shared page**, publish it with `--live`. Once Forge confirms the upload, the same link shows the new version. Versions shared before stay public at their own links, and Forge prints the line that takes one down.
-- **`forge unshare hello` takes it down** from your link site. If it ends `NOT FINISHED`, the page may still be public: follow the message. If it says another machine shared the page again, ask whoever shared it before you repeat the take-down.
+- **`forge unshare hello` takes it down** from your link site. On Cloudflare, someone who opens the old link can still get a saved copy for up to a week ([why](docs/reference.md#taking-something-down)). If it ends `NOT FINISHED`, the page may still be public: follow the message. If it says another machine shared the page again, ask whoever shared it before you repeat the take-down.
 - **Forge has no delete.** Saved versions stay in your store and its git
   history, so do not save what you may need to erase completely.
 - **No host yet?** A page that is one file, with no separate images, can go as an email attachment.

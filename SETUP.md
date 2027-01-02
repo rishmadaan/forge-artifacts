@@ -409,7 +409,9 @@ public: https://<their link site>/d/<12 characters>/
 private: <the page's private link>
 ```
 
-`forge unshare hello` takes it down again. If it ends `NOT FINISHED`, the page
+`forge unshare hello` takes it down again. On Cloudflare the old link can still
+show a saved copy for up to a week (`docs/reference.md`, "Taking something
+down"). If it ends `NOT FINISHED`, the page
 may still be public: follow the message. If it says another machine shared the
 page again, ask them before repeating the take-down.
 Once a host is set, `forge list` also prints a `master index:` line: a page
