@@ -192,13 +192,13 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     const src = makeSrc();
     src.page("hello.html", "Hello", "hi");
     assert.strictEqual(run(a, ["publish", "hello.html"], { cwd: src.dir, env: H }).status, 0);
-    const A = start(a, ["share", "hello"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:15000" } });
+    const A = start(a, ["share", "hello"], { env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
     await A.waitFor(/paused at deployed/);
     setMode("p4race", "fail-before");
     const hb = run(b, cf("p4race", host.baseUrl("p4race"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
     const tried = host.log("p4race", "attempts").length;
-    const r = await A.closed;
+    const r = await A.finish();
     assert.notStrictEqual(r.status, 0, "the new site was never read:\n" + r.all);
     assert.ok(!r.out.includes("public: " + host.baseUrl("p4race")), "no public line at the new address:\n" + r.out);
     assert.strictEqual(host.log("p4race", "uploads").length, 0, "nothing ever landed on p4race");
@@ -209,11 +209,11 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
 
   await check("two machines: another machine replaces the host this run just set; the result names the host of the commit it reports, with a note", async () => {
     const { a, b } = twoMachines(fresh);
-    const A = start(a, cf("p4first", host.baseUrl("p4first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
+    const A = start(a, cf("p4first", host.baseUrl("p4first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     const hb = run(b, cf("p4second", host.baseUrl("p4second"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("host set: Cloudflare Pages, project p4second, link site " + host.baseUrl("p4second")), r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -223,11 +223,11 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
   await check("two machines: this run moves the host from H0 to H1, another machine moves it back to H0 before this run reports; nothing tells the person to delete H0, and no links-moved note", async () => {
     const { a, b } = twoMachines(() => host.store());
     const h0 = configOf(a);
-    const A = start(a, cf("p5one", host.baseUrl("p5one"), ["--replace"]), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
+    const A = start(a, cf("p5one", host.baseUrl("p5one"), ["--replace"]), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     const hb = run(b, cf(h0.host.project, h0.baseUrl, ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("project " + h0.host.project + ", link site " + h0.baseUrl), "names the host in use, H0:\n" + r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -237,12 +237,12 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
 
   await check("two machines: another machine replaces the host this run just set, and that host's upload fails; the result still names the host the remote now selects, with a note, exit 3", async () => {
     const { a, b } = twoMachines(fresh);
-    const A = start(a, cf("p5first", host.baseUrl("p5first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
+    const A = start(a, cf("p5first", host.baseUrl("p5first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     setMode("p5second", "fail-before");
     const hb = run(b, cf("p5second", host.baseUrl("p5second"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(r.out.includes("project p5second, link site " + host.baseUrl("p5second")), "names the host the remote selects:\n" + r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -267,12 +267,12 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     const project = host.projectOf(a);
     const src = makeSrc();
     src.page("filelink.html", "File link", "filelink-distinctive-body");
-    const A = start(a, ["publish", "filelink.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
+    const A = start(a, ["publish", "filelink.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     setMode(project, "fail-before");
     const hb = run(b, ["share", "filelink"], { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     const works = r.err.match(/saved; its private link works: (\S+)/);
     const notYet = r.err.match(/saved; not in this machine's copy of the store until it catches up: (\S+)/);
@@ -297,7 +297,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     });
     const src = makeSrc();
     src.page("keepme.html", "Keep me", "keepme-distinctive-body");
-    const A = start(a, ["publish", "keepme.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
+    const A = start(a, ["publish", "keepme.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     // A faulty writer: the page's file deleted, its manifest entry kept.
     git(b, ["pull", "-q", "--ff-only"]);
@@ -308,7 +308,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     git(b, ["rm", "-q", rel]);
     git(b, ["commit", "-qm", "a faulty writer"]);
     git(b, ["push", "-q", "origin", "HEAD"]);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.err, /fails the check/, r.all);
     assert.strictEqual(head(a), pushed, "A moved onto the commit the check rejected:\n" + r.all);

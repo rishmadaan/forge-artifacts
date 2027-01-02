@@ -348,12 +348,12 @@ function identity(store) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const slow = runAsync(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_DELAY_MS: "2500" } });
-    await new Promise((r) => setTimeout(r, 900));
+    const slow = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
+    await slow.waitFor(/forge-test: paused at before/);
     const r = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(r.status, 75, r.all);
     assert.match(r.err, /refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again/);
-    assert.strictEqual((await slow).status, 0);
+    assert.strictEqual((await slow.finish()).status, 0);
     assert.deepStrictEqual(Object.keys(manifest(store).deliverables), ["alpha"]);
   });
 
@@ -376,14 +376,14 @@ function identity(store) {
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
     const before = identity(store);
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const holder = a.holder();
     assert.match(require("node:child_process").execFileSync("ps", ["-o", "args=", "-p", String(holder)], { encoding: "utf8" }), /bin\/forge publish alpha\.html/, "the lock holder is the writer itself");
     process.kill(holder, "SIGKILL");
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "5" } });
     assert.strictEqual(b.status, 0, b.all);
-    await a.closed;
+    await a.finish();
     await new Promise((r) => setTimeout(r, 300)); // anything the killed writer could still do
     assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed command wrote nothing, the competitor landed");
     assert.strictEqual(git(store, ["rev-list", "--count", before.head + "..HEAD"]), "1");
@@ -396,7 +396,7 @@ function identity(store) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:2500" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const holder = a.holder();
     process.kill(a.c.pid, "SIGKILL");
@@ -404,7 +404,10 @@ function identity(store) {
     assert.strictEqual(refused.status, 75, refused.all);
     assert.ok(refused.err.includes("processes with the store lock file open: pid " + holder + ": node"), refused.err);
     assert.ok(!/bin\/forge publish alpha\.html/.test(refused.err), "the program only, never the command line:\n" + refused.err);
-    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir });
+    const waiting = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    await waiting.waitFor(/forge: waiting for another forge command on this store to finish/);
+    a.resume();
+    const b = await waiting.closed;
     assert.strictEqual(b.status, 0, b.all);
     assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\nprocesses with the store lock file open: pid " + holder + ": node\n"), b.err);
     assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
@@ -466,12 +469,12 @@ function identity(store) {
     const { a: store, bare } = twoMachines();
     const src = makeSrc();
     src.page("bravo.html", "Bravo", "b");
-    const p = start(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward:4000" } });
+    const p = start(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward" } });
     await p.waitFor(/paused at fast-forward/);
     fs.writeFileSync(path.join(store, "schema.md"), "changed here\n");
     git(store, ["commit", "-qam", "this machine"]);
     const mine = git(store, ["rev-parse", "HEAD"]);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^published bravo v1 \(private\)\n/);
     assert.match(r.all, /could not catch up: this machine's copy of the store has saved changes that are not on the remote \(1 commit\(s\)\)\nNothing is lost/);
@@ -543,12 +546,12 @@ function identity(store) {
     src.page("plan.html", "Plan", "p");
     src.page("other.html", "Other", "o");
     for (const args of [["publish", "other.html"], ["share", "other"], ["publish", "plan.html"]]) assert.strictEqual(run(a, args, { cwd: src.dir, env: H }).status, 0);
-    const s = start(a, ["share", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:8000" } });
+    const s = start(a, ["share", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
     await s.waitFor(/forge-test: paused at deployed/);
     host.mode(a, "fail-before"); // B takes a page down, and its own deploy fails
     assert.strictEqual(run(b, ["unshare", "other"], { env: H }).status, 3);
     host.mode(a, null);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.all, /the store's remote moved on during the deploy; deploying its newer state/);
     assert.strictEqual(host.marker(a).tree, git(b, ["rev-parse", "HEAD:public"]), "the live site is the newest state");
@@ -576,7 +579,9 @@ function identity(store) {
     r = run(store, ["sync"]);
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /changes no forge command made(.|\n)*never discards hand edits/);
-    assert.strictEqual(run(makeStore(), ["sync"]).out, "the store has no remote; nothing to sync\n");
+    r = run(makeStore(), ["sync"]);
+    assert.strictEqual(r.status, 0, r.all);
+    assert.match(r.out, /no remote/);
   });
 
   await check("a failed deploy is loud, keeps the commit, prints its results and private link, and names what did not finish", () => {

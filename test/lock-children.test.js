@@ -97,6 +97,7 @@ async function killForge(a) {
   // While it runs no other writer may take the store: a later unshare waits
   // for it, deploys last, and the page it took down is not served again (an
   // upload finishing after the unshare's would have put it back).
+  // good test: it caught an upload that outlived its command without the lock, so an unshared page could come back (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = spawnSync("sh", ["-c", "command -v npx"], { encoding: "utf8" }).stdout.trim();
     assert.ok(realNpx, "npm's npx is on PATH");
@@ -188,7 +189,7 @@ async function killForge(a) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const head = git(store, ["rev-parse", "HEAD"]);
     // Its descriptor 3 is another file, open; the environment names the store's lock file.
@@ -203,7 +204,7 @@ async function killForge(a) {
     assert.strictEqual(status, 1, err);
     assert.match(err, /refusing: started as the lock holder's command, but the store lock is not held; nothing was changed/);
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the claimant changed nothing");
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1] });
   });
 

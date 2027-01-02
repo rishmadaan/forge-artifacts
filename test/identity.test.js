@@ -51,11 +51,11 @@ function takeTheName(b, src, shared) {
     await check("retry: " + what + " refuses when another machine gave the name to a different page meanwhile; neither page changes", async () => {
       const { a, b, src, X } = setup(sharedA);
       if (what.startsWith("publish")) src.page("plan.html", "Plan", "plan two, meant for the page X");
-      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit:8000" } });
+      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit" } });
       await p.waitFor(/forge-test: paused at after-commit/);
       const Y = takeTheName(b, src, sharedB);
       const expected = pages(b);
-      const r = await p.closed;
+      const r = await p.finish();
       assert.strictEqual(r.status, 1, r.all);
       assert.strictEqual(r.out, "", "no result lines");
       assert.match(r.err, /refusing: another machine gave the name plan to a different page while this command ran .*so this command changed nothing/);
@@ -79,10 +79,10 @@ function takeTheName(b, src, shared) {
     await check("result: " + what + " reports the page it changed (by slug) under its new name, never the page that took its old name", async () => {
       const { a, b, src, X } = setup(sharedA);
       if (what === "publish") src.page("plan.html", "Plan", "plan two");
-      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward:8000" } });
+      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward" } });
       await p.waitFor(/forge-test: paused at fast-forward/);
       const Y = takeTheName(b, src, what === "unshare");
-      const r = await p.closed;
+      const r = await p.finish();
       assert.strictEqual(r.status, 0, r.all);
       assert.match(r.out, first);
       assert.match(r.out, /^note: another machine has since renamed plan to old-plan; forge list shows every name$/m);

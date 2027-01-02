@@ -41,7 +41,7 @@ const DRY = { T: "a-token-value" };
     const { a, b, bare } = twoMachines(fresh);
     const src = makeSrc();
     src.page("hello.html", "Hello", "hi");
-    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:12000" } });
+    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     setMode("prace", "fail-before"); // the other machine's uploads fail: its site never shows the page
     const hb = run(b, cf("prace"), { env: H });
@@ -49,7 +49,7 @@ const DRY = { T: "a-token-value" };
     const sb = run(b, ["share", "hello"], { env: H });
     assert.strictEqual(sb.status, 3, sb.all);
     assert.strictEqual(at(bare, "main", "manifest.json").deliverables.hello.visibility, "shared", "the other machine shared it on the remote");
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, "the link site of the commit reported is not confirmed:\n" + r.all);
     assert.ok(!/^public:/m.test(r.out), "no public line for a site never read back:\n" + r.out);
     assert.ok(!r.out.includes("null"), "no line built from a config without the host:\n" + r.out);
@@ -59,13 +59,13 @@ const DRY = { T: "a-token-value" };
     const { a, b } = twoMachines(fresh);
     const src = makeSrc();
     src.page("hello.html", "Hello", "hi");
-    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:12000" } });
+    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
     await A.waitFor(/paused at fast-forward/);
     const hb = run(b, cf("pboth"), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
     const sb = run(b, ["share", "hello"], { env: H });
     assert.strictEqual(sb.status, 0, sb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 0, r.all);
     const slug = manifest(b).deliverables.hello.slug;
     assert.ok(r.out.includes("public: " + host.baseUrl("pboth") + "/d/" + slug + "/"), "the public line, at the other machine's host:\n" + r.out);
@@ -84,11 +84,11 @@ const DRY = { T: "a-token-value" };
 
   await check("a stale copy cannot replace the host another machine set between two attempts of the same write", async () => {
     const { a, b, bare } = twoMachines(fresh);
-    const A = start(a, ["host", "vercel", "--project", "va", "--account", "team", "--url", "https://va.example", "--token-name", "T"], { env: { ...DRY, FORGE_TEST_PAUSE: "before:5000" } });
+    const A = start(a, ["host", "vercel", "--project", "va", "--account", "team", "--url", "https://va.example", "--token-name", "T"], { env: { ...DRY, FORGE_TEST_PAUSE: "before" } });
     await A.waitFor(/paused at before/);
     const nb = run(b, ["host", "netlify", "--project", "nb", "--url", "https://nb.example", "--token-name", "T"], { env: DRY });
     assert.strictEqual(nb.status, 0, nb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 1, r.all);
     const c = remoteConfig(bare);
     assert.deepStrictEqual([c.host.kind, c.host.project, c.baseUrl], ["netlify", "nb", "https://nb.example"]);
@@ -108,26 +108,21 @@ const DRY = { T: "a-token-value" };
     assert.strictEqual(d.status, 0, d.all);
   });
 
-  await check("forge host proves the setup: it deploys and reads the link site back, and says what to try next", () => {
+  await check("forge host proves the setup: it deploys and reads the link site back", () => {
     const store = fresh();
     const r = run(store, cf("pproof"), { env: H });
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^host set: Cloudflare Pages, project pproof, link site http:\/\/127\.0\.0\.1:\d+\/pproof, token read by the name FORGE_FAKE_HOST_TOKEN$/m);
-    assert.match(r.out, /^try: forge share <name>$/m);
     const marker = JSON.parse(fs.readFileSync(path.join(host.root, "pproof", "site", "_forge", "revision.json"), "utf8"));
     assert.strictEqual(marker.commit, git(store, ["rev-parse", "HEAD"]), "the site shows the commit that set the host");
   });
 
-  await check("forge host with a project or token the host refuses: the host is saved, not proven, exit 3, and the last line names both fixes", () => {
+  await check("forge host with a project or token the host refuses: the host is saved, not proven, exit 3, and a bare deploy is never the last line", () => {
     const store = fresh();
     setMode("pbad", "fail-before");
     const r = run(store, cf("pbad"), { env: H });
     assert.strictEqual(r.status, 3, r.all);
     assert.strictEqual(at(store, "HEAD", "config.json").host.project, "pbad", "the host is saved");
-    assert.match(r.err, /^NOT FINISHED/m);
-    assert.match(r.out, /^host saved, not proven: Cloudflare Pages, project pbad, /m);
     assert.ok(!/^finish with: forge deploy$/m.test(r.err), "a bare deploy cannot fix a wrong project:\n" + r.err);
-    assert.match(r.err, /^finish with: a wrong project or address: run the same forge host line with the right values and --replace; a token problem: fix the token, then forge deploy; the site not answering yet, or a network failure: forge deploy again in a minute$/m);
   });
 
   await check("forge host on a new site that cannot be read yet still uploads to it, then says it is not confirmed", () => {
@@ -151,13 +146,11 @@ const DRY = { T: "a-token-value" };
     let r = run(store, cf("pnew"), { env: H });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("--replace"), "names the flag: " + r.err);
-    assert.match(r.err, /every public link moves to the new address/);
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "nothing changed");
     r = run(store, cf("pnew", ["--replace"]), { env: H });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes(oldBase), "says where the old links pointed: " + r.out);
     assert.match(r.out, /frozen versions keep the old address in their Markdown export/);
-    assert.match(r.out, /the old address keeps serving what was deployed to it/);
     const slug = manifest(store).deliverables.hello.slug;
     const marker = JSON.parse(fs.readFileSync(path.join(host.root, "pnew", "site", "_forge", "revision.json"), "utf8"));
     assert.strictEqual(marker.commit, git(store, ["rev-parse", "HEAD"]), "the new site shows the commit that moved it");

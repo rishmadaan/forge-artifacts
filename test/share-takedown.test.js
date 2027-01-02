@@ -60,10 +60,10 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     await forge(a, "share", "proposal"); // share holds v1
     await forge(a, "unshare", "proposal");
     await forge(b, "sync");
-    const s = start(a, ["share", "proposal", "--all-versions"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit:15000" } });
+    const s = start(a, ["share", "proposal", "--all-versions"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit" } });
     await s.waitFor(/forge-test: paused at after-commit/);
     await forge(b, "unshare", "proposal", "--version", "1");
-    const r = ok(await s.closed);
+    const r = ok(await s.finish());
     assert.match(r.err, /making the change again from its new state/);
     isPrivate(p, 1, "after the retry");
     isPublic(p, 2, "after the retry");

@@ -318,6 +318,7 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(m.userPath(), "C:\\one;%USERPROFILE%\\.local\\bin\\", "left as written");
   });
 
+  // good test: it caught the installer calling an old launcher up to date instead of rewriting it (December 2026).
   await check("an earlier installer's launchers of this checkout are rewritten; another checkout's Forge launcher, and a file naming this checkout without Forge's mark, are refused, changing nothing", () => {
     const m = machine();
     assert.strictEqual(m.install().status, 0);

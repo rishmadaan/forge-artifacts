@@ -741,9 +741,12 @@ updated machine shows what is shared (`also shared:`).
 ## Tests
 
 ```
-node test/run.js       # every test; prints only FAIL lines and a count
+node test/run.js       # every test; prints only FAIL lines, the slowest files and a count
 node test/mutate.js    # removes each guard in a scratch copy; each must fail its test
 ```
+
+Both run several at once, one per processor and 8 at most; `FORGE_TEST_JOBS=1`
+runs them one at a time.
 
 Tests use scratch stores, a scratch home folder and setting file, and a scratch
 temp folder under the OS temp folder, removed when each test ends, and

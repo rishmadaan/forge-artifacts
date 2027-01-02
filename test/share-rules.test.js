@@ -67,13 +67,13 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   await check("a share made again after another machine's change decides again on the new state: v2, newest when it started, stays private", async () => {
     const { a, b } = twoMachines(() => host.store());
     const p = await page(a, 2);
-    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit:15000" } });
+    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit" } });
     await s.waitFor(/forge-test: paused at after-commit/);
     await forge(b, "sync");
     p.src.page("proposal.html", "Proposal", "TEXT-OF-V3.");
     ok(run(b, ["publish", "proposal.html"], { cwd: p.src.dir, env: H }), "b publishes v3");
     p.bytes[3] = treeState(path.join(b, "private", "d", p.slug, "v3"));
-    const r = ok(await s.closed);
+    const r = ok(await s.finish());
     assert.match(r.err, /making the change again from its new state/);
     isPrivate(p, 1, "after the retry");
     isPrivate(p, 2, "after the retry");

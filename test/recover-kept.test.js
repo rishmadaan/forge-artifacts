@@ -23,10 +23,10 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const { a, bare } = twoMachines();
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit:8000" } });
+    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit" } });
     await p.waitFor(/forge-test: paused at after-commit/);
     process.kill(p.holder(), "SIGKILL");
-    await p.closed;
+    await p.finish();
     const left = worktrees(a);
     assert.strictEqual(left.length, 1, "one temporary copy left");
     const folder = path.dirname(left[0]);
@@ -53,10 +53,10 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const where = tempEnv(temp);
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...where, FORGE_TEST_PAUSE: "after-commit:8000" } });
+    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...where, FORGE_TEST_PAUSE: "after-commit" } });
     await p.waitFor(/forge-test: paused at after-commit/);
     process.kill(p.holder(), "SIGKILL");
-    await p.closed;
+    await p.finish();
     const left = g.leftoverWorktrees(a);
     assert.strictEqual(left.length, 1, JSON.stringify(left));
     const folder = path.dirname(left[0].path);

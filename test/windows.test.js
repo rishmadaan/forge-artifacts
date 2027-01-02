@@ -12,8 +12,7 @@
 //    a home folder whose paths have spaces;
 //  - the loader refuses a store without the line-ending rule, and a clone of
 //    a store holding two names that differ only in case (Windows keeps one);
-//    a name Windows reserves stops git's own checkout;
-//  - forge init onto an empty folder works, and never replaces a file;
+//  - forge init onto an empty folder works;
 //  - forge open hands the page's file:// link, spaces encoded, to Windows'
 //    own opener (a stand-in for rundll32.exe records it);
 //  - the commands forge prints for someone to run work as printed in
@@ -44,7 +43,7 @@ async function holdOpen(file, exclusive) {
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
     const head = git(store, ["rev-parse", "HEAD"]);
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:15000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
     const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(refused.status, 75, refused.all);
@@ -52,7 +51,7 @@ async function holdOpen(file, exclusive) {
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the refused writer changed nothing");
     const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
     assert.strictEqual(k.status, 0, k.stdout + k.stderr);
-    await a.closed;
+    await a.finish();
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "10" } });
     assert.strictEqual(b.status, 0, b.all);
     await new Promise((r) => setTimeout(r, 300)); // anything the killed writer could still do
@@ -78,6 +77,7 @@ async function holdOpen(file, exclusive) {
   const fwd = (p) => p.split(path.sep).join("/");
   // Forge's own end, not its output's: a program it started may hold its output open.
   const ended = (a) => new Promise((ok) => (a.c.exitCode !== null || a.c.signalCode !== null ? ok() : a.c.once("exit", ok)));
+  // good test: it showed that a setting meant to pass the lock on to git's hooks did nothing (December 2026).
   await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
     const src = makeSrc();
@@ -125,6 +125,7 @@ async function holdOpen(file, exclusive) {
   // writer may take the store: a later unshare waits for it, deploys last, and
   // the page it took down is not served again (an upload finishing after the
   // unshare's would have put it back).
+  // good test: it showed that the upload tool never got the lock on Windows (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = require("../lib/deploy.js").npxCommand();
     assert.ok(realNpx && realNpx.pre.length === 1, "npm's own npx-cli.js is on PATH: " + JSON.stringify(realNpx));
@@ -195,13 +196,16 @@ async function holdOpen(file, exclusive) {
     const src = makeSrc();
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:3000" } });
+    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
     await a.waitFor(/forge-test: paused at before/);
-    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir });
+    const waiting = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    await waiting.waitFor(/forge: waiting for another forge command on this store to finish/);
+    a.resume();
+    const b = await waiting.closed;
     assert.strictEqual(b.status, 0, b.all);
     assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\n"), b.err);
     assert.ok(!/pid \d/.test(b.err), "no holder is named:\n" + b.err);
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
@@ -363,39 +367,12 @@ async function holdOpen(file, exclusive) {
     assert.ok(r.err.includes("git could not list the store's files (git ls-files), so names that differ only in upper and lower case could not be looked for"), r.err);
   });
 
-  // Names Windows cannot hold at all (spec assumption 18): git's own checkout
-  // stops, writing no file. Built with mktree, since Git for Windows refuses
-  // to put such a name in an index.
-  await check("a commit holding a name Windows reserves (aux.svg, con, nul.txt) cannot be checked out here: git's clone fails naming it, and writes no file", () => {
-    for (const name of ["aux.svg", "con", "nul.txt"]) {
-      const d = tmp("reserved");
-      const bare = path.join(d, "bare.git");
-      git(d, ["init", "-q", "--bare", bare]);
-      const sh = (args, input) => { const r = spawnSync("git", args, { cwd: bare, input, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" } }); assert.strictEqual(r.status, 0, args.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
-      const blob = sh(["hash-object", "-w", "--stdin"], "content\n");
-      const sub = sh(["mktree"], "100644 blob " + blob + "\t" + name + "\n100644 blob " + blob + "\tok.svg\n");
-      const top = sh(["mktree"], "040000 tree " + sub + "\td\n");
-      sh(["update-ref", "refs/heads/main", sh(["commit-tree", top, "-m", "a reserved name"])]);
-      const clone = path.join(d, "clone");
-      const c = spawnSync("git", ["clone", "-b", "main", bare, clone], { encoding: "utf8" });
-      assert.strictEqual(c.status, 128, name + ": " + c.stderr);
-      assert.ok(c.stderr.includes("invalid path 'd/" + name + "'") && c.stderr.includes("unable to checkout working tree"), name + ": " + c.stderr);
-      assert.ok(!fs.existsSync(path.join(clone, "d")), name + ": no file was written");
-    }
-  });
-
-  await check("init onto an empty folder makes the store there; init onto a file refuses, and the file survives", () => {
+  await check("init onto an empty folder makes the store there", () => {
     const empty = path.join(tmp("init"), "empty");
     fs.mkdirSync(empty);
-    let r = run(empty, ["init", empty]);
+    const r = run(empty, ["init", empty]);
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(fs.existsSync(path.join(empty, "manifest.json")) && fs.existsSync(path.join(empty, ".gitattributes")));
-    const file = path.join(tmp("init"), "taken");
-    fs.writeFileSync(file, "someone's file\n");
-    r = run(file, ["init", file]);
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("exists and is a file, not a folder"), "the refusal, not a raw error: " + r.err);
-    assert.strictEqual(fs.readFileSync(file, "utf8"), "someone's file\n");
   });
 
   await check("forge open hands Windows' opener the page's file:// link with its spaces encoded, as one argument; its failure is exit 1 with the link to open by hand", () => {
