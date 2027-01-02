@@ -117,6 +117,23 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     });
   });
 
+  await check("one forge list --live is enough after a hand commit of config.json, or after public files changed and changed back: the next plain list says current", async () => {
+    const p = await page(host.store(), 2);
+    await forge(p.store, "share", "proposal");
+    const state = (...flags) => listIsTrue(p, p.store, "list") && JSON.parse(run(p.store, ["list", "--json", ...flags], { env: H }).out).linkSite.state;
+    const enough = (what) => assert.deepStrictEqual([state(), state("--live"), state()], ["unknown", "current", "current"], what);
+    const file = path.join(p.store, "config.json");
+    const c = JSON.parse(fs.readFileSync(file, "utf8"));
+    c.brand.accent = "#3451b2";
+    fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n");
+    git(p.store, ["commit", "-qm", "store look", "config.json"]);
+    enough("a hand commit of config.json");
+    await forge(p.store, "regenerate"); // the new look, uploaded
+    ok(await runAsync(p.store, ["unshare", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
+    ok(await runAsync(p.store, ["share", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
+    enough("taken down and shared again with no upload between");
+  });
+
   await check("a remembered read whose store commit is not in this copy's history, or that names none (an older Forge wrote it), vouches for nothing until the next live read: v1 is listed as not confirmed", async () => {
     const p = await page(host.store(), 2);
     await forge(p.store, "share", "proposal");
@@ -134,23 +151,6 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
       assert.match(list("--live"), fact);
       assert.match(list(), fact, "the live read is remembered");
     }
-  });
-
-  await check("one forge list --live is enough after a hand commit of config.json, or after public files changed and changed back: the next plain list says current", async () => {
-    const p = await page(host.store(), 2);
-    await forge(p.store, "share", "proposal");
-    const state = (...flags) => listIsTrue(p, p.store, "list") && JSON.parse(run(p.store, ["list", "--json", ...flags], { env: H }).out).linkSite.state;
-    const enough = (what) => assert.deepStrictEqual([state(), state("--live"), state()], ["unknown", "current", "current"], what);
-    const file = path.join(p.store, "config.json");
-    const c = JSON.parse(fs.readFileSync(file, "utf8"));
-    c.brand.accent = "#3451b2";
-    fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n");
-    git(p.store, ["commit", "-qm", "store look", "config.json"]);
-    enough("a hand commit of config.json");
-    await forge(p.store, "regenerate"); // the new look, uploaded
-    ok(await runAsync(p.store, ["unshare", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
-    ok(await runAsync(p.store, ["share", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
-    enough("taken down and shared again with no upload between");
   });
 
   host.stop();
