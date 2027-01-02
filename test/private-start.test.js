@@ -39,12 +39,13 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.deepStrictEqual(r.out.trim().split("\n"), [
       "published hello v1 (private)",
       "private: " + require("node:url").pathToFileURL(path.join(store, "private", "d", slug, "index.html")).href,
-      "to share it: set a host first with forge host (SETUP.md step 5), then run forge share hello",
+      "  (a file on this computer: it opens here only, and is not a link to send)",
+      "to share it: set a host first with forge host (how: " + path.join(ENGINE, "SETUP.md") + ", step 5), then run forge share hello",
     ]);
     assert.ok(!/deploy|upload/i.test(r.err), "nothing deployed: " + r.err);
     r = run(store, ["list"], { env: live });
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^link site: none \(no host is set; private pages need none; to share pages, set one: forge host, see SETUP\.md\)$/m);
+    assert.ok(r.out.endsWith("\nlink site: none (no host is set; private pages need none; to share pages, set one: forge host, how: " + path.join(ENGINE, "SETUP.md") + ", step 5)\n"), r.out);
     assert.ok(!/master index/.test(r.out), "no public address, so no index link");
     const j = JSON.parse(run(store, ["list", "--json", "--live"], { env: live }).out);
     assert.strictEqual(j.schema, 2);
@@ -60,17 +61,17 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.match(fs.readFileSync(path.join(store, "private", "d", slug, "v1", "index.html"), "utf8"), / data-url=""/);
   });
 
-  await check("share, unshare and deploy refuse with no host, naming forge host and SETUP.md; nothing changes", () => {
+  await check("share, unshare of one version and deploy refuse with no host, naming forge host and SETUP.md; nothing changes", () => {
     const store = fresh();
     const src = makeSrc();
     src.page("hello.html", "Hello", "hi");
     assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
     const before = identity(store);
-    for (const a of [["share", "hello"], ["unshare", "hello"], ["deploy"]]) {
+    for (const a of [["share", "hello"], ["unshare", "hello", "--version", "1"], ["deploy"]]) {
       const r = run(store, a);
       assert.strictEqual(r.status, 1, a.join(" ") + ": " + r.all);
       assert.match(r.err, /^refusing: this store has no host yet, so there is no link site to /, a.join(" "));
-      assert.ok(r.err.includes("forge host <cloudflare-pages|vercel|netlify>") && r.err.includes("SETUP.md step 5"), r.err);
+      assert.ok(r.err.includes("forge host <cloudflare-pages|vercel|netlify>") && r.err.includes("SETUP.md, step 5"), r.err);
       assert.strictEqual(r.out, "");
     }
     assert.deepStrictEqual(identity(store), before);

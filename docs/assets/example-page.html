@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Should the bakery open on Mondays?</title>
+<meta name="description" content="A made-up example report, saved and shared with Forge.">
+<style>
+  :root { --ink: #1c2126; --soft: #545d66; --line: #dfe3e7; --yes: #257de0; --no: #f47230; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 18px/1.55 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 22px 20px 40px; }
+  .tag { display: inline-block; margin: 0 0 12px; padding: 3px 11px; border: 1px solid var(--line); border-radius: 99px; color: var(--soft); font-size: 14px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 500; line-height: 1.35; color: var(--soft); }
+  .answer { margin: 2px 0 10px; font-size: clamp(36px, 9vw, 52px); font-weight: 750; line-height: 1.08; letter-spacing: -.02em; }
+  h2 { margin: 40px 0 6px; font-size: 22px; line-height: 1.3; }
+  h2.first { margin-top: 22px; font-size: 18px; }
+  p { margin: 0 0 14px; }
+  .note { color: var(--soft); font-size: 16px; }
+  .hours { position: relative; display: flex; gap: 6px; height: 220px; margin: 4px 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--ink); }
+  .hours li { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hours i { width: 100%; max-width: 24px; margin-top: 1px; border-radius: 4px 4px 0 0; background: var(--yes); }
+  .hours .late i { background: var(--no); }
+  .cost { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--soft); }
+  .cost span { position: absolute; right: 0; bottom: 4px; padding: 0 4px; background: #fff; font-size: 14px; }
+  .clock { display: flex; gap: 6px; margin: 4px 0 12px; padding: 0; list-style: none; color: var(--soft); font-size: 14px; }
+  .clock li { flex: 1; text-align: center; }
+  .key { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0 0 40px; font-size: 16px; }
+  .key b { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 3px; background: var(--yes); }
+  .key .late b { background: var(--no); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 16px; }
+  th, td { padding: 9px 0 9px 10px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { padding-left: 0; text-align: left; }
+  thead th { color: var(--soft); font-weight: 500; }
+  tbody tr:last-child { font-weight: 700; }
+  .points { margin: 0; padding-left: 22px; }
+  .points li { margin-bottom: 8px; }
+  footer { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="tag">Made-up example, not a real bakery</p>
+  <h1>Should the bakery open on Mondays?</h1>
+  <p class="answer">Yes, until 2&nbsp;pm.</p>
+  <p>We tried six Mondays. After 2&nbsp;pm, each hour costs more than it earns.</p>
+
+  <h2 class="first">Dollars earned in each hour</h2>
+  <ul class="hours" aria-label="Dollars earned in each hour, from 7 am to 5 pm">
+    <li>118<i style="height:47.2%"></i></li>
+    <li>186<i style="height:74.4%"></i></li>
+    <li>204<i style="height:81.6%"></i></li>
+    <li>171<i style="height:68.4%"></i></li>
+    <li>149<i style="height:59.6%"></i></li>
+    <li>163<i style="height:65.2%"></i></li>
+    <li>121<i style="height:48.4%"></i></li>
+    <li class="late">74<i style="height:29.6%"></i></li>
+    <li class="late">52<i style="height:20.8%"></i></li>
+    <li class="late">38<i style="height:15.2%"></i></li>
+    <li class="cost" style="bottom:38%" aria-label="Cost of being open: 95 dollars an hour"><span>cost: $95</span></li>
+  </ul>
+  <ul class="clock" aria-label="Hour each bar starts"><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>1</li><li>2</li><li>3</li><li>4</li></ul>
+  <p class="key"><span><b></b>earns more than it costs</span> <span class="late"><b></b>costs more than it earns</span></p>
+
+  <p class="note">An average Monday, after paying for ingredients. Being open costs $95 an hour in wages and power.</p>
+
+  <h2>Closing early earns more</h2>
+  <table>
+    <thead><tr><th>An average Monday</th><th>Close at 2 pm</th><th>Close at 5 pm</th></tr></thead>
+    <tbody>
+      <tr><td>Earned, after ingredients</td><td>$1,112</td><td>$1,276</td></tr>
+      <tr><td>Cost of being open</td><td>$665</td><td>$950</td></tr>
+      <tr><td>Left over</td><td>$447</td><td>$326</td></tr>
+    </tbody>
+  </table>
+  <p>Three fewer hours of work, and $121 more each Monday.</p>
+
+  <h2>What could change the answer</h2>
+  <ul class="points">
+    <li><strong>Some Monday customers used to come on Tuesday.</strong> Tuesdays earned $58 less during the trial. Counting that, a short Monday still leaves $389.</li>
+    <li><strong>Six weeks is a short test.</strong> All six were in autumn. Summer mornings may be slower.</li>
+  </ul>
+
+  <h2>What we suggest</h2>
+  <ol class="points">
+    <li>Open on Mondays from 7 am to 2 pm, starting next month.</li>
+    <li>Look at the numbers again after three months.</li>
+    <li>Stop if a short Monday leaves less than $200.</li>
+  </ol>
+
+  <footer>This report is made up. It shows what a page saved with <a href="https://github.com/rishmadaan/forge-artifacts">Forge</a> looks like to the person you send it to. Forge added the buttons and the dark mode; the rest is the page as it was written.</footer>
+</main>
+</body>
+</html>

@@ -20,6 +20,10 @@ of a date. Open an issue to suggest one, or to say which you need first.
   speaker notes kept out of the page.
 - [ ] **A second machine, end to end.** A guided path for using one store from
   two machines, tested from a fresh clone.
+- [ ] **A take-down that also reaches saved copies.** On Cloudflare Pages a page
+  opened in the last days can stay open at its old link for up to a week after
+  `forge unshare`, and earlier uploads keep it at their own addresses. Forge
+  should answer the old link itself until the saved copies expire.
 - [ ] **Source hashes for imported pages.** Pages moved in with `forge import`
   lack them, so republishing one unchanged makes a new version instead of
   saying "unchanged".
@@ -55,11 +59,18 @@ of a date. Open an issue to suggest one, or to say which you need first.
 
 ## Not planned
 
+- **A delete.** `forge unshare` takes a page off your link site, but saved
+  versions stay in your store and its git history. Erasing them would mean
+  rewriting that history, which every machine using the store relies on.
 - **Pages that run server code or call a model.** Forge publishes static pages
   on hosts you own; interactive apps that need a backend are a different tool.
 
 ## Done
 
+- [x] **A front page and answers for newcomers** (0.4.0): the README says what
+  Forge is, who it is for and what a link needs before any install step;
+  `forge` alone prints a short screen; messages say where a file is. See
+  [CHANGELOG.md](CHANGELOG.md).
 - [x] **Windows support** (2026-12-17, 0.2.0): Forge installs and runs in
   plain PowerShell, with no WSL and no perl. See [CHANGELOG.md](CHANGELOG.md).
 - [x] **Store listings** (2026-11-26): Forge's `publish` skill installs as a

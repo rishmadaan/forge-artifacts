@@ -24,13 +24,13 @@ function identity(store) {
 (async () => {
   const host = await startFakeHost();
   const H = host.env();
-  await check("--help and an unknown command print the usage", () => {
+  await check("--help prints the usage; an unknown command does not", () => {
     const h = run(tmp("x"), ["--help"]);
     assert.strictEqual(h.status, 0);
     assert.match(h.out, /^usage: forge <command>/);
     const u = run(tmp("x"), ["frobnicate"]);
     assert.strictEqual(u.status, 1);
-    assert.match(u.err, /unknown command: frobnicate\n\nusage: forge <command>/);
+    assert.ok(u.err.startsWith("unknown command: frobnicate\n") && !u.err.includes("usage:"), u.err);
   });
 
   await check("publish a file from a folder outside any store: private, lines in order", () => {
