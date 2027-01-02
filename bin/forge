@@ -526,7 +526,8 @@ function transaction(root, change, message, paths = PATHS) {
       const ws = workspace.load(wt);
       testDelay();
       core.testPause("before");
-      const result = change(ws);
+      const was = core.publicFiles(ws); // before anything is written
+      const result = change(ws, was);
       if (first && pageOf(first) !== pageOf(result)) {
         die(
           "refusing: another machine gave the name " + first.name + " to a different page while this command ran (a rename, then a publish under that name), " +
@@ -539,7 +540,7 @@ function transaction(root, change, message, paths = PATHS) {
           ", it is " + (result.before || "not published") + " now), so this command changed nothing. If it should still happen, run the same command again.",
         );
       }
-      const problems = core.check(workspace.load(wt));
+      const problems = core.check(workspace.load(wt), was);
       if (problems.length) die("refused: the change failed the store check, so nothing was changed:\n" + indent(problems.join("\n")));
       const rev = git.dirty(wt) ? git.commit(wt, paths, message(result), core.testPause) : null;
       const changed = rev ? git.changedInCommit(wt, rev, ["public"]) : false;
@@ -772,7 +773,7 @@ function stillLines(m, now, still) {
     const old = v && Number(v) !== d.versions[d.versions.length - 1].n ? Number(v) : null;
     if (d.visibility !== "shared" || (old && d.versions.find((x) => x.n === old).takenDown)) continue; // another machine took it down since
     const what = name + (old ? " v" + old : "");
-    lines.set(what + kind, "note: " + what + ", still shared, has " + HAS[kind] + "; to " + (kind === "link" && !old ? "take the link out, edit " + name + " and publish it again, or " : "") + "take " + what + " down too: " + CMD + " unshare " + shq(name) + (old ? " --version " + old : ""));
+    lines.set(what + kind, "note: " + what + ", still shared, has " + HAS[kind] + (kind === "copy" && !old ? ", and can not be updated until that page differs" : "") + "; to " + (kind === "link" && !old ? "take the link out, edit " + name + " and publish it again, or " : "") + "take " + what + " down too: " + CMD + " unshare " + shq(name) + (old ? " --version " + old : ""));
   }
   return [...lines.values()];
 }
@@ -788,7 +789,7 @@ function cmdUnshare(root, args) {
     else die("usage: " + CMD + " unshare <name> [--version N]");
   }
   if (!name) die("usage: " + CMD + " unshare <name> [--version N]");
-  const t = transaction(root, (ws) => core.unshare(version ? needHost(ws, "unshare") : ws, name, { version }),
+  const t = transaction(root, (ws, was) => core.unshare(version ? needHost(ws, "unshare") : ws, name, { version }, was),
     (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already taken down" : ""));
   const r = t.result;
   let raced = null; // the take-down asked for is not what holds at the end

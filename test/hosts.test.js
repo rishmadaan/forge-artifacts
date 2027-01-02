@@ -62,6 +62,21 @@ const KINDS = {
     });
   }
 
+  await check.notOnWindows("its stand-in is a shell script, and the temp folder there is each person's own", "npm takes no settings from the temp folder when it starts the host's tool: another person could say there where the tool is downloaded from", () => {
+    const store = host.store();
+    const src = makeSrc();
+    const shared = tmp("sharedtemp");
+    fs.writeFileSync(path.join(shared, "package.json"), "{}");
+    fs.writeFileSync(path.join(shared, ".npmrc"), "registry=http://planted.invalid/\n");
+    const bin = tmp("npmasks");
+    fs.writeFileSync(path.join(bin, "npx"), "#!/bin/sh\nnpm config get registry >> '" + path.join(bin, "registry") + "'\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
+    assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")], { env: H }).status, 0);
+    const r = run(store, ["share", "plan"], { env: { ...H, TMPDIR: shared, PATH: bin + path.delimiter + H.PATH } });
+    assert.strictEqual(r.status, 0, r.all);
+    const asked = fs.readFileSync(path.join(bin, "registry"), "utf8");
+    assert.ok(/^https?:/.test(asked) && !asked.includes("planted"), asked);
+  });
+
   await check("the host's tool runs in a folder forge made, for every host: never the folder forge was started in (its functions/ would go live), the upload, the store or the shared temp folder", () => {
     for (const kind of Object.keys(KINDS)) {
       const store = host.store(kind);
@@ -83,21 +98,6 @@ const KINDS = {
         assert.ok(path.isAbsolute(up.dir), kind + ": the upload is named by its full path: " + up.dir);
       }
     }
-  });
-
-  await check.notOnWindows("its stand-in is a shell script, and the temp folder there is each person's own", "npm takes no settings from the temp folder when it starts the host's tool: another person could say there where the tool is downloaded from", () => {
-    const store = host.store();
-    const src = makeSrc();
-    const shared = tmp("sharedtemp");
-    fs.writeFileSync(path.join(shared, "package.json"), "{}");
-    fs.writeFileSync(path.join(shared, ".npmrc"), "registry=http://planted.invalid/\n");
-    const bin = tmp("npmasks");
-    fs.writeFileSync(path.join(bin, "npx"), "#!/bin/sh\nnpm config get registry >> '" + path.join(bin, "registry") + "'\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
-    assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")], { env: H }).status, 0);
-    const r = run(store, ["share", "plan"], { env: { ...H, TMPDIR: shared, PATH: bin + path.delimiter + H.PATH } });
-    assert.strictEqual(r.status, 0, r.all);
-    const asked = fs.readFileSync(path.join(bin, "registry"), "utf8");
-    assert.ok(/^https?:/.test(asked) && !asked.includes("planted"), asked);
   });
 
   await check("the read-back confirms live only a marker served Cache-Control: no-store; missing, cacheable or no-cache is not confirmed (exit 3, no public line)", () => {

@@ -102,7 +102,7 @@ const workspace = require("../lib/workspace.js");
           s.src.page(d + "/terms.html", "Terms", "the same terms");
           await s.good("publish", d, "--live");
         }
-        return ["note: other, still shared, has a page that is the same as one in plan; to take other down too: forge unshare other"];
+        return ["note: other, still shared, has a page that is the same as one in plan, and can not be updated until that page differs; to take other down too: forge unshare other"];
       },
       "a link in the link site's own front page, written by hand": async (what, s) => {
         await sharedPlan(s);
@@ -133,56 +133,21 @@ const workspace = require("../lib/workspace.js");
     });
   });
 
-  await check("only the files that were public are let through, at the place they were: not the other page's next version, not a copy in another shared page", async () => {
+  // (That nothing else is ever let through is public-rule.test.js's.)
+  await check("the take-down records the files it left public, each at its place with its bytes, on the page taken down alone; sharing the page drops the record", async () => {
     const s = setup();
     await sharedPlan(s);
     s.src.page("hub/index.html", "Hub", "h");
     s.src.page("hub/refs.html", "Refs", "see " + s.link("plan"));
-    s.src.page("other/index.html", "Other", "o");
-    for (const p of ["hub", "other"]) { await s.good("publish", p); await s.good("share", p); }
+    await s.good("publish", "hub");
+    await s.good("share", "hub");
     await s.good("unshare", "plan");
     const at = "d/" + s.entry("hub").slug + "/";
     const refs = core.sha256(fs.readFileSync(path.join(s.store, "public", ...at.split("/"), "refs.html")));
-    assert.deepStrictEqual(s.entry("plan").alreadyPublic, { takedown: 1, files: { [at + "refs.html"]: refs, [at + "v1/refs.html"]: refs } });
-    for (const p of ["hub", "other"]) assert.strictEqual(s.entry(p).alreadyPublic, undefined, p);
-    fs.copyFileSync(path.join(s.src.dir, "hub", "refs.html"), path.join(s.src.dir, "other", "refs.html"));
-    s.src.page("hub/index.html", "Hub", "changed, with the same refs.html");
-    for (const p of ["other", "hub"]) {
-      const r = await s.forge("publish", p, "--live");
-      assert.strictEqual(r.status, 1, p + ": " + r.all);
-      assert.match(r.err, /v2\/refs\.html contains the slug of private document plan/, p);
-    }
-    // Shared and taken down again: worked out again, for this take-down.
+    assert.deepStrictEqual(s.entry("plan").alreadyPublic, { [at + "refs.html"]: refs, [at + "v1/refs.html"]: refs });
+    assert.strictEqual(s.entry("hub").alreadyPublic, undefined);
     await s.good("share", "plan");
-    await s.good("unshare", "plan");
-    assert.deepStrictEqual(s.entry("plan").alreadyPublic, { takedown: 2, files: { [at + "refs.html"]: refs, [at + "v1/refs.html"]: refs } });
-  });
-
-  await check("bytes that leave the link site are forgotten: once the linking page is taken down too, sharing it again is refused while it links to the private page", async () => {
-    await each({
-      "the whole page": async (what, s) => {
-        await s.good("unshare", "hub");
-        assert.strictEqual(s.entry("plan").alreadyPublic, undefined, what);
-        const r = await s.forge("share", "hub");
-        assert.strictEqual(r.status, 1, what + ": " + r.all);
-        assert.match(r.err, /contains the slug of private document plan/, what);
-      },
-      "its old version": async (what, s) => {
-        s.src.page("hub.html", "Hub", "no link now");
-        await s.good("publish", "hub.html", "--live");
-        assert.deepStrictEqual(Object.keys(s.entry("plan").alreadyPublic.files), ["d/" + s.entry("hub").slug + "/index.html", "d/" + s.entry("hub").slug + "/v1/index.html"], what + ": recorded at the take-down");
-        await s.good("unshare", "hub", "--version", "1");
-        assert.strictEqual(s.entry("plan").alreadyPublic, undefined, what);
-      },
-    }, async (what, route) => {
-      const s = setup();
-      await sharedPlan(s);
-      s.src.page("hub.html", "Hub", '<a href="' + s.link("plan") + '">plan</a>');
-      await s.good("publish", "hub.html");
-      await s.good("share", "hub");
-      await s.good("unshare", "plan");
-      await route(what, s);
-    });
+    assert.strictEqual(s.entry("plan").alreadyPublic, undefined);
   });
 
   await check("another machine takes the linking page, or its old version, down meanwhile: the take-down does not say it is still shared", async () => {
@@ -248,25 +213,6 @@ const workspace = require("../lib/workspace.js");
     assert.deepStrictEqual(core.check(ws), ["privacy: public/index.html contains the slug of private document plan"]);
   });
 
-  await check("a record an older Forge left behind (it shares and takes down without touching it) lets nothing through", () => {
-    const { ws, src } = pages(["plan", "Plan", "p"]);
-    core.share(ws, "plan", "");
-    src.page("hub.html", "Hub", "see /d/" + ws.manifest.deliverables.plan.slug + "/");
-    core.publish(ws, path.join(src.dir, "hub.html"));
-    core.share(ws, "hub", "");
-    core.unshare(ws, "plan");
-    const left = ws.manifest.deliverables.plan.alreadyPublic;
-    assert.ok(left);
-    // The older Forge: plan shared again, hub taken down, plan taken down; the record as it was.
-    core.share(ws, "plan", "");
-    core.unshare(ws, "hub");
-    core.unshare(ws, "plan");
-    ws.manifest.deliverables.plan.alreadyPublic = left;
-    assert.deepStrictEqual(core.check(ws), []);
-    core.share(ws, "hub", ""); // the same bytes at the same place, and not public when plan was last taken down
-    assert.strictEqual(core.check(ws).filter((p) => /contains the slug of private document plan/.test(p)).length, 2, core.check(ws).join("\n"));
-  });
-
   await check("what the take-down itself writes is not already public: a master index that would still name the page is refused", () => {
     const { ws, src } = pages(["plan", "Plan", "p"]);
     core.share(ws, "plan", "");
@@ -303,13 +249,13 @@ const workspace = require("../lib/workspace.js");
     assert.ok(!core.check(ws).some((p) => /private document other/.test(p)));
   });
 
-  await check("a store whose alreadyPublic is not a take-down's number with files and their hashes does not load", () => {
+  await check("a store whose alreadyPublic is not files with their hashes does not load", () => {
     const { ws, store } = pages(["plan", "Plan", "p"]);
     const hash = "a".repeat(64);
-    for (const bad of ["x", [hash], {}, { takedown: 1 }, { takedown: "1", files: {} }, { takedown: 1, files: { "index.html": "x" } }, { takedown: 1, files: [hash] }]) {
+    for (const bad of ["x", [hash], null, { "index.html": "x" }]) {
       ws.manifest.deliverables.plan.alreadyPublic = bad;
       core.saveManifest(ws);
-      assert.throws(() => load(store), /plan: alreadyPublic must be \{ takedown, files \}/, JSON.stringify(bad));
+      assert.throws(() => load(store), /plan: alreadyPublic must be files with their sha256 hashes/, JSON.stringify(bad));
     }
   });
 

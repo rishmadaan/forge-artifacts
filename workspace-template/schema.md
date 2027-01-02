@@ -46,7 +46,7 @@ someone meant to fill in).
       "shared": [ { "date": "YYYY-MM-DD", "note": "...", "latestAtShare": 1 } ],
       "takedowns": [ { "date": "YYYY-MM-DD", "version": 3 | "all" } ],
       "stableExtras": [ "preview.jpg" ],     // optional; only import writes it (see below)
-      "alreadyPublic": { "takedown": 1, "files": { "d/<slug>/v1/index.html": "<sha256>" } } // optional; see below
+      "alreadyPublic": { "d/<slug>/v1/index.html": "<sha256>" } // optional; see below
     }
   }
 }
@@ -82,15 +82,15 @@ Optional, so a version 1 store without it needs no migration.
 each with its plain sha256, that name this page (its slug, a page or source the
 same as one of its own, or its title) and were public already when
 `forge unshare` took the page down: another shared page that links to it, say,
-in any version. `forge check` lets exactly those files through for this page,
-at that path and with those bytes, and nothing else. `takedown` is how many
-whole-page take-downs the page had then. When `takedowns` holds another
-number, the list is void: an older Forge shared the page and took it down again
-without touching it. A page with the same title as the one taken down gets a
-list the same way, when only that page being public had excused its title. Every
-take-down drops the files that are no longer there as they were. An older
-Forge ignores the field, so its check fails on such a store and it refuses to write there: update it.
-Optional, so a version 1 store without it needs no migration.
+in any version. `forge check` lets those files through for this page, at that
+path and with those bytes. A command that writes the store also asks that the
+file was public just before it, so nothing on the list is ever let back in
+once it has left, whatever the list says and whichever Forge wrote last. A page
+with the same title as the one taken down gets a list the same way, when only
+that page being public had excused its title. Sharing the page drops its list.
+An older Forge ignores the field: it refuses each write that would leave such
+files public, so update every machine that uses the store. Optional, so a
+version 1 store without it needs no migration.
 
 A republish is a new version only when its source bytes differ from the last
 version's: `sourceHashes` and, for a folder, every other file's bytes against

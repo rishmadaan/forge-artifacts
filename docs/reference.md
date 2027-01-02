@@ -743,11 +743,14 @@ error, retry once.
   take it down. The output lists them (`still public:`).
 - Another shared page does not stop a take-down because it links to the page,
   has the same title or holds the same sub-page, in any version. The output
-  names each such page and says how to take it down too. From then on the
+  names each page that still links to it or holds the same sub-page, or has its
+  title in an old version, and says how to take it down too. From then on the
   privacy check lets those files through for the page taken down, each where it
-  is and as it is (`alreadyPublic` in `workspace-template/schema.md`). Any new
-  or changed public file that names the page is refused as always. A Forge
-  older than this refuses to write to such a store, naming those files: update it.
+  is and as it is (`alreadyPublic` in `workspace-template/schema.md`). Any
+  public file that is new or changed and names the page is refused as always:
+  so a page that holds such a link or sub-page cannot be updated until it is out.
+  Update every machine that uses the store: an older Forge refuses each
+  write that would leave those files public, and names them.
   One case still refuses: another shared page whose own title holds the page's
   link, since the master index would show that title again. Give that page
   another title, publish it, then take the page down.
