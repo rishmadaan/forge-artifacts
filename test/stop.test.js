@@ -8,7 +8,8 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, tmp, runAsync, git, makeStore, makeSrc, manifest, treeState, start, skipFile } = require("./helpers.js");
+const { check, done, tmp, runAsync, git, makeStore, makeSrc, manifest, treeState, start, twoMachines, skipFile } = require("./helpers.js");
+const { startFakeHost } = require("./fakehost.js");
 if (process.platform === "win32") skipFile("on Windows no process launches the writer: stopping forge stops the writer itself");
 
 const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
@@ -52,6 +53,51 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     a.c.kill("SIGTERM");
     const ended = await new Promise((ok) => a.c.once("exit", (code, signal) => ok({ code, signal, writer: fs.existsSync(said) ? "ended" : "running" })));
     assert.deepStrictEqual(ended, { code: 7, signal: null, writer: "ended" });
+  });
+
+  await check("a share stopped after it was saved (before this copy caught up, during the upload, during the read-back): forge recover never says it was not saved, and the steps it names end with forge list showing the page shared", async () => {
+    const host = await startFakeHost();
+    const H = host.env();
+    try { await Promise.all(["before this copy caught up", "during the upload", "during the read-back"].map(async (when) => {
+      const { a: store, bare } = twoMachines(() => host.store());
+      const src = makeSrc();
+      src.page("plan.html", "Plan", "p");
+      const go = async (...args) => { const r = await runAsync(store, args, { cwd: src.dir, env: H }); assert.strictEqual(r.status, 0, when + ", " + args.join(" ") + ": " + r.all); return r; };
+      await go("publish", "plan.html");
+      // The stand-in upload tool, taking two seconds first.
+      const slow = tmp("slow");
+      fs.writeFileSync(path.join(slow, "npx"), "#!/bin/sh\necho 'slow tool: started' >&2\nsleep 2\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
+      const stage = { "before this copy caught up": [{ FORGE_TEST_PAUSE: "pushed:20000" }, /paused at pushed/], "during the upload": [{ PATH: slow + path.delimiter + H.PATH }, /slow tool: started/], "during the read-back": [{ FORGE_TEST_PAUSE: "deployed:20000" }, /paused at deployed/] }[when];
+      const s = start(store, ["share", "plan"], { env: { ...H, ...stage[0] } });
+      await s.waitFor(stage[1]);
+      s.c.kill("SIGTERM");
+      await new Promise((ok) => s.c.once("exit", ok));
+      assert.strictEqual(JSON.parse(git(bare, ["show", "HEAD:manifest.json"])).deliverables.plan.visibility, "shared", when + ": the share was saved");
+      const r = await go("recover");
+      assert.ok(!/not saved|nothing was saved|run it again|run the interrupted command again/.test(r.all), when + ": " + r.all);
+      const steps = [...r.out.matchAll(/forge (sync|list|deploy)\b/g)].map((m) => m[1]);
+      assert.deepStrictEqual(steps, when === "during the read-back" ? ["sync", "list", "deploy"] : ["sync", "deploy"], when + ": " + r.out);
+      for (const step of steps) await go(step);
+      assert.match((await go("list")).out, /^plan {2}\(shared\)$/m, when);
+      assert.strictEqual(host.get(store, "/d/" + manifest(store).deliverables.plan.slug + "/").status, 200, when);
+    })); } finally { host.stop(); }
+  });
+
+  await check("a stop signal that arrives while the writer is being started still reaches it", async () => {
+    const store = makeStore();
+    const src = makeSrc();
+    src.page("plan.html", "Plan", "p");
+    const before = identity(store);
+    // Loaded into forge first: the signal comes at the very moment perl has been started.
+    const hook = path.join(tmp("hook"), "hook.js");
+    fs.writeFileSync(hook, "const cp = require('node:child_process'); const spawn = cp.spawn; cp.spawn = (...a) => { const c = spawn(...a); if (a[0] === 'perl') { console.error('writer: ' + c.pid); process.kill(process.pid, 'SIGTERM'); } return c; };\n");
+    const a = start(store, ["publish", "plan.html"], { cwd: src.dir, env: { NODE_OPTIONS: "--require " + hook } });
+    const ended = await new Promise((ok) => a.c.once("exit", (code, signal) => ok(signal)));
+    const r = await a.closed;
+    const writer = Number(/^writer: (\d+)$/m.exec(r.err)[1]);
+    assert.strictEqual(ended, "SIGTERM");
+    assert.ok(!alive(writer), "the writer ended first");
+    assert.deepStrictEqual(identity(store), before);
   });
 
   done();

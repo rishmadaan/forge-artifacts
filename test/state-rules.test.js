@@ -261,7 +261,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);
       // Killed after the push: the change is on the remote, so recover says so.
-      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: \S.*\); run forge deploy to finish/ : /(nothing was committed in it, so nothing was saved|\) was not saved); run the interrupted command again/, step);
+      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: \S.*\); run forge sync, then forge deploy to finish/ : /(nothing was committed in it, so nothing was saved|\) was not saved); run the interrupted command again/, step);
       assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
       assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
       const again = run(a, args, { cwd: src.dir, env: H });

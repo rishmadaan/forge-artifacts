@@ -125,9 +125,9 @@ reads before sending.
 **Running it safely:**
 - Give every `forge` command a timeout of at least 10 minutes, and never stop it
   mid-run: a deploy can take minutes. If one was stopped anyway, never say it
-  was cancelled: a force-killed command (SIGKILL) may still finish in the
-  background, and a share then goes public. Run `forge recover`, which waits
-  for it, then `forge list` to see what is shared.
+  was cancelled: its change may already be saved, or still finish in the
+  background, and a share may be public or become so. Run `forge recover`,
+  which waits for what still runs, and do the steps it names.
 - `forge` writes to the store outside this folder and uses the network. In a
   sandboxed session, ask to run it outside the sandbox.
 - Never edit the store or run git in it. On a refusal about the store (hand

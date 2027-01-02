@@ -19,7 +19,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
 | `forge deploy` | Make the link site show the store's remote head (this copy's head when there is no remote): check that commit, upload its `public/` with the marker, and read the marker back. Uploads nothing when the link site already shows it. Never reads this machine's working folder. The way to finish after `NOT FINISHED`. |
 | `forge sync` | Fast-forward this machine's copy of the store from its remote, refusing hand edits in it, saved changes the remote lacks, or a file git does not track at a path the update would write (it names the paths and changes nothing), then run the check. Other tools call this before reading the store. |
-| `forge recover [--set-aside]` | After an interrupted command. For each temporary copy of the store (a git worktree in the OS temp folder) an interrupted command left, it says what that command was (its commit and the commit's subject, for example `unshare: plan (whole document)`) and whether its change was saved (its commit is on the store's remote: `the change was saved (commit X: <subject>); run forge deploy to finish`) or not (`nothing was committed in it, so nothing was saved; run the interrupted command again`), then removes it. It also removes this store's temporary folders that a failed cleanup left behind. When the remote cannot be read, it keeps that copy and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. A copy of the store left half-updated by an interrupted fast-forward, and hand edits, are reported and never touched (exit 1). With `--set-aside`, only when the owner asks, it keeps them instead and clears the copy (see "Setting changes aside" below). Runs even when the store no longer loads. |
+| `forge recover [--set-aside]` | After an interrupted command. For each temporary copy of the store (a git worktree in the OS temp folder) an interrupted command left, it says what that command was (its commit and the commit's subject, for example `unshare: plan (whole document)`) and whether its change was saved (its commit is on the store's remote: `the change was saved (commit X: <subject>); run forge sync, then forge deploy to finish`, without the sync when the store has no remote) or not (`nothing was committed in it, so nothing was saved; run the interrupted command again`), then removes it. A copy the command was updating the link site from comes after the save, and it says that too. It also removes this store's temporary folders that a failed cleanup left behind. When the remote cannot be read, it keeps that copy and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. A copy of the store left half-updated by an interrupted fast-forward, and hand edits, are reported and never touched (exit 1). With `--set-aside`, only when the owner asks, it keeps them instead and clears the copy (see "Setting changes aside" below). Runs even when the store no longer loads. |
 | `forge import <old-site-dir> <old-manifest.json> --source-root <dir>` | Fill an empty store from a site already published in this layout: a folder holding the published `public/` files (pages at `d/<slug>/`, frozen versions at `d/<slug>/vN/`) and the manifest that lists them, whose page sources are paths relative to one folder (`--source-root`). Every page comes in as shared, with its links unchanged; `public/` comes out byte-identical to the old folder. A one-time move, for example from another copy of Forge; it refuses a store that already has pages. An imported page has no recorded source hashes, so its next republish is compared on the page as Forge stamps it: an unchanged source makes one new version only when that differs from the imported page (for example after an engine update changed what Forge adds to pages); after that an unchanged republish is a no-op. |
 | `forge host <kind> --project <p> [--account <id>] --url <https://...> [--token-name <NAME>] [--replace]` | Set the link site's host (`cloudflare-pages`, `vercel` or `netlify`), so pages can be shared. It deploys the link site and reads it back (exit 3 when not proven); a host already set needs `--replace` (see [forge host](#forge-host) below for its rules). |
 | `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty, and a word that starts with a dash (for such a folder, put `./` in front of it). |
@@ -432,20 +432,27 @@ changes Forge itself and has its own codes, in its row of the command table.
    finishes work a failed deploy left pending.
 9. Print the result from the outcome record (above).
 
-If a command is stopped partway (a timeout, a closed terminal, Ctrl-C), this
-machine's copy is untouched; a temporary worktree may be left in the OS temp
-folder. Stopped before its push, the command changed nothing, and it stays so.
-On macOS and Linux a second process does the writing: a stop signal sent to
-the process you started (SIGTERM, SIGINT or SIGHUP) is passed on to it, and
-the first ends once the second has. SIGKILL (`kill -9`, or a tool that kills
-without warning) cannot be passed on: **a force-killed command may still
-finish, and a share then goes public.** So after one, never say it was
-cancelled: run `forge recover`, which waits for it to end, then `forge list`,
-which shows whether the page is shared. A stop during or after the push does
-not undo the change, and a git or upload tool already running may finish its step.
+If a command is stopped partway (a timeout, a closed terminal, Ctrl-C), a
+temporary worktree may be left in the OS temp folder. What else a stop leaves
+depends on when it came:
+- **Before the push,** nothing was changed, and it stays so.
+- **During or after the push,** the change is saved, or may be, and a git or
+  upload tool already running may finish its step. The upload and its read-back
+  come after the push and take most of a command's time, so a share stopped
+  there may be public already, or become so.
+
+On macOS and Linux a second process does the writing. A stop signal sent to the
+process you started (SIGTERM, SIGINT or SIGHUP) is passed on to it, and the
+first ends once the second has. SIGKILL (`kill -9`) cannot be passed on: the
+second process runs on and may finish the whole command.
+
+So never say a stopped command was cancelled: run `forge recover`. It waits for
+what is still running (exit 75: it still is; run it again).
 `forge recover` says whether the change was saved, removes the worktree, and
-names the next step (`forge deploy`, or the same command again). Follow it:
-run the same command again only when `forge recover` says the change was not saved.
+names the next step. Follow it: run the same command again only when
+`forge recover` says the change was not saved, or `forge list` shows it is not
+there. On a store with a remote, run `forge sync` before `forge list`: the list
+reads this machine's copy, which may not have caught up.
 After a saved change another machine may have published since, and repeating a
 publish of the older file would save it over theirs. No message asks anyone to
 edit the store or run git in it.

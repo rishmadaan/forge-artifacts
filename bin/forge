@@ -394,7 +394,7 @@ function ensureLive(root, opts = {}) {
           return out({ site: "unknown", uploaded, why: "its marker could not be read (" + live.error + "), so nothing was uploaded" });
         }
       }
-      const wt = git.addWorktree(root, target);
+      const wt = git.addWorktree(root, target, true);
       let sent;
       try {
         const wws = workspace.load(wt);
@@ -908,7 +908,9 @@ function cmdSync(root) {
 // worktrees, so there is nothing to put back. For each one left behind, say
 // what it was (its commit's subject) and whether its change was saved (its
 // commit is on the store's remote: then finish with forge deploy) or not (run
-// the command again), then remove it. A worktree whose commit cannot be
+// the command again), then remove it. One made to update the link site comes
+// after the save: finish with forge deploy. With a remote, this copy may not
+// have caught up, and forge list reads this copy: so forge sync comes first. A worktree whose commit cannot be
 // checked (the remote is unreachable) is kept, so a later recover can answer.
 // Folders of this store's worktrees that git no longer lists (a cleanup that
 // failed) are removed too. Then report, never touch, a half-updated copy or
@@ -927,6 +929,7 @@ function cmdRecover(root, args) {
       remoteHead = git.base(root);
     } catch { /* not known: those worktrees are kept */ }
   }
+  const finish = "run " + (git.hasRemote(root) ? CMD + " sync, then " : "") + CMD + " deploy to finish";
   let kept = 0;
   for (const w of left) {
     if (made(w) && !remoteHead) {
@@ -934,8 +937,9 @@ function cmdRecover(root, args) {
       console.log("kept a temporary copy of the store from an interrupted forge command (commit " + what(w) + "): the store's remote could not be read to find out whether it was saved; run " + CMD + " recover again when online");
       continue;
     }
-    const said = !made(w) ? "nothing was committed in it, so nothing was saved; run the interrupted command again"
-      : w.head && git.contains(root, w.head, remoteHead) ? "the change was saved (commit " + what(w) + "); run " + CMD + " deploy to finish"
+    const said = w.site ? "what the command changed was saved before this, and the link site was being updated; " + finish
+      : !made(w) ? "nothing was committed in it, so nothing was saved; run the interrupted command again"
+      : w.head && git.contains(root, w.head, remoteHead) ? "the change was saved (commit " + what(w) + "); " + finish
         : "its change (commit " + what(w) + ") was not saved; run the interrupted command again";
     console.log((git.removeWorktree(root, w.path) ? "removed" : "could not remove") + " a temporary copy of the store from an interrupted forge command: " + said);
   }
@@ -949,7 +953,7 @@ function cmdRecover(root, args) {
       console.log("could not remove a temporary folder an earlier forge command left (it holds nothing that was not saved): " + p + " (" + (e.code || e.message) + ")");
     }
   }
-  if (!left.length && !strays.length) console.log("nothing to remove: no interrupted forge command left a temporary copy; if one was interrupted, run it again");
+  if (!left.length && !strays.length) console.log("nothing to remove: no interrupted forge command left a temporary copy. If one was interrupted, its change may be saved all the same. " + EXIT4);
   if (aside) {
     const r = git.setAside(root);
     if (r.refused) die(r.refused + "\n" + git.STOP);
