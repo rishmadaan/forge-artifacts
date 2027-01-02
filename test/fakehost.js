@@ -23,6 +23,11 @@
 //     cache:<value>  /_forge/ is served with Cache-Control: <value> instead of
 //                    what the header file says (cache:none sends none), as a
 //                    host that ignores the header file or a cache in front
+//     keeps-copies   a page opened while it was up is still served at that
+//                    exact link after an upload without it, as Cloudflare Pages does
+//                    (not to a request that says no-cache, as many caches do)
+//     pages-fail     every request but /_forge/ fails
+//     sign-in        every request but /_forge/ is sent to a sign-in page
 //
 // Usage: const host = await startFakeHost(); host.store() makes a store wired
 // to it; host.env(store) is the env for bin/forge; host.stop() at the end
@@ -95,20 +100,25 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const root = process.argv[1];
+const kept = new Map(); // mode keeps-copies: link -> the page as it was served
 const s = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const [, project, ...rest] = u.pathname.split("/");
   const home = path.join(root, project || "-");
   const mode = fs.existsSync(path.join(home, "mode")) ? fs.readFileSync(path.join(home, "mode"), "utf8").trim() : "";
   if (mode === "readback-fail" && rest[0] === "_forge") { res.writeHead(503); return res.end("unavailable"); }
+  if (mode === "pages-fail" && rest[0] !== "_forge") { res.writeHead(503); return res.end("unavailable"); }
+  if (mode === "sign-in" && rest[0] !== "_forge" && rest[0] !== "sign-in") { res.writeHead(302, { location: "/" + project + "/sign-in" }); return res.end(); }
+  if (mode === "sign-in" && rest[0] === "sign-in") { res.writeHead(200); return res.end("sign in"); }
   let f = path.join(home, "site", ...rest.map(decodeURIComponent));
   if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html");
-  if (!f.startsWith(path.join(home, "site")) || !fs.existsSync(f)) { res.writeHead(404); return res.end("not found"); }
+  if (!f.startsWith(path.join(home, "site")) || !fs.existsSync(f)) { if (mode === "keeps-copies" && kept.has(req.url) && req.headers["cache-control"] !== "no-cache") { res.writeHead(200); return res.end(kept.get(req.url)); } res.writeHead(404); return res.end("not found"); }
   const hs = headersFor(home, "/" + rest.join("/"));
   if (mode.startsWith("cache:") && rest[0] === "_forge") {
     delete hs["cache-control"];
     if (mode !== "cache:none") hs["cache-control"] = mode.slice(6);
   }
+  if (mode === "keeps-copies") kept.set(req.url, fs.readFileSync(f));
   res.writeHead(200, hs);
   res.end(fs.readFileSync(f));
 });

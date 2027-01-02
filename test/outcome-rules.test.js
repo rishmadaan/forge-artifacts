@@ -57,7 +57,7 @@ suite(async () => {
     assert.deepStrictEqual(worktrees(a), []);
     const again = run(a, ["unshare", "plan"], { env: H });
     assert.strictEqual(again.status, 0, again.all);
-    assert.match(again.out, /plan was already private; the link site is confirmed not to serve it/);
+    assert.match(again.out, /plan was already private; it is off the link site/);
     assert.ok(!host.uploads(a).pop().files.some((f) => f.includes(slug)), "the last upload lacks the page");
     assert.strictEqual(git(bare, ["log", "--format=%s"]).split("\n").filter((l) => l.startsWith("unshare: plan")).length, 1, "one take-down commit");
   });
@@ -177,7 +177,7 @@ suite(async () => {
       [["publish", "other.html"], /^published other v1 \(private\)\nprivate: /],
       [["share", "other"], /^shared other \(latest v1\)\npublic: .*\nprivate: /],
       [["rename", "other", "another"], /^renamed other to another\nprivate: .*\npublic: /],
-      [["unshare", "another"], /^taken down: another \(whole document\); .* now returns not found\nprivate: /],
+      [["unshare", "another"], /^taken down: another \(whole document\); it is off the link site\nold link: .* returns not found, checked from this computer\nsaved copies: .*\nprivate: /],
     ]) {
       const r = run(store, args, { cwd: src.dir, env: H });
       assert.strictEqual(r.status, 0, args[0] + " (the first lines): " + r.all.slice(0, 600));

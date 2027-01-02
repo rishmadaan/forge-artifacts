@@ -143,7 +143,7 @@ suite(async () => {
         host.mode(store, m);
         const r = run(store, args, { env: H });
         assert.strictEqual(r.status, 3, m + " " + args.join(" ") + ": " + r.all);
-        assert.ok(!/not found|is gone|no longer/i.test(r.all), m + ": never says the link is gone: " + r.all);
+        assert.ok(!/not found|off the link site|old link:|saved copies:|is gone|no longer/i.test(r.all), m + ": never says the link is gone: " + r.all);
         assert.match(r.err, /the public link .* STILL WORKS until forge deploy succeeds/);
         assert.ok(!/^public: /m.test(r.out), r.out);
         assert.match(r.out, /^private: /m);

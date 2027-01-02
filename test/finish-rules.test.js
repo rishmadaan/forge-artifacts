@@ -84,7 +84,7 @@ suite(async () => {
     git(b, ["commit", "-q", "-m", "v1 public again"]);
     git(b, ["push", "-q", "origin", "HEAD"]);
     const r = await p.finish();
-    assert.ok(!/already|confirmed not to serve/.test(r.all), r.all);
+    assert.ok(!/already|off the link site|old link:/.test(r.all), r.all);
     assert.match(r.out, /^plan v1 is public/m);
   });
 

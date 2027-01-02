@@ -49,7 +49,7 @@ const workspace = require(path.join(ENGINE, "lib", "workspace.js"));
 const git = require(path.join(ENGINE, "lib", "git.js"));
 const lock = require(path.join(ENGINE, "lib", "lock.js"));
 const settings = require(path.join(ENGINE, "lib", "settings.js"));
-const { upload, readLive, MARKER, siteOf, sameSite, sameDeploy } = require(path.join(ENGINE, "lib", "deploy.js"));
+const { upload, readLive, readOldLink, MARKER, siteOf, sameSite, sameDeploy } = require(path.join(ENGINE, "lib", "deploy.js"));
 const hosts = require(path.join(ENGINE, "lib", "hosts", "index.js"));
 const { readSecret } = require(path.join(ENGINE, "lib", "secrets.js"));
 
@@ -790,6 +790,21 @@ function stillLines(m, now, still) {
   return [...lines.values()];
 }
 
+// After a take-down the link site confirmed: what the old link answered, asked
+// once from here. One computer's "not found" says nothing about other places,
+// so the line says where it was asked; on Cloudflare the next one says what
+// may still open (docs/reference.md, "Taking something down").
+function oldLinkLines(config, link, again) {
+  const seen = readOldLink(link);
+  const cf = config.host.kind === "cloudflare-pages";
+  return [
+    "old link: " + link + (seen === "gone" ? " returns not found, checked from this computer"
+      : seen === "open" ? " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link" + (cf ? " (usually a saved copy)" : "") + ". To look again later, unless you have shared it again by then, run: " + again
+        : " could not be checked from this computer"),
+    ...(cf ? ["saved copies: where the page was opened, Cloudflare can show a copy at its old links for up to a week after it came down; earlier uploads that held the page still hold it until you delete them, at addresses of their own (" + path.join(ENGINE, "docs", "reference.md") + ", \"Taking something down\")"] : []),
+  ];
+}
+
 function cmdUnshare(root, args) {
   let name;
   let version = null;
@@ -820,18 +835,21 @@ function cmdUnshare(root, args) {
     if (version && d.visibility !== "shared") {
       return { lines: [(r.already ? now + " v" + version + " already stays" : "v" + version + " will stay") + " off the link site when " + now + " is shared", ...renamed, "private: " + u.priv], priv: u.priv };
     }
+    // A page that was never shared has no old link to ask about.
+    const oldLink = () => (siteOk && (d.visibility === "shared" || d.shared.length || d.takedowns.some((x) => x.version === "all")) ? oldLinkLines(config, link, CMD + " unshare " + shq(now) + (version ? " --version " + version : "")) : []);
     // No link site exists, so nothing may say one was checked.
     if (!config.host) return { lines: [now + " is private: nothing to take down", ...renamed, "private: " + u.priv], priv: u.priv };
     if (r.already) {
       return {
-        lines: [(version ? name + " v" + version + " was already taken down" : name + " was already private") + (siteOk ? "; the link site is confirmed not to serve it" : ""), ...renamed, "private: " + u.priv],
+        lines: [(version ? name + " v" + version + " was already taken down" : name + " was already private") + (siteOk ? "; it is off the link site" : ""), ...oldLink(), ...renamed, "private: " + u.priv],
         priv: u.priv,
         pending: "the public link " + link + " may STILL WORK until " + CMD + " deploy succeeds",
       };
     }
     return {
       lines: [
-        (version ? "taken down: " + name + " v" + version : "taken down: " + name + " (whole document)") + (siteOk ? "; " + link + " now returns not found" : ""),
+        (version ? "taken down: " + name + " v" + version : "taken down: " + name + " (whole document)") + (siteOk ? "; it is off the link site" : ""),
+        ...oldLink(),
         ...renamed,
         ...stillLines(m, now, r.still),
         "private: " + u.priv,
