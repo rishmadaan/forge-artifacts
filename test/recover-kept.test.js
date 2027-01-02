@@ -17,6 +17,7 @@ Object.assign(process.env, { GIT_CONFIG_GLOBAL: GIT_ENV.GIT_CONFIG_GLOBAL, GIT_C
 const g = require("../lib/git.js");
 process.env.FORGE_INVOKED_AS = "forge"; // the command's name in what closing() prints
 const closing = require("../lib/recover.js");
+const { PS } = require("../lib/command.js");
 
 const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
 
@@ -87,6 +88,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const AGAIN = "If yours is not there and you still want it, run it again.";
     const STOP = "If it was a share you meant to stop, do neither: run forge unshare <name>.";
     const ONLINE = " Until the deploy succeeds, a page you took down may still be public.";
+    const SITE = " Until then the link site may not show the store.";
     const mend = (how) => "config.json at commit x is not usable:\n  why\nMend config.json" + how + ", then run forge recover again. Until then the link site may not show the store.";
     const bad = { config: "config.json at commit x is not usable:\n  why", host: false };
     for (const [what, state, want] of [
@@ -99,6 +101,10 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       ["config.json unreadable", bad, { code: 1, out: LIST, err: mend(", commit and push it") }],
       ["config.json unreadable, no remote", { ...bad, remote: false }, { code: 1, out: LIST, err: mend(" and commit it") }],
       ["config.json unreadable, behind", { ...bad, behind: true }, { code: 1, out: LIST, err: mend(" on the machine that pushed it, commit and push it") }],
+      ["this copy does not load, level", { loads: "store x is not usable:\n  why" }, { code: 1, out: LIST, err: "store x is not usable:\n  why\nMend what that names, commit and push it, then run forge recover again." + SITE }],
+      ["this copy does not load, level, no remote", { loads: "store x is not usable:\n  why", remote: false }, { code: 1, out: LIST, err: "store x is not usable:\n  why\nMend what that names and commit it, then run forge recover again." + SITE }],
+      ["this copy does not load, behind", { loads: "store x is not usable:\n  why", behind: true, root: "/a b" }, { code: 1, out: LIST, err: "store x is not usable:\n  why\nThis copy is behind the store, so it may only be old. Bring it level, then run forge recover again" + PS + ":\n  git -C '/a b' pull --ff-only\n" + SITE.trim() }],
+      ["neither config.json at the store's head nor this copy can be read", { ...bad, loads: "not said" }, { code: 1, out: LIST, err: mend(", commit and push it") }],
       ["remote unreachable", { base: { kind: "unreachable", message: "refusing", err: "git's\nwords" } }, { code: 4, out: [], err: "not known what was saved: the store's remote could not be reached. Run forge recover again when online.\n  git's\n  words" }],
       ["no upstream branch", { base: { kind: "diverged", message: "the error's words" } }, { code: 1, out: [], err: "the error's words" }],
     ]) assert.deepStrictEqual(closing({ ...fine, ...state }), want, what);

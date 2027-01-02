@@ -85,6 +85,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     ["remote and host", "pushed", "share", "hand commit"],
     ["remote and host", "lines", "share", "hand commit"], // ahead only
     ["no remote", "pushed", "share", "remote added without an upstream branch"],
+    ["remote and host", "lines", "unshare", "broken config.json here, mended elsewhere"],
+    ["remote and host", "lines", "share", "config.json names a file the store lacks"],
     ["remote and host", "before", "unshare", "ran before"],
     ["remote and host", "before", "share", "cancelled"],
   ];
@@ -130,6 +132,21 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
       "hand commit": {
         make: () => config(store, good.replace('"Acme"', '"Acme Two"')), code: 1, says: /has 1 commit\(s\) its remote lacks/,
         mend: (x) => { const [push, pull] = [...x.err.matchAll(/^ {2}(git -C .*)$/gm)].map((m) => m[1]); if (sh(push)) assert.deepStrictEqual([sh(pull), sh(push)], [0, 0], x.err); },
+      },
+      "broken config.json here, mended elsewhere": {
+        make: () => {
+          config(store, "{ not json");
+          git(store, ["push", "-q"]);
+          git(src.dir, ["clone", "-q", truth, elsewhere]);
+          config(elsewhere, good);
+          git(elsewhere, ["push", "-q"]);
+        },
+        code: 1, says: /is not usable:\n {2}config\.json is not valid JSON(.|\n)*the link site may not show the store/,
+        mend: (x) => { const line = /^ {2}(git -C .* pull --ff-only)$/m.exec(x.err); assert.strictEqual(line && sh(line[1]), 0, x.err); },
+      },
+      "config.json names a file the store lacks": {
+        make: () => { const c = JSON.parse(good); c.brand.iconFile = "brand/none.svg"; config(store, JSON.stringify(c)); git(store, ["push", "-q"]); },
+        code: 1, says: /brand\.iconFile not found in the store: brand\/none\.svg(.|\n)*Mend what that names, commit and push it, then run forge recover again/, mend: () => { config(store, good); git(store, ["push", "-q"]); },
       },
       "remote added without an upstream branch": {
         make: () => { const bare = path.join(tmp("bare"), "store.git"); git(store, ["clone", "-q", "--bare", store, bare]); git(store, ["remote", "add", "origin", bare]); git(store, ["push", "-q", "origin", "HEAD"]); },

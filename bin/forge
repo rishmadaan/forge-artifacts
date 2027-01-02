@@ -980,7 +980,7 @@ function cmdRecover(root, args) {
     if (r.left) die("after setting changes aside, this machine's copy still has changes:\n" + indent(r.left) + "\n" + git.STOP);
     console.log("this machine's copy of the store is clean");
   }
-  const facts = { trouble: copyTrouble(root, "", "run " + CMD + " recover again"), base, remote: git.hasRemote(root), now: Date.now() };
+  const facts = { root, trouble: copyTrouble(root, "", "run " + CMD + " recover again"), base, remote: git.hasRemote(root), now: Date.now() };
   if (!facts.trouble && !base) {
     facts.saved = git.must(root, ["log", "-3", "--no-show-signature", "--format=%ct %s", storeHead], "listing the last changes").split("\n")
       .map((l) => ({ at: 1000 * l.slice(0, l.indexOf(" ")), subject: l.slice(l.indexOf(" ") + 1) }));
@@ -989,6 +989,11 @@ function cmdRecover(root, args) {
       facts.host = !!configAt(root, storeHead).host;
     } catch (e) {
       facts.config = e.message;
+    }
+    try {
+      workspace.load(root);
+    } catch (e) {
+      facts.loads = e.message;
     }
   }
   const end = closing(facts);
