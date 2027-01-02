@@ -103,22 +103,25 @@ suite(async () => {
     assert.match(r.out, /another machine has since published v3; the stable link shows v3/);
   });
 
-  await check.notOnWindows("its git stand-in is a shell script", "forge's temporary folder cannot be removed after the push: the result stands (exit 0, private line), the folder is named, and forge recover removes it", () => {
-    const store = twoMachines().a;
-    const t = tmp("wt");
-    const src = makeSrc("plan");
-    let r;
-    try {
-      r = run(store, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ TMPDIR: t, WRAP_LOCK_WT: "1" }) });
-    } finally {
-      unlock(t);
+  await check.notOnWindows("its git stand-in is a shell script", "forge's temporary folder cannot be removed after the push: the result stands (exit 0, private line; exit 4 when the push's answer was lost too), the folder is named, and forge recover removes it", () => {
+    for (const [status, lost] of [[0, {}], [4, { WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }]]) {
+      const store = twoMachines().a;
+      const t = tmp("wt");
+      const src = makeSrc("plan");
+      let r;
+      try {
+        r = run(store, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ TMPDIR: t, WRAP_LOCK_WT: "1", ...lost }) });
+      } finally {
+        unlock(t);
+      }
+      assert.strictEqual(r.status, status, r.all);
+      assert.match(r.err, /left a temporary folder .*; forge recover removes it/);
+      if (status === 4) assert.ok(!NOTHING_CHANGED.test(r.all), r.all);
+      else assert.match(r.out, /^private: http/m);
+      const rec = run(store, ["recover"], { env: { TMPDIR: t } });
+      assert.strictEqual(rec.status, 0, rec.all);
+      assert.deepStrictEqual(forgeFolders(t), [], "recover removed it: " + rec.all);
     }
-    assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^private: http/m);
-    assert.match(r.err, /left a temporary folder .*; forge recover removes it/);
-    const rec = run(store, ["recover"], { env: { TMPDIR: t } });
-    assert.strictEqual(rec.status, 0, rec.all);
-    assert.deepStrictEqual(forgeFolders(t), [], "recover removed it: " + rec.all);
   });
 
   await check.notOnWindows("its git stand-in is a shell script", "an exception that escapes after the push whose answer was lost exits 4 (not known), never 1, says so once and ends with the command's own next step", () => {
