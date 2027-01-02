@@ -165,9 +165,10 @@ def text_on_background(page, selector, min_ratio, dark=True, frame=None, inside=
     box is background, so the median pixel is the background; the text is the
     pixels furthest from it. With dark, requires a dark background, text
     lighter than it, and their contrast at least min_ratio; with dark=False, a
-    light background and darker text. frame: the selector of the iframe the
-    element is in. inside: measure only the content box, inside the border and
-    padding, so a field's border cannot pass for its text."""
+    light background and darker text; with dark=None, either. frame: the
+    selector of the iframe the element is in. inside: measure only the content
+    box, inside the border and padding, so a field's border cannot pass for its
+    text."""
     loc = page.frame_locator(frame).locator(selector) if frame else page.locator(selector)
     box = loc.bounding_box()
     if inside:
@@ -180,6 +181,8 @@ def text_on_background(page, selector, min_ratio, dark=True, frame=None, inside=
     _, _, rows = png_pixels(shot)
     lum = sorted(luminance(px) for row in rows for px in row)
     bg = lum[len(lum) // 2]
+    if dark is None:
+        dark = bg < 0.18
     n = max(1, len(lum) // 200)  # the half percent furthest from the background: the text's cores
     text = lum[-n] if dark else lum[n - 1]
     ratio = (max(text, bg) + 0.05) / (min(text, bg) + 0.05)
@@ -285,9 +288,9 @@ def run_state(kind, browser, base, state, scheme, press):
         check(k + "a page whose dark styles set color-scheme:dark gets the switch and reads light on dark", on("adaptive", lambda: light_on_dark(page)))
     check(k + "a frame whose page sets no background reads as a light box with dark text, as before",
           on("framed-plain", lambda: (text_on_background(page, "#h", 7, dark=False, frame="#f"), text_on_background(page, "#p", 7, dark=False, frame="#f"))))
-    if dark_device:
-        check(k + "a frame whose page has its own dark styles gets them (light text on its dark background)",
-              on("framed-prefers-dark", lambda: (text_on_background(page, "#h", 7, frame="#f"), text_on_background(page, "#p", 7, frame="#f"))))
+    # On a light device Chromium shows the frame's light styles, other browsers its dark ones: either must read.
+    check(k + "a frame whose page has its own dark styles " + ("gets them (light text on its dark background)" if dark_device else "reads, dark or light"),
+          on("framed-prefers-dark", lambda: [text_on_background(page, s, 7, dark=True if dark_device else None, frame="#f") for s in ("#h", "#p")]))
     check(k + "an image whose author set color-scheme:light keeps it: its lettering reads dark on its light background",
           on("image-author-light", lambda: text_on_background(page, "#m", 7, dark=False)))
     check(k + "a page with its own colours shows light text on a dark page", on("authored", lambda: light_on_dark(page)))
