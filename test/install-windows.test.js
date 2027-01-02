@@ -334,7 +334,8 @@ suite(async () => {
   // A second setup run clones beside the installed one (SETUP.md step 2): its
   // installer says where Forge is installed from, and changes nothing.
   await check("Forge installed from one clone: a second clone's installer refuses, saying Forge is already installed from the first and how to update it, then the full-path lines; both launchers, the skill links, the user PATH and the setting file are as they were", () => {
-    const home = tmp("winhome");
+    const home = path.join(tmp("winhome"), "Zo\u00eb Q"); // a letter outside ASCII, and a space
+    fs.mkdirSync(home);
     const [a, b] = ["forge-artifacts-2", "forge-artifacts-3"].map((n) => path.join(home, n));
     for (const e of [a, b]) for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(e, d));
     const up = path.join(home, "user-path.txt");
