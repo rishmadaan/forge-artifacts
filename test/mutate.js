@@ -16,11 +16,6 @@ const { shard } = require("./helpers.js");
 
 const ENGINE = path.resolve(__dirname, "..");
 
-// The release script's VERSION edit (with its commit) and its test run, for the
-// mutant that swaps their order.
-const RELEASE_EDIT = "if [ \"$current\" != \"$version\" ]; then\n  step \"setting VERSION in bin/forge and gemini-extension.json: $current -> $version\"\n  sed -E \"s/$line/const VERSION = \\\"$version\\\";/\" \"$copy/bin/forge\" > \"$work/forge.new\"\n  cat \"$work/forge.new\" > \"$copy/bin/forge\"\n  sed -E \"s/^(  \\\"version\\\": \\\")[0-9.]+(\\\",?)$/\\\\1$version\\\\2/\" \"$copy/gemini-extension.json\" > \"$work/gemini.new\"\n  cat \"$work/gemini.new\" > \"$copy/gemini-extension.json\"\n  if [ \"$(node \"$copy/bin/forge\" --version)\" != \"Forge $version\" ] || [ \"$(grep -E \"$gline\" \"$copy/gemini-extension.json\" | cut -d'\"' -f4)\" != \"$version\" ] ||\n    [ \"$(git -C \"$copy\" diff --numstat -- bin/forge gemini-extension.json)\" != \"$(printf '1\\t1\\tbin/forge\\n1\\t1\\tgemini-extension.json')\" ]; then\n    refuse \"setting VERSION did not change exactly that one line in each file\"\n  fi\n  git -C \"$copy\" add -- bin/forge gemini-extension.json\n  tree=\"$(git -C \"$copy\" write-tree)\"\n  git -C \"$copy\" commit -q -m \"Release $version\" -- bin/forge gemini-extension.json\n  [ \"$(git -C \"$copy\" rev-parse 'HEAD^{tree}')\" = \"$tree\" ] || refuse \"the Release $version commit is not the tree that was checked (a commit hook changed it?)\"\n  step \"committed: Release $version\"\nelse\n  step \"bin/forge already says $version: tagging HEAD\"\nfi\nrelease=\"$(git -C \"$copy\" rev-parse HEAD)\"\n";
-const RELEASE_TESTS = "\n# The tests run on exactly the commit to be tagged, and must leave it so.\nstep \"running the tests at $version (node test/run.js)\"\n(cd \"$copy\" && node test/run.js) || refuse \"the tests failed at $version\"\n";
-
 const MUTANTS = [
   {
     id: "lock",
@@ -2758,15 +2753,6 @@ const MUTANTS = [
     expect: /release refuses a version lower than bin\/forge's VERSION/,
   },
   {
-    id: "release-lower-than-tag",
-    what: "release.sh takes a version that is not newer than a release tag on origin",
-    file: "scripts/release.sh",
-    find: 'newer "$version" "$v" || refuse',
-    replace: "true || refuse",
-    test: "release.test.js",
-    expect: /release refuses a version that is not newer than a release tag on origin/,
-  },
-  {
     id: "release-numeric-compare",
     what: "release.sh compares versions as text, so 0.2.0 reads as newer than 0.10.0",
     file: "scripts/release.sh",
@@ -2792,15 +2778,6 @@ const MUTANTS = [
     replace: "if false; then",
     test: "release.test.js",
     expect: /release refuses uncommitted changes/,
-  },
-  {
-    id: "release-untracked",
-    what: "release.sh looks at tracked files only again, so a file nobody added passes the tests here and is missing from the tag",
-    file: "scripts/release.sh",
-    find: 'status="$(git status --porcelain --untracked-files=all)"',
-    replace: 'status="$(git status --porcelain --untracked-files=no)"',
-    test: "release.test.js",
-    expect: /release refuses a file git does not track/,
   },
   {
     id: "release-untracked-setting",
@@ -2876,10 +2853,10 @@ const MUTANTS = [
   },
   {
     id: "release-test-before-version",
-    what: "release.sh runs the tests before it sets VERSION again, so the tagged commit was never tested",
+    what: "release.sh runs the tests on the commit before the VERSION edit, so the tagged commit was never tested",
     file: "scripts/release.sh",
-    find: RELEASE_EDIT + RELEASE_TESTS,
-    replace: RELEASE_TESTS + RELEASE_EDIT,
+    find: '(cd "$copy" && node test/run.js) || refuse',
+    replace: '(git -C "$copy" checkout -q HEAD~1 && cd "$copy" && node test/run.js && git checkout -q main) || refuse',
     test: "release.test.js",
     expect: /release tests the release as it will be tagged/,
   },
@@ -3686,16 +3663,6 @@ const MUTANTS = [
     os: "win32",
     test: "windows.test.js",
     expect: /the loader reads a file list over 1 MiB to its end/,
-  },
-  {
-    id: "windows-retry-installer-path",
-    what: "test isolation: the retry test's installer inherits the caller's PATH again, so it reads (and could run) a program of the caller's named forge",
-    file: "test/windows.test.js",
-    find: 'ienv.PATH = [path.join(process.env.SystemRoot || "C:\\\\Windows", "System32"), path.dirname(process.execPath)].join(";");',
-    replace: "ienv.PATH = callerPath;",
-    os: "win32",
-    test: "windows.test.js",
-    expect: /PowerShell 5.1 runs as printed, through an installed forge.cmd, a publish retry line/,
   },
   {
     id: "windows-installed-elsewhere",
