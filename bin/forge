@@ -71,6 +71,10 @@ const { shq, PS } = require(path.join(ENGINE, "lib", "command.js"));
 // Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
 const WIN = process.platform === "win32";
 
+// Where the guide says how to set a host, by its full path: a person reading a
+// message has no other way to know which SETUP.md is meant.
+const HOST_GUIDE = path.join(ENGINE, "SETUP.md") + ", step 5";
+
 // The two next steps every surface carries word for word (USAGE, docs/reference.md, the skill).
 
 // Every refusal of a value typed as --token-name ends with this one sentence.
@@ -121,12 +125,38 @@ After an unshare that ended 4, run ${CMD} sync, then the same command again inst
 75 the store was busy, nothing changed.
 update has its own exit codes (docs/reference.md): its exit 1 can come after this copy of Forge moved.`;
 
+// What the command alone prints, for a person: the few commands a first day
+// needs. Everything else is one line away, in USAGE.
+function shortHelp() {
+  const rows = [
+    ["init", "once: make the folder your pages are kept in"],
+    ["publish <file.html>", "save a page privately, or a new version of it"],
+    ["open <name>", "open a saved page in your browser"],
+    ["list", "every page you have saved"],
+    ["share <name>", "put its newest version on your link site and print the link"],
+    ["unshare <name>", "take it off again"],
+  ];
+  return [
+    "Forge saves the web pages your AI makes, and shares the ones you choose.", "",
+    ...rows.map(([c, what]) => "  " + CMD + " " + c.padEnd(22) + what), "",
+    "Before your first share: " + CMD + " host (how: " + HOST_GUIDE + ")",
+    "Every command and rule: " + CMD + " --help     One command: " + CMD + " help <command>",
+  ].join("\n");
+}
+
+// Two lines, never the full text: it would push the answer off the screen.
+function unknownCommand(cmd) {
+  die("unknown command: " + cmd + "\n" + (["delete", "remove", "rm", "unpublish"].includes(cmd)
+    ? "Forge has no delete. To take a page off your link site: " + CMD + " unshare <name>. Saved versions stay in your store."
+    : "To see the commands: " + CMD + "     Every command and rule: " + CMD + " --help"));
+}
+
 // One command's help, cut from USAGE so the two never differ: its entry is the
 // line whose first word is the command, and the deeper-indented lines after it.
 function helpFor(topic) {
   const lines = USAGE.split("\n");
   const at = lines.findIndex((l) => (/^ {2}(\S+)/.exec(l) || [])[1] === topic);
-  if (at === -1) die("unknown command: " + topic + "\n\n" + USAGE);
+  if (at === -1) unknownCommand(topic);
   const [syntax, ...said] = lines[at].trim().split(/ {2,}(.*)/).filter(Boolean);
   for (let i = at + 1; /^ {3}/.test(lines[i]); i++) said.push(lines[i].trim());
   return ["usage: " + CMD + " " + syntax, ...said.map((l) => "  " + l), "more: " + CMD + " --help"].join("\n");
@@ -304,7 +334,7 @@ function siteState(ws, fresh) {
   return { state, basis: "last live read on this machine", ...none, readAt: rec.readAt, liveCommit: rec.liveCommit, liveTree: rec.liveTree };
 }
 function siteLine(s) {
-  if (s.state === "none") return "link site: none (no host is set; private pages need none; to share pages, set one: " + CMD + " host, see SETUP.md)";
+  if (s.state === "none") return "link site: none (no host is set; private pages need none; to share pages, set one: " + CMD + " host, how: " + HOST_GUIDE + ")";
   const when = s.readAt ? " (" + s.basis + ", " + s.readAt.replace("T", " ").replace(/(\.\d+)?Z$/, "") + " UTC)" : " (" + s.basis + ")";
   if (s.state === "current") return "link site: current, shows commit " + short(s.liveCommit) + when;
   if (s.state === "behind") return "link site: BEHIND: it shows commit " + short(s.liveCommit) + ", this copy of the store is at " + short(s.storeCommit) + when + "; run: " + CMD + " deploy";
@@ -432,14 +462,16 @@ function ensureLive(root, opts = {}) {
 // share and unshare need a host in the store they change (the worktree at
 // the remote's head, so a host another machine set counts); deploy, in the
 // commit it would deploy. needHost returns ws for the command to go on with.
+// (Only unshare of one version needs it: with no host no page is shared, so a
+// whole page has nothing to take down, and cmdUnshare says so.)
 function needHost(ws, cmd) {
   if (!ws.config.host) noHost(cmd);
   return ws;
 }
 function noHost(cmd) {
   die("refusing: this store has no host yet, so there is no link site to " + (cmd === "deploy" ? "deploy to" : cmd + " on") + "; nothing was changed. Private pages need none.\n" +
-    "To share pages, set the host first: " + CMD + " host <cloudflare-pages|vercel|netlify> --project <p> [--account <id>] --url <https://...> --token-name <NAME>\n" +
-    "SETUP.md step 5 says how to create the host's project and token.");
+    "To share pages, set the host first: " + CMD + " host <cloudflare-pages|vercel|netlify> --project <p> [--account <id>] --url <https://...>\n" +
+    "How to make the host's project and token: " + HOST_GUIDE + ".");
 }
 
 // The safety rules every write follows (the lock is already held): refuse hand
@@ -468,6 +500,8 @@ function bySlug(m, slug) {
   if (!e) throw new Error("the page this command changed (" + slug + ") is not in the store's final state; " + CMD + " list shows every page");
   return { name: e[0], d: e[1] };
 }
+// Said under a private: line that is a file address: it looks like a link to send.
+const fileNote = (priv) => (priv.startsWith("file:") ? ["  (a file on this computer: it opens here only, and is not a link to send)"] : []);
 const renamedNote = (was, now) => (was === now ? [] : ["note: another machine has since renamed " + was + " to " + now + "; " + CMD + " list shows every name"]);
 // The page's visibility comes from the manifest the change just wrote (found
 // by slug, so a rename is found too), not from the command's own result.
@@ -680,9 +714,9 @@ function cmdPublish(root, args) {
     if (d.visibility !== r.visibility) lines.push("note: another machine has since made " + name + " " + d.visibility);
     lines.push(...superseded(d, r.version));
     if (d.visibility === "shared" && siteOk) lines.push("public: " + u.pub);
-    lines.push("private: " + u.priv);
+    lines.push("private: " + u.priv, ...fileNote(u.priv));
     // From the config of the commit reported: with no host, share would refuse.
-    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + shq(name));
+    if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (how: " + HOST_GUIDE + "), then run " + CMD + " share " + shq(name));
     // An update changes only the newest: a mistake in an older version stays public.
     else lines.push(...openLine("still public", name, d, siteOk, "to take one down for good"));
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
@@ -731,7 +765,7 @@ function cmdUnshare(root, args) {
     else die("usage: " + CMD + " unshare <name> [--version N]");
   }
   if (!name) die("usage: " + CMD + " unshare <name> [--version N]");
-  const t = transaction(root, (ws) => core.unshare(needHost(ws, "unshare"), name, { version }),
+  const t = transaction(root, (ws) => core.unshare(version ? needHost(ws, "unshare") : ws, name, { version }),
     (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already taken down" : ""));
   const r = t.result;
   let raced = null; // the take-down asked for is not what holds at the end
@@ -750,6 +784,8 @@ function cmdUnshare(root, args) {
     if (version && d.visibility !== "shared") {
       return { lines: [(r.already ? now + " v" + version + " already stays" : "v" + version + " will stay") + " off the link site when " + now + " is shared", ...renamed, "private: " + u.priv], priv: u.priv };
     }
+    // No link site exists, so nothing may say one was checked.
+    if (!config.host) return { lines: [now + " is private: nothing to take down", ...renamed, "private: " + u.priv], priv: u.priv };
     if (r.already) {
       return {
         lines: [(version ? name + " v" + version + " was already taken down" : name + " was already private") + (siteOk ? "; the link site is confirmed not to serve it" : ""), ...renamed, "private: " + u.priv],
@@ -974,7 +1010,7 @@ function cmdOpen(ws, args) {
   if (args.length !== 1) die("usage: " + CMD + " open <name>");
   const d = core.getDoc(ws, args[0]);
   const link = urls(ws.config, d).priv;
-  console.log("private: " + link);
+  for (const l of ["private: " + link, ...fileNote(link)]) console.log(l);
   const how = require(path.join(ENGINE, "lib", "opener.js")).opener(link);
   const opener = how.file;
   if (how.error) {
@@ -1229,7 +1265,7 @@ function cmdInit(args) {
     console.log("recorded in " + settings.file() + ": forge uses this store from now on");
   }
   console.log("next: publish a first private page: " + CMD + " publish <file.html>");
-  console.log("to share pages, set a host first: " + CMD + " host <cloudflare-pages|vercel|netlify> ... (SETUP.md step 5 says how)");
+  console.log("to share pages, set a host first: " + CMD + " host <cloudflare-pages|vercel|netlify> ... (how: " + HOST_GUIDE + ")");
   const w = workspace.whereStore();
   if (w.root !== target) console.log("note: forge uses " + w.root + " (from " + w.from + "); to use this store instead: " + CMD + " store " + shq(target));
 }
@@ -1555,7 +1591,9 @@ function main() {
   // (above, and host's own), so their advice to revoke the token is not lost.
   const asksHelp = argv.some(isHelp);
   if (asksHelp && cmd === "host" && rest.some((a) => a.startsWith("--token-name"))) hostArgs(rest);
-  if (!cmd || cmd === "help" || asksHelp) {
+  // The command alone, or -help with one dash, typed as the command or its topic.
+  if (!cmd || cmd === "-help" || (cmd === "help" && rest[0] === "-help")) return console.log(shortHelp());
+  if (cmd === "help" || asksHelp) {
     const topic = argv.find((a) => a !== "help" && !isHelp(a));
     return console.log(topic === undefined ? USAGE : helpFor(topic === "version" ? "--version" : topic));
   }
@@ -1567,7 +1605,7 @@ function main() {
   if (cmd === "update") return cmdUpdate(rest);
   if (cmd === "feedback") return cmdFeedback(rest);
   const known = ["host", "open", "publish", "share", "unshare", "rename", "list", "check", "regenerate", "deploy", "sync", "recover", "import"];
-  if (!known.includes(cmd)) die("unknown command: " + cmd + "\n\n" + USAGE);
+  if (!known.includes(cmd)) unknownCommand(cmd);
   // Needs no store: a token pasted into host is refused (with the revoke
   // sentence) before the no-store stop, and before the lock.
   if (cmd === "host") hostArgs(rest);
