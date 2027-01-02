@@ -229,7 +229,8 @@ If a command ends `NOT FINISHED` or `NOT KNOWN`, read its message to them and
 follow the step it names (`docs/reference.md`, "Exit codes").
 
 Optional: `privateBaseUrl` in the store's `config.json`, set only if something
-serves the store's `private/` and `public/` folders at one address; and the
+serves the store's `private/` and `public/` folders at one address, and only to people
+who may see every private page; and the
 store's own look in `brand` (`name`, an `accent` colour like `#3451b2`, a
 `fontStylesheet` address for its fonts, an `iconFile` SVG for the browser tab;
 `workspace-template/schema.md` in the Forge folder lists them).
@@ -414,7 +415,9 @@ page again, ask them before repeating the take-down.
 Once a host is set, `forge list` also prints a `master index:` line: a page
 forge generates on the link site listing every shared page, never a private
 one (`docs/reference.md`, "Is the link site current?").
-`forge check` reads the link site too and says `forge check OK`.
+`forge check` checks the store and reads the link site too: `forge check OK` is
+about the store, and a `note:` before it says when the link site is behind or
+could not be read.
 
 ## 6. Make every agent use Forge
 
