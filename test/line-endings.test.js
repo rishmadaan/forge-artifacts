@@ -8,11 +8,14 @@
 // published on Linux), and republishing it changes nothing.
 // Nor do a person's own ignore rules (core.excludesFile, .git/info/exclude)
 // keep a page's file out of the store, on publish, share or take-down.
+// A store made before .gitattributes has no such rule. There, git's settings
+// still decide what a newly written file becomes, but no write command may
+// change what is on record for a file it did not write.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, manifest, CONFIG, GIT_ENV } = require("./helpers.js");
+const { check, done, run, runAsync, git, tmp, makeSrc, manifest, CONFIG, GIT_ENV } = require("./helpers.js");
 
 // Pinned on Linux: the version's sha256 (the stamped page with blank version
 // metadata) and the plain hash of the source index.html. A change to what
@@ -26,6 +29,9 @@ const gitconfig = path.join(tmp("gitconfig"), "config");
 fs.writeFileSync(gitconfig, "[core]\n\tautocrlf = true\n");
 const AUTOCRLF = { GIT_CONFIG_GLOBAL: gitconfig };
 const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" + p], { cwd: store, env: { ...process.env, ...GIT_ENV, ...AUTOCRLF } }).stdout;
+
+// To other capitals, in two steps: where case is ignored, one rename alone can do nothing.
+const respell = (dir, from, to) => { fs.renameSync(path.join(dir, from), path.join(dir, "tmp")); fs.renameSync(path.join(dir, "tmp"), path.join(dir, to)); };
 
 (async () => {
   await check("under core.autocrlf true, a folder page's files keep their bytes: committed, in this machine's copy, and as in the source; the recorded hashes are the pinned ones; a republish is unchanged", () => {
@@ -88,6 +94,55 @@ const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" 
     forge("unshare", "deck");
     assert.deepStrictEqual(committed(slug), all("private", slug), "unshare");
     assert.match(forge("publish", "deck").out, /^unchanged deck is already at v1/m, "after both");
+  });
+
+  await check("an older store with no .gitattributes, under core.autocrlf input and true: no write command changes the recorded bytes of a file it did not write", async () => {
+    await Promise.all(["input", "true"].map(async (autocrlf) => {
+      const store = path.join(tmp("older"), "store");
+      const src = makeSrc();
+      const dir = tmp("oldergit");
+      fs.writeFileSync(path.join(dir, "ignore"), "v1/\n*.txt\n"); // names on record that the person's git ignores, too
+      fs.writeFileSync(path.join(dir, "config"), "[core]\n\tautocrlf = " + autocrlf + "\n\texcludesFile = " + path.join(dir, "ignore").split(path.sep).join("/") + "\n");
+      const go = async (env, ...args) => { const r = await runAsync(store, args, { cwd: src.dir, env }); assert.strictEqual(r.status, 0, autocrlf + ", " + args.join(" ") + ": " + r.all); };
+      const page = (name, text) => {
+        src.file(name + "/index.html", "<html><head><title>" + name + "</title></head><body>\r\n" + text + "\r\n</body></html>\r\n");
+        src.file(name + "/Notes.txt", "windows lines\r\n" + text + "\r\n");
+        src.file(name + "/plain.txt", "unix lines\n");
+      };
+      await go({}, "init", store);
+      fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
+      git(store, ["rm", "-q", ".gitattributes"]);
+      git(store, ["commit", "-qam", "as a store made by 0.1"]);
+      // Two other pages, one private and one shared with all its versions, recorded with their CRLF.
+      for (const name of ["hidden", "open"]) for (const text of ["one", "two"]) { page(name, text); await go({}, "publish", name); }
+      await go({}, "share", "open", "--all-versions");
+      const pages = manifest(store).deliverables;
+      // Every recorded file of the two pages, with its blob id (their history pages aside, which regenerate writes).
+      const others = () => git(store, ["ls-tree", "-r", "HEAD", "--", ...["hidden", "open"].flatMap((n) => ["public/d/" + pages[n].slug, "private/d/" + pages[n].slug])]).split("\n").filter((l) => !l.endsWith("/versions/index.html"));
+      const own = (name) => git(store, ["ls-tree", "-r", "HEAD"]).split("\n").filter((l) => l.includes("/d/" + manifest(store).deliverables[name].slug + "/v1/"));
+      const before = others();
+      const crlf = spawnSync("git", ["cat-file", "blob", "HEAD:private/d/" + pages.hidden.slug + "/v1/Notes.txt"], { cwd: store, encoding: "utf8" }).stdout;
+      assert.strictEqual(crlf, "windows lines\r\none\r\n", "recorded with its CRLF");
+      const mine = { GIT_CONFIG_GLOBAL: path.join(dir, "config"), HOST_TOKEN: "x" };
+      page("mine", "one");
+      let v1 = null;
+      for (const args of [
+        ["publish", "mine"], ["publish", "mine"], ["share", "mine"], ["publish", "mine", "--live"], ["unshare", "mine", "--version", "2"], ["unshare", "mine"],
+        ["rename", "mine", "renamed"], ["regenerate"], ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", "HOST_TOKEN", "--replace"], ["sync"], ["deploy"],
+      ]) {
+        const what = autocrlf + ", " + args.join(" ");
+        if (args[0] === "publish" && v1) { page("mine", "text " + what); respell(path.join(src.dir, "mine"), "Notes.txt", "notes.txt"); }
+        if (args[0] === "regenerate") { // something for it to change
+          fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, brand: { ...CONFIG.brand, name: "New" } }, null, 2) + "\n");
+          git(store, ["commit", "-qam", "a new name"]);
+        }
+        await go(mine, ...args);
+        assert.deepStrictEqual(others(), before, what + ": the other pages' files");
+        if (args[0] === "publish") { if (v1) assert.deepStrictEqual(own("mine"), v1, what + ": its own frozen v1"); v1 = own("mine"); }
+        if (args[0] === "share") v1 = null; // v1 stays in private/; only publish is asked about it
+      }
+      await go(mine, "check");
+    }));
   });
 
   await check("an engine checkout whose files git turned into CRLF (lib/pages.js, lib/icon.svg) stamps the same bytes as one with LF", () => {

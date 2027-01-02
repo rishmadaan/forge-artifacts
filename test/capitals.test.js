@@ -119,6 +119,31 @@ function respell(dir, from, to) {
     assert.deepStrictEqual(git(dir, ["ls-tree", "-r", "--name-only", "HEAD"]).split("\n"), ["README.md", "config.json", "private/b", "public/a", "public/new"]);
   });
 
+  // What is on record stays as it was recorded: with core.autocrlf, a CRLF file taken off the record and added again comes back as LF.
+  await check("a commit takes off git's record only names that changed: a respelled folder and file, a deleted file, accents in both forms and a name with a line break; every other file keeps its recorded bytes" + where, () => {
+    const dir = tmp("names");
+    git(dir, ["init", "-q"]);
+    for (const [k, v] of [["user.name", "t"], ["user.email", "t@example.invalid"], ["core.ignorecase", "true"]]) git(dir, ["config", k, v]);
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+    const odd = ["public/caf\u00e9.txt", "public/re\u0301sume\u0301.txt", "public/a 'quoted' $name.txt", ...(process.platform === "win32" ? [] : ["public/two\nlines.txt", "public/:(glob)*.txt"])];
+    for (const f of ["private/x.txt", "public/Img/a.txt", "public/Img/b.txt", "public/Logo.txt", "public/Keep.txt", "public/gone.txt", ...odd]) put(f, f + "\r\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-qm", "start"]);
+    git(dir, ["config", "core.autocrlf", "input"]);
+    const recorded = () => Object.fromEntries(git(dir, ["ls-tree", "-r", "-z", "HEAD"]).split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l.split(/\s/)[2]]));
+    const before = recorded();
+    respell(path.join(dir, "public"), "Img", "img");
+    respell(path.join(dir, "public"), "Logo.txt", "logo.txt");
+    fs.rmSync(path.join(dir, "public", "gone.txt"));
+    lib.commit(dir, ["public", "private"], "respelled");
+    const after = recorded();
+    const kept = Object.keys(before).filter((f) => !/Img|Logo|gone/.test(f));
+    assert.deepStrictEqual(Object.keys(after).sort(), [...kept, "public/img/a.txt", "public/img/b.txt", "public/logo.txt"].sort());
+    assert.deepStrictEqual(kept.map((f) => [f, after[f]]), kept.map((f) => [f, before[f]]), "same names, same bytes");
+    // No disk here lists accents in another form than git records, so that is asked of the comparison itself.
+    assert.deepStrictEqual(lib.respelled(["caf\u00e9", "\u00c9t\u00e9", "B"], ["cafe\u0301", "e\u0301te\u0301", "b"]), ["\u00c9t\u00e9", "B"]);
+  });
+
   host.stop();
   done();
 
