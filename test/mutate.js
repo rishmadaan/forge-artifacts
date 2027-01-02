@@ -3817,8 +3817,9 @@ async function runMutant(m) {
     fs.mkdirSync(home);
     const env = { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(process.platform === "win32" ? { USERPROFILE: home, HOME: home } : {}) };
     // Its output goes to files, not pipes: a program the test left running holds
-    // a pipe open, and the run would wait for it after the test has ended.
-    const outs = ["stdout", "stderr"].map((n) => path.join(copy, "." + n));
+    // a pipe open, and the run would wait for it after the test has ended. In
+    // the scratch folder: docs.test.js reads every other file of the copy.
+    const outs = ["stdout", "stderr"].map((n) => path.join(scratch, n));
     const fds = outs.map((f) => fs.openSync(f, "w"));
     const status = await new Promise((resolve) => {
       const c = spawn(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { timeout: 900000, stdio: ["ignore", ...fds], env });
