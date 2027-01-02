@@ -68,6 +68,7 @@ if (!process.env.FORGE_INVOKED_AS) {
 const CMD = require(path.join(ENGINE, "lib", "command.js"))();
 // Said before a printed command line on Windows, where it is a PowerShell line (PS).
 const { shq, PS } = require(path.join(ENGINE, "lib", "command.js"));
+const closing = require(path.join(ENGINE, "lib", "recover.js"));
 // Commands printed on Windows are for PowerShell, where 5.1 has no && and no NAME=value prefix.
 const WIN = process.platform === "win32";
 
@@ -103,7 +104,7 @@ const USAGE = `usage: ${CMD} <command> [args]
   regenerate                                     rebuild the generated pages (history pages, master index, 404 page, root page)
   deploy                                         make the link site show the store's remote, confirmed by reading it back
   sync                                           fast-forward this machine's copy of the store from its remote
-  recover [--set-aside]                          after an interrupted command: say whether it was saved, remove its temporary copy;
+  recover [--set-aside]                          after an interrupted command: remove its temporary copy, list the last saved changes, name the steps left;
                                                  --set-aside (only when the owner asks): keep every uncommitted change under a named git ref, then clear them
   import <old-site-dir> <old-manifest.json> --source-root <dir>   one-time migration into an empty store
   init [<path>]                                  create a new store (default ~/.forge); private pages work at once
@@ -231,19 +232,22 @@ function sleep(ms) {
 
 const ASIDE_SECTION = "See " + path.join(ENGINE, "docs", "reference.md") + ', section "Setting changes aside (only when the owner asks)".';
 const CLEARING = "When the owner asks to clear them, offer: " + CMD + " recover --set-aside (it keeps every version under a named git ref, then clears this copy). " + ASIDE_SECTION;
-function halfUpdatedMessage(root) {
+function halfUpdatedMessage(root, so) {
   return "a forge command was stopped while updating this machine's copy of the store. Your pages are safe on the store's remote at commit " +
-    short(git.knownRemoteHead(root)) + ". This copy is half-updated; forge will not repair it by guessing. Nothing was changed. Tell the owner. " +
+    short(git.knownRemoteHead(root)) + ". This copy is half-updated; forge will not repair it by guessing. " + (so ? "Nothing was changed. " : "") + "Tell the owner. " +
     "When the owner asks to clear it, offer: " + CMD + " recover --set-aside (it keeps every changed file under a named git ref and moves a leftover git lock aside), then " + CMD + " sync. " + ASIDE_SECTION;
 }
 
 // forge never edits this machine's copy of the store except by fast-forward, so
 // any uncommitted change in it was made by hand, or by a fast-forward that was
 // stopped half way (told apart, and worded as such). Refused and listed,
-// never discarded. So are commits here that the remote lacks.
+// never discarded. So are commits here that the remote lacks. The reason is
+// returned (null: none), since forge recover says it too: without "so nothing
+// was changed", which after a stopped command would read as a word on that one.
+// again is what to do once the reason is out of the way.
 const NO_TOKEN_IN_CONFIG = "config.json holds the token's name, never the token: if this change put a token in it, edit it back, revoke the token, and set the host with " + CMD + " host instead of committing.";
-function refuseHandEdits(root) {
-  if (git.halfUpdated(root)) die("refusing: " + halfUpdatedMessage(root) + "\n" + git.STOP);
+function copyTrouble(root, so = ", so nothing was changed", again = "run the same command again") {
+  if (git.halfUpdated(root)) return halfUpdatedMessage(root, so) + "\n" + git.STOP;
   const edits = git.dirty(root);
   if (edits) {
     // config.json is the one file a person edits by hand on purpose (the store's look, say).
@@ -252,26 +256,29 @@ function refuseHandEdits(root) {
     const commit = "  git -C " + shq(root) + " commit -m \"store setting\" config.json" + (git.hasRemote(root) ? (WIN ? "\n  " : " && ") + "git -C " + shq(root) + " push" : "");
     // On Windows a printed line is for PowerShell (lib/command.js): it says so.
     const lineWord = (commit.includes("\n") ? "these lines" : "this line") + PS;
-    const refusing = "refusing: this machine's copy of the store has changes no forge command made, so nothing was changed:\n" + indent(edits) + "\n";
+    const made = "this machine's copy of the store has changes no forge command made" + so + ":\n" + indent(edits) + "\n";
     // Only config.json: the commit is the way on, so no "do not run git" before it.
     if (config && lines.length === 1) {
-      die(refusing + "if you changed config.json on purpose, commit it with " + lineWord + ", then run the same command again:\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
-        "If not, tell the owner: forge never discards hand edits. " + CLEARING);
+      return made + "if you changed config.json on purpose, commit it with " + lineWord + ", then " + again + ":\n" + commit + "\n" + NO_TOKEN_IN_CONFIG + "\n" +
+        "If not, tell the owner: forge never discards hand edits. " + CLEARING;
     }
-    die(
-      refusing + "forge never edits this machine's copy of the store by hand and never discards hand edits; tell the owner. " + CLEARING + " " + git.STOP +
-      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with " + lineWord + " (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : ""),
-    );
+    return made + "forge never edits this machine's copy of the store by hand and never discards hand edits; tell the owner. " + CLEARING + " " + git.STOP +
+      (config ? "\nThe one exception: if you changed config.json on purpose, commit it with " + lineWord + " (the other changes above still need the owner):\n" + commit + "\n" + NO_TOKEN_IN_CONFIG : "");
   }
   // Commits made here by hand (a config.json change, say) and not pushed:
   // forge only fast-forwards this copy to the remote, so every later write
   // would end stuck behind them. Refused before anything is written.
   const ahead = git.aheadOfRemote(root);
   if (ahead) {
-    die("refusing: this machine's copy of the store has " + ahead + " commit(s) its remote lacks (made outside forge, for example a config.json change), so nothing was changed. " +
-      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then run the same command again" + PS + ":\n  git -C " + shq(root) + " push\n" +
-      "If git refuses the push because the remote has moved on, put them on top of it first, then push" + PS + ":\n  git -C " + shq(root) + " pull --rebase");
+    return "this machine's copy of the store has " + ahead + " commit(s) its remote lacks (made outside forge, for example a config.json change)" + so + ". " +
+      "forge only ever brings this copy level with the remote, so every write would stay stuck behind them. Push them first, then " + again + PS + ":\n  git -C " + shq(root) + " push\n" +
+      "If git refuses the push because the remote has moved on, put them on top of it first, then push" + PS + ":\n  git -C " + shq(root) + " pull --rebase";
   }
+  return null;
+}
+function refuseHandEdits(root) {
+  const trouble = copyTrouble(root);
+  if (trouble) die("refusing: " + trouble);
 }
 
 // What this machine last read from the link site's marker, kept inside .git
@@ -770,6 +777,11 @@ function stillLines(m, now, still) {
       continue;
     }
     const [name, d] = e;
+    // A history page is Forge's own: a link on it comes from the store's footer, on every page.
+    if (kind === "link" && /\/versions\/index\.html$/.test(file)) {
+      lines.set("footer", "note: every history page has " + HAS[kind] + ", from brand.historyFooterHtml in config.json; take it out there, or later shares and updates are refused");
+      continue;
+    }
     const old = v && Number(v) !== d.versions[d.versions.length - 1].n ? Number(v) : null;
     if (d.visibility !== "shared" || (old && d.versions.find((x) => x.n === old).takenDown)) continue; // another machine took it down since
     const what = name + (old ? " v" + old : "");
@@ -906,24 +918,6 @@ function cmdSync(root) {
   console.log("store in sync with its remote at " + short(git.head(root)));
 }
 
-// The last changes saved in the store, and the steps that finish them: sync when
-// this copy lacks some (forge list reads this copy), deploy when there is a
-// link site (it uploads nothing to one that is level).
-function savedAndLeft(root, storeHead) {
-  const log = git.must(root, ["log", "-3", "--format=%ct %s", storeHead], "listing the last changes").split("\n").map((l) => /^(\d+) (.*)$/.exec(l));
-  const behind = git.head(root) !== storeHead && git.contains(root, "HEAD", storeHead);
-  let host = false;
-  try { host = !!configAt(root, storeHead).host; } catch { /* a config.json that cannot be read names none */ }
-  const steps = [...(behind ? [CMD + " sync"] : []), ...(host ? [CMD + " deploy"] : [])];
-  return [
-    "the last changes saved in the store:",
-    ...log.map(([, at, subject]) => "  " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC  " + subject),
-    "If yours is there, it was saved. " + (steps.length ? "Finish with: " + steps.join(", then ") + "." : "Nothing is left to do."),
-    ...(host ? ["If it was a share you meant to stop, run this instead: " + CMD + " unshare <name>."] : []),
-    "If yours is not there, run it again.",
-  ];
-}
-
 // After an interrupted command. forge's changes only ever happen in temporary
 // worktrees, so there is nothing to put back: each one left behind is removed.
 // What was saved is the store's to say (its remote's head, or its own with no
@@ -931,27 +925,27 @@ function savedAndLeft(root, storeHead) {
 // it leaves a copy with a commit, one without, a stray folder or nothing. So a
 // leftover is called saved or not only when it holds a commit, by asking the
 // store for that commit, and recover always ends with what the store holds and
-// what is left to do (savedAndLeft). With no answer from the remote, a copy
-// that holds a commit is kept, and the exit is 4. A half-updated copy or hand
-// edits are reported, never touched, and come before any other step, which
-// they would stop; with --set-aside (only when the owner asks) every version
-// of them is kept under a named ref and the copy cleared (git.setAside). Runs
+// what is left to do (lib/recover.js). With no answer from the remote, a copy
+// that holds a commit is kept. Whatever in this machine's copy would stop the
+// next command (copyTrouble) is reported, never touched, and comes first; with
+// --set-aside (only when the owner asks) every version of a half-updated copy
+// or hand edits is kept under a named ref and the copy cleared (git.setAside). Runs
 // without the loader, so a store that no longer loads can still be cleaned up.
 function cmdRecover(root, args) {
   const aside = args[0] === "--set-aside";
   if (args.length > (aside ? 1 : 0)) die("usage: " + CMD + " recover [--set-aside]");
   const left = git.leftoverWorktrees(root);
   let storeHead = null;
-  let offline = null;
+  let base = null; // why the store's head could not be read
   try {
     storeHead = git.base(root);
   } catch (e) {
-    offline = e.err || e.message;
+    base = e;
   }
   for (const w of left) {
     const made = !w.base || w.head !== w.base;
-    const commit = "commit " + short(w.head) + ": " + git.git(root, ["log", "-1", "--format=%s", w.head]).out;
-    if (made && offline) {
+    const commit = "commit " + short(w.head) + ": " + git.git(root, ["log", "-1", "--no-show-signature", "--format=%s", w.head]).out;
+    if (made && base) {
       console.log("kept a temporary copy of the store from an interrupted forge command (" + commit + ")");
       continue;
     }
@@ -985,15 +979,21 @@ function cmdRecover(root, args) {
     } else console.log("nothing to set aside: this machine's copy of the store has no uncommitted changes");
     if (r.left) die("after setting changes aside, this machine's copy still has changes:\n" + indent(r.left) + "\n" + git.STOP);
     console.log("this machine's copy of the store is clean");
-  } else {
-    if (git.halfUpdated(root)) die(halfUpdatedMessage(root) + "\n" + git.STOP);
-    const edits = git.dirty(root);
-    if (edits) {
-      die("hand edits in this machine's copy of the store, left as they are (forge never discards hand edits; tell the owner):\n" + indent(edits) + "\n" + CLEARING + " " + git.STOP);
+  }
+  const facts = { trouble: copyTrouble(root, "", "run " + CMD + " recover again"), base, remote: git.hasRemote(root), now: Date.now() };
+  if (!facts.trouble && !base) {
+    facts.saved = git.must(root, ["log", "-3", "--no-show-signature", "--format=%ct %s", storeHead], "listing the last changes").split("\n")
+      .map((l) => ({ at: 1000 * l.slice(0, l.indexOf(" ")), subject: l.slice(l.indexOf(" ") + 1) }));
+    facts.behind = git.head(root) !== storeHead; // never ahead: that is trouble
+    try {
+      facts.host = !!configAt(root, storeHead).host;
+    } catch (e) {
+      facts.config = e.message;
     }
   }
-  if (offline) die("not known what was saved: the store's remote could not be read. Run " + CMD + " recover again when online.\n" + indent(offline), NOT_KNOWN);
-  for (const l of savedAndLeft(root, storeHead)) console.log(l);
+  const end = closing(facts);
+  for (const l of end.out) console.log(l);
+  if (end.err) die(end.err, end.code);
 }
 
 function cmdList(ws, args) {

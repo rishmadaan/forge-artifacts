@@ -150,6 +150,29 @@ const workspace = require("../lib/workspace.js");
     assert.strictEqual(s.entry("plan").alreadyPublic, undefined);
   });
 
+  await check("a link in the store's own footer: the take-down goes through and names config.json once, and with the link out of it other pages can be shared again", async () => {
+    const s = setup();
+    await sharedPlan(s);
+    s.src.page("hub.html", "Hub", "h");
+    await s.good("publish", "hub.html");
+    await s.good("share", "hub");
+    const footer = (html) => {
+      const c = JSON.parse(fs.readFileSync(path.join(s.store, "config.json"), "utf8"));
+      c.brand.historyFooterHtml = html;
+      fs.writeFileSync(path.join(s.store, "config.json"), JSON.stringify(c, null, 2) + "\n");
+      git(s.store, ["commit", "-qam", "store setting"]);
+    };
+    footer('<a href="' + s.link("plan") + '">plan</a>');
+    await s.good("regenerate");
+    const r = await s.good("unshare", "plan");
+    assert.deepStrictEqual(r.out.split("\n").filter((l) => l.startsWith("note: ")), ["note: every history page has a link to plan, from brand.historyFooterHtml in config.json; take it out there, or later shares and updates are refused"]);
+    s.src.page("later.html", "Later", "l");
+    await s.good("publish", "later.html");
+    assert.strictEqual((await s.forge("share", "later")).status, 1);
+    footer("no link");
+    await s.good("share", "later");
+  });
+
   await check("another machine takes the linking page, or its old version, down meanwhile: the take-down does not say it is still shared", async () => {
     await each({ "the whole page": ["hub"], "its old version": ["hub", "--version", "1"] }, async (what, args) => {
       const { a, b } = twoMachines(() => host.store());

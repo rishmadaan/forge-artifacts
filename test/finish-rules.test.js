@@ -398,7 +398,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     await q.closed;
     const rec2 = run(a, ["recover"]);
     assert.strictEqual(rec2.status, 0, rec2.all);
-    assert.match(rec2.out, /^removed a temporary copy of the store from an interrupted forge command\nthe last changes saved in the store:\n  \S+ \S+ UTC  unshare: plan \(whole document\)\n/, "no word on whether it was saved, only what the store holds");
+    assert.match(rec2.out, /^removed a temporary copy of the store from an interrupted forge command\nthe last changes saved in the store, newest first \(it is now \S+ \S+ UTC\):\n  \S+ \S+ UTC  unshare: plan \(whole document\)\n/, "no word on whether it was saved, only what the store holds");
   });
 
   await check("covering: a push the remote refuses (a hook), read back as not taken, stays exit 1 with nothing changed", () => {

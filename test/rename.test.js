@@ -261,7 +261,7 @@ function seed(store, env) {
       assert.deepStrictEqual(identity(a), before, step + ": the live copy is untouched");
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);
-      assert.match(r.out, step === "pushed" ? /its change was saved \(commit [0-9a-f]{12}: rename: plan to team-plan\)\n(.|\n)*Finish with: forge sync, then forge deploy\./ : /If yours is not there, run it again\./, step);
+      assert.match(r.out, step === "pushed" ? /its change was saved \(commit [0-9a-f]{12}: rename: plan to team-plan\)\n(.|\n)*Finish with: forge sync, then forge deploy\./ : /If yours is not there and you still want it, run it again\./, step);
       assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
       assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
       if (step === "pushed") {

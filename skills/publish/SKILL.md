@@ -136,7 +136,8 @@ reads before sending.
   and whether the public link shows it. The exceptions the messages
   themselves name: `forge recover` after an interrupted command (it removes
   forge's own temporary copies and lists the last changes saved), then the
-  steps it names, or the same command again if it is not in that list; `forge sync`,
+  steps it names, or the same command again if it is not
+  in that list with the time you ran it and the owner still wants it; `forge sync`,
   `forge list` and `forge deploy` when a message names them as the next step.
   One more the message names: when forge refuses because this copy has
   commits its remote lacks (a `config.json` change the owner committed by

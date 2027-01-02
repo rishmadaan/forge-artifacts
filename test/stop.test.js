@@ -8,8 +8,8 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
-const { check, done, tmp, runAsync, git, makeStore, makeSrc, manifest, treeState, start, skipFile, CONFIG } = require("./helpers.js");
+const { execFileSync, spawnSync } = require("node:child_process");
+const { check, done, tmp, runAsync, git, makeStore, makeSrc, manifest, treeState, start, skipFile, CONFIG, GIT_ENV } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 if (process.platform === "win32") skipFile("on Windows no process launches the writer: stopping forge stops the writer itself");
 
@@ -80,6 +80,13 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     ...["while the copy is removed", "deployed"].map((p) => ["no remote", p, "unshare"]),
     ["remote and host", "fast-forward", "share", "half-updated"], // stopped inside git's own fast-forward
     ["remote and host", "deployed", "share", "offline"],
+    ["remote and host", "pushed", "unshare", "broken config.json pushed since"],
+    ["remote, no host", "pushed", "publish", "hand commit"], // apart: each side has a commit the other lacks
+    ["remote and host", "pushed", "share", "hand commit"],
+    ["remote and host", "lines", "share", "hand commit"], // ahead only
+    ["no remote", "pushed", "share", "remote added without an upstream branch"],
+    ["remote and host", "before", "unshare", "ran before"],
+    ["remote and host", "before", "share", "cancelled"],
   ];
 
   async function stopped([shape, point, command, more]) {
@@ -98,6 +105,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     }
     if (command !== "publish") await go("publish", "plan.html");
     if (command === "unshare") await go("share", "plan");
+    if (more === "ran before") { await go("unshare", "plan"); await go("share", "plan"); }
     const [extra, sign] = at(point);
     const s = start(store, command === "publish" ? ["publish", "plan.html"] : [command, "plan"], { cwd: src.dir, env: { ...env, ...extra, COPY_REMOVED: path.join(src.dir, "removed") } });
     if (sign) await s.waitFor(sign);
@@ -106,36 +114,79 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     await new Promise((ok) => s.c.once("exit", ok));
     const saved = git(truth, ["log", "-1", "--format=%s", "HEAD"]).startsWith(command + ": plan");
     assert.strictEqual(saved, !["before", "after-commit"].includes(point), "saved or not, as the stop point says");
-    if (more === "half-updated") fs.writeFileSync(path.join(store, ".git", "index.lock"), "");
-    if (more === "offline") fs.renameSync(truth, truth + ".away");
-
-    let r = await runAsync(store, ["recover"], { env });
-    if (more === "offline") {
-      assert.strictEqual(r.status, 4, r.all);
-      assert.ok(/not known/.test(r.err) && !/not saved|nothing was saved/.test(r.all), r.all);
-      fs.renameSync(truth + ".away", truth);
-      r = await runAsync(store, ["recover"], { env });
-    }
-    assert.strictEqual(r.status, more === "half-updated" ? 1 : 0, "forge recover: " + r.all);
-    if (saved) assert.ok(!/not saved|nothing was saved/.test(r.all), "recover says it was not saved: " + r.all);
-    else if (point === "after-commit") assert.match(r.out, /was not saved/);
+    const recover = () => runAsync(store, ["recover"], { env });
+    const sh = (line) => spawnSync("sh", ["-c", line], { env: { ...process.env, ...GIT_ENV }, encoding: "utf8" }).status;
+    const config = (dir, text) => { fs.writeFileSync(path.join(dir, "config.json"), text); git(dir, ["commit", "-qam", "store setting"]); };
+    const good = fs.readFileSync(path.join(store, "config.json"), "utf8");
+    // What recover can not get past, how it comes about, and what the person does about it, by what recover says.
+    const elsewhere = path.join(src.dir, "elsewhere");
+    const TROUBLE = {
+      "half-updated": { make: () => fs.writeFileSync(path.join(store, ".git", "index.lock"), ""), code: 1 }, // its step is a forge command, followed below
+      offline: { make: () => fs.renameSync(truth, truth + ".away"), code: 4, says: /not known what was saved: .* when online/, mend: () => fs.renameSync(truth + ".away", truth) },
+      "broken config.json pushed since": {
+        make: () => { git(src.dir, ["clone", "-q", truth, elsewhere]); config(elsewhere, "{ not json"); git(elsewhere, ["push", "-q"]); },
+        code: 1, says: /config\.json at commit [0-9a-f]{12} is not usable(.|\n)*the link site may not show the store/, mend: () => { config(elsewhere, good); git(elsewhere, ["push", "-q"]); },
+      },
+      "hand commit": {
+        make: () => config(store, good.replace('"Acme"', '"Acme Two"')), code: 1, says: /has 1 commit\(s\) its remote lacks/,
+        mend: (x) => { const [push, pull] = [...x.err.matchAll(/^ {2}(git -C .*)$/gm)].map((m) => m[1]); if (sh(push)) assert.deepStrictEqual([sh(pull), sh(push)], [0, 0], x.err); },
+      },
+      "remote added without an upstream branch": {
+        make: () => { const bare = path.join(tmp("bare"), "store.git"); git(store, ["clone", "-q", "--bare", store, bare]); git(store, ["remote", "add", "origin", bare]); git(store, ["push", "-q", "origin", "HEAD"]); },
+        code: 1, says: /has no upstream branch on its remote/, mend: () => git(store, ["branch", "-q", "-u", "origin/main"]),
+      },
+    };
+    const trouble = TROUBLE[more];
+    if (trouble) trouble.make();
+    // True of everything recover says: no verdict it has not read, and nothing said to be finished or unchanged.
+    const honest = (x) => {
+      assert.ok(!/nothing is left|nothing was (changed|saved)/i.test(x.all), x.all);
+      if (saved) assert.ok(!/not saved/.test(x.all), "recover says it was not saved: " + x.all);
+    };
     // The forge commands it prints, in order; what forge recover --set-aside prints is followed in turn.
     const printed = (x) => [...x.all.matchAll(/forge (recover --set-aside|sync|list|deploy)\b/g)].map((m) => m[1]);
-    const steps = printed(r);
+    let r = await recover();
+    honest(r);
+    if (!saved && point === "after-commit") assert.match(r.out, /was not saved/);
+    if (trouble) {
+      assert.strictEqual(r.status, trouble.code, r.all);
+      if (trouble.says) {
+        assert.match(r.err, trouble.says);
+        assert.ok(more === "offline" || !/when online/.test(r.all), r.all);
+        assert.deepStrictEqual([printed(r), /Finish with/.test(r.all)], [[], false], "no step that would be refused: " + r.all);
+        trouble.mend(r);
+        r = await recover();
+        honest(r);
+      }
+    }
+    const link = () => host.get(store, "/d/" + manifest(store).deliverables.plan.slug + "/").status;
+    if (more !== "half-updated") {
+      assert.strictEqual(r.status, 0, "forge recover: " + r.all);
+      assert.match(r.out, /it is now \d{4}-\d\d-\d\d \d\d:\d\d UTC(.|\n)*If yours is there, with the time you ran it, it was saved\./);
+      if (has.host && command === "unshare" && saved && link() === 200) assert.match(r.out, /a page you took down may still be public/);
+    }
+    const steps = more === "cancelled" ? [] : printed(r);
     const ran = [];
+    if (more === "cancelled") {
+      const line = /^If it was a share you meant to stop, do neither: run forge (unshare) <name>\.$/m.exec(r.out);
+      assert.ok(line, r.out);
+      await go(line[1], "plan");
+      ran.push("unshare plan");
+    }
     while (steps.length) {
       const step = steps.shift();
       const done = await go(...step.split(" "));
       ran.push(step);
-      if (step.startsWith("recover")) steps.splice(0, steps.length, ...printed(done));
+      if (step.startsWith("recover")) { honest(done); steps.splice(0, steps.length, ...printed(done)); }
     }
+    honest(await go("recover"));
     const d = (m) => Object.values(JSON.parse(m).deliverables).map((x) => x.visibility);
     const really = d(git(truth, ["show", "HEAD:manifest.json"]));
     const did = " (after forge recover, then: " + (ran.join(", ") || "nothing") + ")";
     assert.deepStrictEqual(d(fs.readFileSync(path.join(store, "manifest.json"), "utf8")), really, "this machine's copy and the store's remote" + did);
     const list = (await go("list")).out;
     if (really.length) assert.ok(list.includes("plan  (" + really[0] + ")"), "forge list" + did + ": " + list);
-    if (has.host) assert.strictEqual(host.get(store, "/d/" + manifest(store).deliverables.plan.slug + "/").status, really[0] === "shared" ? 200 : 404, "the page's public link" + did);
+    if (has.host) assert.strictEqual(link(), really[0] === "shared" ? 200 : 404, "the page's public link" + did);
     // The change is listed, and with a link site what undoes a share that should not have gone through.
     if (saved && more !== "half-updated") assert.ok(r.out.includes(command + ": plan") && (!has.host || r.out.includes("forge unshare")), "the saved change is listed: " + r.out);
   }

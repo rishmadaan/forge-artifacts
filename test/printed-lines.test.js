@@ -18,7 +18,7 @@ const SOURCES = ["bin/forge", "bin/install", ...fs.readdirSync(path.join(ENGINE,
 // [file, text the source line holds, how it is covered]: { runs: [[test file, the check's name, or a part of it], ...] }, or { template | not: why }.
 const COVERED = [
   ["bin/forge", 'commit -m \\"store setting\\" config.json', { runs: [["windows.test.js", "PowerShell 5.1 runs as printed the lines that commit a hand-edited config.json"], ["quoting.test.js", "the line works as printed at a path with a space"]] }],
-  ["bin/forge", "Push them first, then run the same command again", { runs: [["windows.test.js", "PowerShell 5.1 runs as printed the push and pull --rebase lines"]] }],
+  ["bin/forge", "Push them first, then ", { runs: [["windows.test.js", "PowerShell 5.1 runs as printed the push and pull --rebase lines"]] }],
   ["bin/forge", '" pull --rebase"', { runs: [["windows.test.js", "PowerShell 5.1 runs as printed the push and pull --rebase lines"]] }],
   ["bin/forge", "brings it back with: git stash apply --index", { runs: [["windows.test.js", "the line recover --set-aside prints to bring hand edits back runs as printed in the store, in PowerShell 5.1 and in Git Bash"]] }],
   ["bin/forge", "brings them back with: git stash apply --index", { not: "the line above with a commit id in place of the ref (no path, valid in both shells); its cause, a failed git update-ref, is made only with a shell-script git (edge-rules.test.js, macOS and Linux)" }],
