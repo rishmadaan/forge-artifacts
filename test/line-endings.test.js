@@ -6,6 +6,8 @@
 // the source's bytes are the same, its recorded hashes are the ones pinned
 // below (the same on every OS, so a page published on Windows matches one
 // published on Linux), and republishing it changes nothing.
+// Nor do a person's own ignore rules (core.excludesFile, .git/info/exclude)
+// keep a page's file out of the store, on publish, share or take-down.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -56,6 +58,36 @@ const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" 
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^unchanged lines is already at v1/m, r.all);
     assert.strictEqual(git(store, ["-c", "core.autocrlf=true", "status", "--porcelain"]), "", "this machine's copy is clean");
+  });
+
+  await check("a page's files that the person's own git settings ignore are all committed by publish, share and unshare, and a second identical publish is unchanged", () => {
+    const dir = tmp("ignore");
+    fs.writeFileSync(path.join(dir, "ignore"), "dist/\n*.log\n");
+    fs.writeFileSync(path.join(dir, "config"), "[core]\n\texcludesFile = " + path.join(dir, "ignore").split(path.sep).join("/") + "\n");
+    const env = { GIT_CONFIG_GLOBAL: path.join(dir, "config") };
+    const store = path.join(tmp("ignorestore"), "store");
+    const forge = (...args) => { const r = run(store, args, { cwd: src.dir, env }); assert.strictEqual(r.status, 0, args.join(" ") + ": " + r.all); return r; };
+    const src = makeSrc();
+    forge("init", store);
+    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
+    git(store, ["commit", "-qam", "configure"]);
+    fs.writeFileSync(path.join(store, ".git", "info", "exclude"), "*.dat\n");
+    src.page("deck/index.html", "Deck", "<script src=dist/app.js></script>");
+    src.file("deck/dist/app.js", "app");
+    src.file("deck/run.log", "log");
+    src.file("deck/table.dat", "dat");
+    const page = ["dist/app.js", "index.html", "run.log", "table.dat"];
+    const all = (tree, slug) => [...page, ...page.map((f) => "v1/" + f), "versions/index.html"].map((f) => tree + "/d/" + slug + "/" + f).sort();
+    const committed = (slug) => git(store, ["ls-tree", "-r", "--name-only", "HEAD", "--", "public/d/" + slug, "private/d/" + slug]).split("\n").sort();
+    forge("publish", "deck");
+    const slug = manifest(store).deliverables.deck.slug;
+    assert.deepStrictEqual(committed(slug), all("private", slug), "publish");
+    assert.match(forge("publish", "deck").out, /^unchanged deck is already at v1 \(private\), nothing published$/m);
+    forge("share", "deck");
+    assert.deepStrictEqual(committed(slug), all("public", slug), "share");
+    forge("unshare", "deck");
+    assert.deepStrictEqual(committed(slug), all("private", slug), "unshare");
+    assert.match(forge("publish", "deck").out, /^unchanged deck is already at v1/m, "after both");
   });
 
   await check("an engine checkout whose files git turned into CRLF (lib/pages.js, lib/icon.svg) stamps the same bytes as one with LF", () => {

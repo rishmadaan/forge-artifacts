@@ -66,6 +66,21 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     assert.strictEqual(git(store, ["log", "-1", "--format=%s"]), "import: 2 documents, 3 versions, 11 files");
   });
 
+  await check("import leaves out the .DS_Store files macOS puts in folders, and keeps every other file, the person's own ignore rules or not", () => {
+    const store = makeStore();
+    const old = oldPublisher();
+    for (const d of ["d/AAAAAAAAAAAA", "d/AAAAAAAAAAAA/v2"]) { fs.mkdirSync(path.join(old.site, d, "dist")); fs.writeFileSync(path.join(old.site, d, "dist", "app.js"), "app"); }
+    const want = Object.keys(treeState(old.site));
+    for (const d of ["", "d", "d/AAAAAAAAAAAA", "d/AAAAAAAAAAAA/v2"]) fs.writeFileSync(path.join(old.site, d, ".DS_Store"), "names of files beside this one");
+    const ignore = path.join(tmp("ignore"), "ignore");
+    fs.writeFileSync(ignore, "dist/\n");
+    fs.writeFileSync(ignore + ".config", "[core]\n\texcludesFile = " + ignore.split(path.sep).join("/") + "\n");
+    const r = run(store, ["import", old.site, old.man, "--source-root", HOME], { env: { GIT_CONFIG_GLOBAL: ignore + ".config" } });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.deepStrictEqual(git(store, ["ls-tree", "-r", "--name-only", "HEAD:public"]).split("\n").sort(), want.sort());
+    assert.strictEqual(manifest(store).deliverables.one.stableExtras, undefined, "nor recorded as a file of the page");
+  });
+
   await check("after import, a republish of an unchanged source is a no-op (same hash rule)", () => {
     const store = makeStore();
     const src = makeSrc();
