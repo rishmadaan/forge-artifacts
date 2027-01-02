@@ -71,15 +71,18 @@ publish elsewhere meanwhile.
    names the page, so ask.
 2. **Hand over the private link.** A new page is private. Give the owner the
    `private:` line `forge` prints (see exit 3 below for when it is not on this
-   machine's copy yet). Republishing unchanged content is a no-op.
+   machine's copy yet). When the line under it says it is a file on this
+   computer, tell the owner so: it opens there only and cannot be sent to
+   anyone. Republishing unchanged content is a no-op.
 3. **Share only when the owner says so** ("share it", "send it to X"). Sharing
    puts the page on the public link site; it is the one outward step. Sharing
    a folder publishes every file in it, so an old draft left in the folder
    goes public with it. Whether earlier versions go up too depends on which
    Forge this is, so first run `<command> --version`, with
    the command's name you found above in place of `<command>`.
-   - **0.3.0 or newer:** `forge share <name> [note]` shares the newest version
-     only. Give the `public:` line, and pass on to the owner every
+   - **0.3.0 or newer:** `forge share <name> [note]` on a private page shares
+     the newest version only; on a page already shared it leaves its public
+     versions as they are and lists them. Give the `public:` line, and pass on to the owner every
      `kept private:`, `held back:`, `also public:` and `also shared:` line,
      with the take-down command when it gives one. Add `--all-versions` only when
      the owner asks for earlier versions to be public too. No word of a note
@@ -92,7 +95,11 @@ publish elsewhere meanwhile.
      set; after sharing it takes the version down, but it was public until
      then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
-   `forge unshare <name> --version N` (one old version). When `forge share`
+   `forge unshare <name> --version N` (one old version). On Cloudflare, tell the
+   owner the old link can still show a saved copy for up to a week. If it ends `NOT
+   FINISHED`, treat the page as possibly still public and follow the message. If
+   it says another machine shared the page again, ask the owner before repeating
+   the take-down. When `forge share`
    held that version back (`kept private:`), run this with 0.3.0 or newer: an
    older Forge says it is already done and records nothing, so a later
    `--all-versions` could put the version up.
@@ -148,7 +155,7 @@ reads before sending.
     copy of the store until it catches up`; then say so. A `public:` line
     means the link site was confirmed to show the page; without one, the
     public link is not confirmed until the step is done, and on a
-    take-down the public link STILL WORKS until then. Do the next step stderr names after `finish with:`; it is not always
+    take-down the page may still be public until then. Do the next step stderr names after `finish with:`; it is not always
     `forge deploy`. A take-down whose stderr says `is public: another machine
     has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; never report it taken down.
   - 4 not known whether the change was saved. When online, run forge sync,
