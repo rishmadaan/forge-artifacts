@@ -491,7 +491,9 @@ silent one.
 ## Deploys and the live marker
 
 A deploy uploads an export of a pushed commit's `public/` (a temporary
-worktree of that commit), never the working folder, plus one extra file,
+worktree of that commit), never the working folder. The host's tool runs in an
+empty folder forge makes for that upload, never the one you ran forge from, so
+nothing of the project you are in reaches the host. The export carries one extra file,
 `/_forge/revision.json`: `{ "commit", "tree", "site", "time" }`, where `tree` is the git
 tree hash of `public/` at that commit and `site` a hash of the host setting it
 was uploaded for (kind, project, account id, address; a hash, because the
