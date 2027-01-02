@@ -10,6 +10,10 @@ so under that release. To update a copy cloned with git, run `forge update`
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+Sharing a page now makes public only what you meant to share. While the version starts with 0, a minor release may change behaviour; the changes that can affect you are marked **Changed**.
+
 - The publish skill says that only a pasted **public** link counts as the
   owner's yes to update a shared page; a private link only names the page.
 - **Changed: sharing puts up the newest version only.** `forge share <name>` used to make every earlier version of the page public too. Now it holds them back and names them: `kept private: v1 (only the newest version is shared)`. A kept version is not deleted: it stays in your store at `private/d/<slug>/vN/`. While the page is shared, its history page lists only the public versions. To share the earlier ones as well, add `--all-versions` while the page is private. The same rule applies when you share a page again after `forge unshare`: versions that were public before stay private this time. A version you took down by name (`forge unshare <name> --version N`) is never shared again, not even with `--all-versions`.
@@ -69,7 +73,8 @@ The first public release.
 - Every page gets a dark-mode switch (unless it is dark-only) and Markdown copy and download buttons; your source file is not changed.
 - `bin/install` links the command and the `publish` skill for agents, as `forgee` where another program already owns the name `forge`.
 
-[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.2.0
 [0.1.3]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.3
 [0.1.2]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.2
