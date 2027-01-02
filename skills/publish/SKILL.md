@@ -80,8 +80,9 @@ publish elsewhere meanwhile.
    goes public with it. Whether earlier versions go up too depends on which
    Forge this is, so first run `<command> --version`, with
    the command's name you found above in place of `<command>`.
-   - **0.3.0 or newer:** `forge share <name> [note]` shares the newest version
-     only. Give the `public:` line, and pass on to the owner every
+   - **0.3.0 or newer:** `forge share <name> [note]` on a private page shares
+     the newest version only; on a page already shared it leaves its public
+     versions as they are and lists them. Give the `public:` line, and pass on to the owner every
      `kept private:`, `held back:`, `also public:` and `also shared:` line,
      with the take-down command when it gives one. Add `--all-versions` only when
      the owner asks for earlier versions to be public too. No word of a note
@@ -94,7 +95,8 @@ publish elsewhere meanwhile.
      set; after sharing it takes the version down, but it was public until
      then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
-   `forge unshare <name> --version N` (one old version). When `forge share`
+   `forge unshare <name> --version N` (one old version). If it ends `NOT
+   FINISHED`, it is not down until the step after `finish with:` is done. When `forge share`
    held that version back (`kept private:`), run this with 0.3.0 or newer: an
    older Forge says it is already done and records nothing, so a later
    `--all-versions` could put the version up.

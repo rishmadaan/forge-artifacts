@@ -36,10 +36,10 @@ hosting account and gives you a link to send. You set that site up once.
   commands on my computer?"
 - **To send a link** you also need three things from a host (Cloudflare Pages,
   Vercel or Netlify): an account, a new, empty project, and a token (a password
-  for Forge). You sign in and make the token; your agent can do most of the rest. Only Cloudflare is tested on
+  that lets Forge upload). You create all three; your agent explains each step and runs the Forge commands. Only Cloudflare is tested on
   a real account so far; Vercel's free plan is for personal or non-commercial use only. Saving pages privately needs none of this.
 
-<p align="center"><img alt="Two screens. Left, a made-up report saved with Forge, as the person you send it to sees it: a question, a short answer and a chart. Right, its history page, listing three versions, each with its own link." src="docs/assets/example-page.png" width="860"></p>
+<p align="center"><img alt="Two screens. Left, a made-up report shared with Forge, as the person you send it to sees it: a question, a short answer and a chart. Right, your private history page of it, before you share, listing three versions." src="docs/assets/example-page.png" width="860"></p>
 
 ## Try Forge
 
@@ -117,7 +117,7 @@ Edit the sample and publish it again for v2: same place, with v1 kept.
   site you already have: Forge's upload replaces what that project serves;
 - one `forge host` line that joins them.
 
-Your agent can do most of it. Paste this:
+You create the account, the project and the token; your agent explains each step and runs the Forge commands. Paste this:
 
 ```text
 Set up sharing for Forge: follow step 5 of the SETUP.md in the folder Forge is
@@ -131,7 +131,7 @@ afterwards. Stop when the host is set; if it says "host saved, not proven",
 show me the fix it prints and stop. Share nothing until I ask.
 ```
 
-Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself. Then share a page by its name: `report` if you made the sample yourself, `hello` if your agent did (`forge list` shows every name).
+Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself (it is written to an agent: "they" means you). Then share a page by its name: `report` if you made the sample yourself, `hello` if your agent did (`forge list` shows every name). After an edit and a second publish, so with two versions, the first share prints:
 
 ```text
 $ forge share report
@@ -144,9 +144,9 @@ private: file:///home/you/.forge/public/d/k3Jq9xW2aB7c/index.html
 - **Anyone with the `public:` link can open it.** There is no sign-in. The link
   holds 12 random characters, and search engines are told not to list it.
 - **The `private:` line is still the file on your computer.** Sharing moved it into your store's `public` folder.
-- **Only the newest version is shared**, unless you add `--all-versions`. To update
-  a shared page, publish it with `--live`: the same link then shows the new version. The old version stays public at its own link, and Forge prints the line that takes it down.
-- **`forge unshare report` takes it down** from your link site.
+- **Sharing a private page puts up only its newest version**, unless you add `--all-versions`. Sharing a page that is already shared leaves its public versions as they are, and Forge lists them.
+- **To update a shared page**, publish it with `--live`: the same link then shows the new version. The old version stays public at its own link, and Forge prints the line that takes it down.
+- **`forge unshare report` takes it down** from your link site. If it ends `NOT FINISHED`, the page may still be public until you do the step it prints.
 - **Forge has no delete.** Saved versions stay in your store and its git
   history, so do not save what you may need to erase completely.
 - **No host yet?** A page that is one file, with no separate images, can go as an email attachment.
@@ -162,11 +162,11 @@ is who holds the pages and who can make them. Vendors change fast; check yours.
 | Where pages are kept | Plain files in a git repository you own | The vendor's servers |
 | Public links | Your host account, at its address or your own domain (Cloudflare Pages, Vercel, Netlify) | The vendor's domain |
 | Private by default | Yes | Yes |
-| Versions | Every version kept, each at its own frozen link; only the newest is shared unless you choose | One link, showing the version you pick |
+| Versions | Every version kept, each at its own frozen link; sharing a private page puts up only the newest unless you choose | One link, showing the version you pick |
 | Leaving | Nothing to export: it is already yours | Export per page type; the link and its history stay with the vendor |
 | Pages that call the model, store data, or read your apps | No: static pages only | Yes |
 | Comments, roles, team sharing | Comments: next on the [roadmap](ROADMAP.md). Roles and invites: later (pages behind a sign-in) | Yes, on some plans |
-| Cost | Free and open source; hosting on your host's plan (check its terms: Vercel's free plan is not for business use) | Part of the vendor's plan |
+| Cost | Free and open source; hosting on your host's plan (check its terms: Vercel's free plan is for personal or non-commercial use only) | Part of the vendor's plan |
 
 **When a chat-app artifact is the better fit:** an interactive tool that calls
 the model or keeps shared data, a team that comments together in one app, or
@@ -185,9 +185,8 @@ Forge is a private-by-default page publisher any AI agent can use.
   itself dark-only with `<meta name="color-scheme" content="dark">`),
   Markdown copy and download buttons, and a browser-tab icon; your source file
   is not changed.
-- **Refuses instead of guessing.** Every command finishes, refuses and changes
-  nothing, or says exactly what is left; it never reports success it has not
-  read back from the live site.
+- **Refuses instead of guessing.** A command finishes, refuses and changes nothing, or says what is left to do. When it cannot
+  tell whether a change was saved, it says that (exit 4). It never reports a share or a take-down as finished before reading the live site back.
 - **Yours, end to end.** The store is a git repository you own, and the link
   site is on your own host account. Stop using Forge and both stay as they are:
   plain HTML files. There is nothing to export.
@@ -231,7 +230,7 @@ in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 `~/.agents/skills/publish` and `~/.claude/skills/publish`; with `--check`
 (`node "$HOME/forge-artifacts/bin/install" --check`) it reports what it linked. If the clone (SETUP.md, "The clone")
 is another folder, use its path in these lines: for `forge-artifacts-2`, `node "$HOME/forge-artifacts-2/bin/install" --check`.
-On a second machine, clone the store's remote and run `forge store <path>`. Remove Forge with `node "$HOME/forge-artifacts/bin/install" --uninstall`, then delete the clone; your store stays until you delete it. Update with `forge update` when no other forge command is running (`--check` only looks; releases are in [CHANGELOG.md](CHANGELOG.md)).
+On a second machine, clone the store's remote and run `forge store <path>`. To remove Forge, first run `forge store`: it says where your pages are, and they may be inside the clone. Then run `node "$HOME/forge-artifacts/bin/install" --uninstall`, and delete the clone only when your pages are somewhere else. Update with `forge update` when no other forge command is running (`--check` only looks; releases are in [CHANGELOG.md](CHANGELOG.md)).
 
 Your agent's plugin store can supply the `publish` skill in place of the installer's copy (Claude Code, Gemini CLI, skills.sh):
 [docs/reference.md](docs/reference.md#from-your-agents-plugin-store) has the lines.
@@ -254,9 +253,9 @@ machine's name from its instructions, else the `command` key in your setting fil
 - **Public link**: only after `forge share <name>`, on your link site, open to
   anyone who has it ([Share a page](#share-a-page)). The master index that
   lists your shared pages has an unguessable link of its own.
-- **Earlier versions**: `forge share <name>` shares the newest version only and
+- **Earlier versions**: on a private page, `forge share <name>` shares the newest version only and
   prints the ones it kept private. To share those too, add `--all-versions`
-  while the page is private (on a shared page, `forge unshare <name>` first).
+  while the page is private (on a shared page, `forge unshare <name>` first). On a page already shared, it leaves the public versions as they are and lists them.
   It never brings back a version you took down by name (`--version N`). Updating
   with `--live` leaves earlier public versions public until you take them down.
   Forge before 0.3.0 shares every version.

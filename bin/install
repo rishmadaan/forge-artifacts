@@ -166,7 +166,7 @@ if ((chosen || skillChosen !== null) && mode !== "install") usage();
 // inside another repository, whose files such a line would rewrite.
 if (WIN && mode === "install" && fs.readFileSync(path.join(ENGINE, "lib", "pages.js")).includes(13)) {
   console.error("refusing: this clone's files have Windows line ends (CRLF) where git committed plain ones, as a clone made before Forge ran on Windows keeps them after a pull, so its pages would not be byte-identical with other machines'; nothing was changed.\n" +
-    "Clone Forge again into a new folder and install from there (" + path.join(ENGINE, "SETUP.md") + ", step 2); this folder is yours to keep or delete.");
+    "Clone Forge again into a new folder and install from there (" + path.join(ENGINE, "SETUP.md") + ", step 2); this folder is yours to keep; delete it only if your pages are not kept inside it.");
   process.exit(1);
 }
 

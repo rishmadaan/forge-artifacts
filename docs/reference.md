@@ -151,6 +151,9 @@ only onto a commit the link site confirmed.
 
 ### forge host
 
+Use a new, empty project at the host, never one that already serves a site: an
+upload replaces what the project serves, and `forge host` uploads at once.
+
 The host's default name (`FORGE_CLOUDFLARE_TOKEN`, `FORGE_VERCEL_TOKEN`,
 `FORGE_NETLIFY_TOKEN`) is resolved the way a deploy reads it (the environment,
 then `secretCommand`). A name typed with `--token-name` that is not the
@@ -525,8 +528,8 @@ no-store`). Neither is written into the store. The host and the address come fro
 `config.json` at that same commit, read again on every round, never from this
 machine's copy: `config.json` is shared state like the manifest, and another
 machine may have set or changed the host meanwhile. For the same reason result
-lines take the address from the commit they report, `share` and `unshare`
-check for a host inside the write (on the remote's head), `deploy` checks the
+lines take the address from the commit they report, `share` and `unshare
+--version N` refuse inside the write when there is no host (on the remote's head), `deploy` checks the
 commit it would deploy, and `forge host` checks for a host already set inside
 the write on every attempt. After the upload, forge reads `<baseUrl>/_forge/revision.json` back, past
 caches, retrying for up to 60 seconds (`FORGE_READBACK_SECONDS`). Success only
@@ -733,7 +736,8 @@ error, retry once.
 The store is static files in git. Any static web host can serve `public/` as it
 is, and every link keeps working if the domain moves with it (on a host that
 ignores `_headers`, send `noindex` another way). To stop using the
-engine: run `node "<clone>/bin/install" --uninstall` (removes only the links it made), delete
+engine: run `forge store`, which says where your store is (it may be inside the
+clone); run `node "<clone>/bin/install" --uninstall` (removes only the links it made), delete
 your setting file if you like, and keep the store repo.
 
 ## Versions and releases
