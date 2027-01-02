@@ -72,7 +72,7 @@ version only, not because the owner took it down. Only `forge share` sets it.
 Two commands clear it: `forge share --all-versions`, which then clears
 `takenDown` on that version too, so it goes public; and
 `forge unshare <name> --version N`, which keeps `takenDown` and records the
-take-down in `takedowns`, so nothing makes that version public again. A held
+take-down in `takedowns`, so no `forge share` puts that version up again. A held
 version is not in `takedowns`: nothing was taken down. An older Forge ignores
 the field and respects `takenDown`, so it keeps the version private too.
 Optional, so a version 1 store without it needs no migration.

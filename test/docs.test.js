@@ -342,11 +342,16 @@ const flat = (s) => s.replace(/\s+/g, " ");
     for (const f of ["README.md", "docs/reference.md"]) assert.ok(read(f).includes("| `forge share <name> [--all-versions] [note]` |"), f + ": the share row");
     assert.ok(flat(read("CHANGELOG.md")).includes("**Update every machine that uses the same store.**"), "the changelog says to update every machine");
     const skill = flat(read("skills/publish/SKILL.md"));
-    const at = ["first run `<command> --version`, with the command's name you found above", "**0.3.0 or newer:** `forge share <name> [note]` shares the newest version only.", "every `kept private:`, `held back:`, `also public:`, `also shared:` and `still public:` line",
+    const at = ["first run `<command> --version`, with the command's name you found above", "**0.3.0 or newer:** `forge share <name> [note]` shares the newest version only.", "every `kept private:`, `held back:`, `also public:` and `also shared:` line",
       "Add `--all-versions` only when the owner asks for earlier versions to be public too.", "**Older than 0.3.0:**",
       "Before sharing a page with more than one version, tell the owner its earlier versions go public too, and offer to keep one off (`forge unshare <name> --version N` before sharing, which needs a host set; after sharing it takes the version down, but it was public until then) or to publish a clean copy under a new `--name`."].map((x) => { assert.ok(skill.includes(x), "the skill's share step lacks: " + x); return skill.indexOf(x); });
     assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "in that order");
-    assert.ok(!skill.slice(at[4]).includes("--all-versions"), "no new flag for an older Forge, which takes it as a note");
+    const older = skill.slice(at[4], skill.indexOf("4. **Take something down:**"));
+    assert.ok(older.length > 0 && !older.includes("--all-versions"), "no new flag for an older Forge, which takes it as a note");
+    const step = (from, to) => skill.slice(skill.indexOf(from), skill.indexOf(to));
+    assert.ok(step("On yes, add --live.", "2. **Hand over").includes("pass on to the owner any `still public:` or `also shared:` line"), "the update step says what to pass on");
+    assert.ok(step("3. **Share only", "**0.3.0 or newer:**").includes("Sharing a folder publishes every file in it"), "the share step names a folder's other files");
+    assert.ok(step("4. **Take something down:**", "5. **Rename:**").includes("run this with 0.3.0 or newer: an older Forge says it is already done and records nothing"), "the take-down step names the older Forge");
     assert.ok(!/<command> --help|forge \S+ (--help|-h)\b/.test(skill), "the skill never suggests a command with --help after it: an older Forge acts on it");
   });
 

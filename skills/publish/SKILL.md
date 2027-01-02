@@ -64,20 +64,24 @@ publish elsewhere meanwhile.
    the public or sent one (for example "update the plan") is not a yes: ask.
    On yes, add --live. On no, or if you cannot ask, keep it private with --name '<new-name>' and say a new
    private page was made.
+   After an update with `--live`, pass on to the owner any `still public:` or
+   `also shared:` line, with the take-down command it gives: older versions
+   keep their own public links.
    "The link pasted" means the page's public link: a pasted private link only
    names the page, so ask.
 2. **Hand over the private link.** A new page is private. Give the owner the
    `private:` line `forge` prints (see exit 3 below for when it is not on this
    machine's copy yet). Republishing unchanged content is a no-op.
 3. **Share only when the owner says so** ("share it", "send it to X"). Sharing
-   puts the page on the public link site; it is the one outward step. What it
-   puts up depends on the version, so first run `<command> --version`, with
+   puts the page on the public link site; it is the one outward step. Sharing
+   a folder publishes every file in it, so an old draft left in the folder
+   goes public with it. Whether earlier versions go up too depends on which
+   Forge this is, so first run `<command> --version`, with
    the command's name you found above in place of `<command>`.
    - **0.3.0 or newer:** `forge share <name> [note]` shares the newest version
      only. Give the `public:` line, and pass on to the owner every
-     `kept private:`, `held back:`, `also public:`, `also shared:` and
-     `still public:` line, with the take-down command it names (`publish`
-     with `--live` prints such a line too). Add `--all-versions` only when
+     `kept private:`, `held back:`, `also public:` and `also shared:` line,
+     with the take-down command when it gives one. Add `--all-versions` only when
      the owner asks for earlier versions to be public too. No word of a note
      may start with a dash.
    - **Older than 0.3.0:** `forge share <name> [note]`, then give the
@@ -88,7 +92,10 @@ publish elsewhere meanwhile.
      set; after sharing it takes the version down, but it was public until
      then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
-   `forge unshare <name> --version N` (one old version).
+   `forge unshare <name> --version N` (one old version). When `forge share`
+   held that version back (`kept private:`), run this with 0.3.0 or newer: an
+   older Forge says it is already done and records nothing, so a later
+   `--all-versions` could put the version up.
 5. **Rename:** `forge rename <old> <new>` changes only the page's name; its
    links, versions and visibility stay the same, so it needs no owner ask, for a
    private or a shared page (no new version goes public). Tell the owner the old

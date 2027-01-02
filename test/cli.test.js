@@ -243,7 +243,7 @@ function identity(store) {
       const r = run(store, ["publish", "plan.md", ...extra], { cwd: src.dir });
       assert.deepStrictEqual([r.status, r.out], [1, ""], r.all);
       assert.ok(r.err.startsWith("refusing: plan.md is not an HTML file"), r.err);
-      assert.ok(r.err.endsWith("\nFor Markdown or other text: ask your AI to turn it into an HTML page, then publish that file with --name offer: that updates the page offer and keeps its link.\n"), r.err);
+      assert.ok(r.err.endsWith("\nFor Markdown or other text: ask your AI to turn it into an HTML page, then publish that file with --name offer, to update the page offer on the same link.\n"), r.err);
       assert.deepStrictEqual(identity(store), before);
     }
     const slug = manifest(store).deliverables.offer.slug;
