@@ -3852,7 +3852,7 @@ async function runMutant(m) {
 
 (async () => {
   // FORGE_TEST_JOBS: how many mutants run at once, as in test/run.js.
-  const jobs = Number(process.env.FORGE_TEST_JOBS) || Math.min(8, os.availableParallelism());
+  const jobs = Math.max(1, Math.floor(Number(process.env.FORGE_TEST_JOBS)) || Math.min(8, os.availableParallelism()));
   const queue = [...list];
   await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) console.log((await runMutant(queue.shift())).join("\n")); }));
   console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));

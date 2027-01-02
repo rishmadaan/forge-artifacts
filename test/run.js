@@ -19,7 +19,7 @@ process.on("exit", () => fs.rmSync(scratch, { recursive: true, force: true }));
 // FORGE_TEST_TAIL: how many lines of a failed file's output to print (15).
 const tail = Number(process.env.FORGE_TEST_TAIL || 15);
 // FORGE_TEST_JOBS: how many files run at once (one per processor, 8 at most).
-const jobs = Number(process.env.FORGE_TEST_JOBS) || Math.min(8, os.availableParallelism());
+const jobs = Math.max(1, Math.floor(Number(process.env.FORGE_TEST_JOBS)) || Math.min(8, os.availableParallelism()));
 // FORGE_TEST_SHOW: a file whose whole output is printed even when it passes.
 const show = process.env.FORGE_TEST_SHOW;
 
@@ -40,7 +40,10 @@ function envFor(f) {
   return env;
 }
 
-let files = fs.readdirSync(dir).filter((f) => /\.test\.(js|py)$/.test(f)).sort();
+// The biggest files first, so a long one does not start last and run alone. The
+// part this machine runs is taken before anything is skipped, so machines that
+// differ in what they can run still share out every file.
+let files = shard(fs.readdirSync(dir).filter((f) => /\.test\.(js|py)$/.test(f)).sort().sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size));
 if (files.some((f) => f.endsWith(".py")) && spawnSync("python3", ["-c", "import playwright"]).status !== 0) {
   for (const f of files.filter((f) => f.endsWith(".py"))) console.log("SKIPPED " + f + " (python3 cannot import playwright)");
   files = files.filter((f) => !f.endsWith(".py"));
@@ -76,11 +79,9 @@ function runFile(f) {
 }
 
 (async () => {
-  // The biggest files first, so a long one does not start last and run alone.
-  files = shard([...files].sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size));
   const queue = [...files];
   await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await runFile(queue.shift()); }));
   console.log("slowest: " + took.sort((a, b) => b[0] - a[0]).slice(0, 5).map(([s, f]) => f + " " + s + " s").join(", "));
-  console.log("ran " + files.length + " test files, " + failed + " failed");
+  console.log("ran " + took.length + " test files, " + failed + " failed");
   process.exit(failed ? 1 : 0);
 })();

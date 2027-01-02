@@ -181,8 +181,10 @@ suite(async () => {
     const { slug } = manifest(store).deliverables.plan;
     const pub = path.join(store, "public", "d", slug);
     const before = treeState(pub);
+    const whole = identity(store);
     const d = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });
-    assert.strictEqual(d.status, 1, d.all);
+    assert.deepStrictEqual([d.status, d.out], [1, ""], d.all);
+    assert.deepStrictEqual(identity(store), whole, "the refusal changed nothing in the store");
     assert.ok(d.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + key(a)), d.err);
     assert.ok(d.err.includes('"plan is public at ' + host.baseUrl(host.projectOf(store)) + "/d/" + slug + "/, made from " + key(a) + "; replace it with " + key(b) + '?"'), d.err);
     // The way out it prints, run as printed but for the name to fill in (each word is plain or in single quotes, in every shell).

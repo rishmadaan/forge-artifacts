@@ -22,13 +22,16 @@ suite(async () => {
 
   for (const [kind, want] of Object.entries(KINDS)) {
     await check(kind + ": share goes live through the host's CLI; the marker is served no-store and pages noindex, read back as live; without its token nothing is uploaded and no public: line is printed", () => {
+      const bare = host.store(kind); // a store of its own, so the share below is a first share
+      publishPage(bare, "plan", { env: H });
+      const before = host.uploads(bare).length;
+      const none = run(bare, ["share", "plan"], { env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
+      assert.strictEqual(none.status, 3, none.all);
+      assert.match(none.err, /no secret named FORGE_FAKE_HOST_TOKEN/);
+      assert.doesNotMatch(none.out, /^public: /m);
+      assert.strictEqual(host.uploads(bare).length, before, "nothing uploaded");
       const store = host.store(kind);
       publishPage(store, "plan", { env: H });
-      const before = host.uploads(store).length;
-      const none = run(store, ["share", "plan"], { env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
-      assert.strictEqual(none.status, 3, none.all);
-      assert.doesNotMatch(none.out, /^public: /m);
-      assert.strictEqual(host.uploads(store).length, before, "nothing uploaded");
       const r = run(store, ["share", "plan"], { env: H });
       assert.strictEqual(r.status, 0, r.all);
       assert.match(r.out, /^public: /m);

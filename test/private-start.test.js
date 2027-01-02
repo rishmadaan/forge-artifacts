@@ -62,6 +62,7 @@ suite(async () => {
     const r = run(store, ["host", "cloudflare-pages", "--project", project, "--account", "acct", "--url", host.baseUrl(project), "--token-name", "FORGE_FAKE_HOST_TOKEN"], { env: H });
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^host set: Cloudflare Pages, project pfresh, link site http:\/\/127\.0\.0\.1:\d+\/pfresh, token read by the name FORGE_FAKE_HOST_TOKEN$/m);
+    assert.match(r.out, /^try: forge share <name>$/m);
     assert.ok(!r.out.includes("###"), "no slice of SETUP.md is printed: " + r.out);
     const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
     assert.deepStrictEqual(c.host, { kind: "cloudflare-pages", project, accountId: "acct", tokenSecret: "FORGE_FAKE_HOST_TOKEN" });
