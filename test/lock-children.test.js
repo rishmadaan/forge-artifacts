@@ -1,32 +1,15 @@
-// Runnable test: node test/lock-children.test.js
 // macOS and Linux (windows.test.js checks the same on Windows): a writing
 // command hands the store lock to the programs it starts to write the store
 // or the link site (lib/lock.js), so one still running after the command was
-// killed keeps the store locked until it ends, and nothing else gets it:
-//  - a git paused inside a commit (its pre-commit hook waits) after its forge
-//    was killed with SIGKILL: alive, named as a holder; a second writer is
-//    refused (75) and changes nothing; once that git ends a later writer
-//    lands alone, and the killed command's commit stays in the temporary
-//    copy (forge recover removes it);
-//  - a deploy's upload tool, started by real npm, paused after its forge was
-//    killed: a second writer is refused (75), a later unshare waits for it
-//    and deploys last, so the fake host does not serve the page it took
-//    down; the tool reads its standard input as empty;
-//  - a program git itself starts and leaves running (a hook's background
-//    job here; git's credential cache daemon in real use) is never handed
-//    the lock: the next writer runs at once;
-//  - a command whose lock descriptor is not the lock file (a number left in
-//    the environment) is refused while another command holds the lock.
+// killed keeps the store locked until it ends, and nothing else gets it.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
-const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN, skipFile } = require("./helpers.js");
+const { check, suite, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN, skipFile, docs, alive, pausedAt } = require("./helpers.js");
 
 if (WIN) skipFile("it kills forge with POSIX signals and reads the perl lock's holders; windows.test.js checks the same with taskkill on Windows");
 
-const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(file, ms) {
   for (const t = Date.now(); !fs.existsSync(file); await sleep(100)) if (Date.now() - t > ms) throw new Error("never appeared: " + file);
@@ -48,15 +31,12 @@ async function killForge(a) {
   try { process.kill(a.c.pid, "SIGKILL"); } catch { /* already gone */ }
   if (a.c.exitCode === null && a.c.signalCode === null) await new Promise((ok) => a.c.once("exit", ok));
   for (const t = Date.now(); alive(holder); await sleep(50)) if (Date.now() - t > 10000) throw new Error("the writer did not end");
-  return holder;
 }
 
-(async () => {
+suite(async () => {
   await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const head = git(store, ["rev-parse", "HEAD"]);
     const dir = tmp("hook");
     const mark = path.join(dir, "paused");
@@ -90,13 +70,11 @@ async function killForge(a) {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // forge killed with SIGKILL while its deploy's upload tool runs. The tool is
-  // started by real npm, as for a real host: npm's npx, then the shell npm
-  // runs the package's command with, then node; a local package stands in for
-  // the host's tool (no network), and holds its upload until told to go.
-  // While it runs no other writer may take the store: a later unshare waits
-  // for it, deploys last, and the page it took down is not served again (an
-  // upload finishing after the unshare's would have put it back).
+  // The tool is started by real npm, as for a real host: npm's npx, then the
+  // shell npm runs the package's command with, then node; a local package
+  // stands in for the host's tool (no network). An upload finishing after the
+  // unshare's would have put the page it took down back.
+  // good test: it caught an upload that outlived its command without the lock, so an unshared page could come back (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = spawnSync("sh", ["-c", "command -v npx"], { encoding: "utf8" }).stdout.trim();
     assert.ok(realNpx, "npm's npx is on PATH");
@@ -104,9 +82,7 @@ async function killForge(a) {
     const host = await startFakeHost();
     try {
       const store = host.store();
-      const src = makeSrc();
-      src.page("alpha.html", "Alpha", "a");
-      src.page("bravo.html", "Bravo", "b");
+      const src = makeSrc("alpha", "bravo");
       let r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: host.env() });
       assert.strictEqual(r.status, 0, r.all);
       const slug = manifest(store).deliverables.alpha.slug;
@@ -162,9 +138,7 @@ async function killForge(a) {
 
   await check("lock: a program git itself starts and leaves running (a hook's background job, as git's credential cache daemon) is never handed the lock: the next writer runs at once", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const dir = tmp("daemon");
     const pidFile = path.join(dir, "pid");
     // The first commit's hook leaves a program running, its output closed, as a daemon does.
@@ -185,11 +159,8 @@ async function killForge(a) {
 
   await check("lock: a command handed a descriptor that is not the lock file (a number left in the environment) is refused while another command holds the lock, and changes nothing", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const src = makeSrc("alpha", "bravo");
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const head = git(store, ["rev-parse", "HEAD"]);
     // Its descriptor 3 is another file, open; the environment names the store's lock file.
     const other = fs.openSync(path.join(tmp("other"), "not-the-lock"), "a+");
@@ -203,12 +174,7 @@ async function killForge(a) {
     assert.strictEqual(status, 1, err);
     assert.match(err, /refusing: started as the lock holder's command, but the store lock is not held; nothing was changed/);
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "the claimant changed nothing");
-    assert.strictEqual((await a.closed).status, 0);
+    assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1] });
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

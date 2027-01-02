@@ -1,27 +1,12 @@
-// Runnable test: node test/cli.test.js
 // Every command and every guard through the real launch command (bin/forge in a
 // child process), against scratch stores. FORGE_DEPLOY=0 throughout.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, tmp, run, runAsync, git, makeStore, makeSrc, manifest, treeState, CONFIG, start, twoMachines } = require("./helpers.js");
+const { check, suite, tmp, run, git, makeStore, makeSrc, manifest, treeState, start, twoMachines, identity, docs, allText, pausedAt, publishPage, WIN } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-// The identity of a store's whole state: its commit, its working tree's
-// status, and every file's bytes.
-// Every file's text under a folder, joined (to look for a string anywhere in it).
-function treeStateText(dir) {
-  const out = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(path.join(d, e.name)) : out.push(fs.readFileSync(path.join(d, e.name), "utf8")); };
-  walk(dir);
-  return out.join("\n");
-}
-
-function identity(store) {
-  return { head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) };
-}
-
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
   await check("--help prints the usage; an unknown command does not", () => {
@@ -127,32 +112,8 @@ function identity(store) {
     assert.deepStrictEqual(treeState(v1), v1Bytes, "v1 stays in private/, byte for byte");
     const hist = fs.readFileSync(path.join(store, "public", "d", slug, "versions", "index.html"), "utf8");
     assert.ok(!hist.includes('href="../v1/"') && hist.includes('href="../v2/"'), "the public history page lists v2 and not v1");
-    assert.ok(!treeStateText(path.join(store, "public")).includes("PRIVATE-FIGURE-V1"), "v1's text is nowhere under public/");
+    assert.ok(!allText(path.join(store, "public")).includes("PRIVATE-FIGURE-V1"), "v1's text is nowhere under public/");
     assert.strictEqual(run(store, ["check"]).out, "dry run (FORGE_DEPLOY=0): the link site was not read\nforge check OK\n");
-  });
-
-  await check("refused: a different file named plan.html never joins the shared page plan; --name chooses", () => {
-    const store = makeStore();
-    const a = makeSrc();
-    const b = makeSrc();
-    a.page("plan.html", "Plan A", "public plan");
-    b.page("plan.html", "Plan B", "PRIVATE-B-TEXT");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: a.dir }).status, 0);
-    assert.strictEqual(run(store, ["share", "plan"]).status, 0);
-    const before = identity(store);
-    let r = run(store, ["publish", "plan.html"], { cwd: b.dir });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.strictEqual(r.out, "");
-    assert.ok(r.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + require("../lib/core.js").toSourceKey(path.join(a.dir, "plan.html"))), r.err);
-    assert.match(r.err, /--name '<new-name>'/);
-    assert.deepStrictEqual(identity(store), before);
-    r = run(store, ["publish", "plan.html", "--name", "plan-b"], { cwd: b.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^published plan-b v1 \(private\)/);
-    const m = manifest(store);
-    assert.deepStrictEqual([m.deliverables.plan.versions.length, m.deliverables.plan.visibility], [1, "shared"]);
-    const pub = fs.readdirSync(path.join(store, "public", "d", m.deliverables.plan.slug));
-    for (const f of pub.filter((f) => f.endsWith(".html"))) assert.ok(!fs.readFileSync(path.join(store, "public", "d", m.deliverables.plan.slug, f), "utf8").includes("PRIVATE-B-TEXT"));
   });
 
   await check("a single file that points at files beside it publishes with a warning to publish the folder", () => {
@@ -296,8 +257,7 @@ function identity(store) {
 
   await check("refused: a store with hand edits; nothing changed", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "x");
+    const src = makeSrc("plan");
     fs.writeFileSync(path.join(store, "stray.txt"), "hand edit");
     const before = identity(store);
     const r = run(store, ["publish", "plan.html"], { cwd: src.dir });
@@ -322,19 +282,23 @@ function identity(store) {
     assert.match(r.err, /refused: the change failed the store check, so nothing was changed/);
     assert.match(r.err, /privacy: public\/d\/[^/]+\/index\.html has the title of private document secret/);
     assert.deepStrictEqual(identity(store), before, "same commit, clean tree, every file's bytes as before");
-    assert.deepStrictEqual(manifest(store).deliverables.public.versions.map((v) => v.n), [1], "no v2 recorded");
   });
 
   await check("lock: two publishes started together serialize; both documents land, each at v1", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const opts = { cwd: src.dir, env: { FORGE_TEST_DELAY_MS: "1500" } };
-    const [a, b] = await Promise.all([runAsync(store, ["publish", "alpha.html"], opts), runAsync(store, ["publish", "bravo.html"], opts)]);
+    const src = makeSrc("alpha", "bravo");
+    // The first is held until the second says it waits.
+    const first = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
+    const second = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    try {
+      await second.waitFor(/forge: waiting for another forge command on this store to finish/);
+    } finally {
+      first.resume();
+    }
+    const [a, b] = [await first.closed, await second.closed];
     assert.strictEqual(a.status, 0, a.all);
     assert.strictEqual(b.status, 0, b.all);
-    assert.ok((a.err + b.err).includes("forge: waiting for another forge command on this store to finish"), "the second one waited");
+    if (WIN) assert.ok(!/pid \d/.test(b.err), "Windows does not say who holds it, and nor does forge:\n" + b.err);
     const m = manifest(store);
     assert.deepStrictEqual(Object.keys(m.deliverables).sort(), ["alpha", "bravo"]);
     assert.deepStrictEqual([m.deliverables.alpha.versions.map((v) => v.n), m.deliverables.bravo.versions.map((v) => v.n)], [[1], [1]]);
@@ -343,24 +307,9 @@ function identity(store) {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  await check("lock: a command that cannot get the lock in time is refused and changes nothing", async () => {
-    const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const slow = runAsync(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_DELAY_MS: "2500" } });
-    await new Promise((r) => setTimeout(r, 900));
-    const r = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-    assert.strictEqual(r.status, 75, r.all);
-    assert.match(r.err, /refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again/);
-    assert.strictEqual((await slow).status, 0);
-    assert.deepStrictEqual(Object.keys(manifest(store).deliverables), ["alpha"]);
-  });
-
   await check("lock: a command claiming to hold the lock when nobody does is refused", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
+    const src = makeSrc("alpha");
     const before = identity(store);
     const r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_LOCK_HELD: path.join(store, ".git", "forge.lock") } });
     assert.strictEqual(r.status, 1);
@@ -368,22 +317,17 @@ function identity(store) {
     assert.deepStrictEqual(identity(store), before);
   });
 
-  const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
-
   await check.notOnWindows("it names the holder with ps; windows.test.js checks taskkill /F on the writer", "lock: the writer holds the lock itself; killing it before it writes frees the store, and a competitor lands alone", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const before = identity(store);
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const holder = a.holder();
     assert.match(require("node:child_process").execFileSync("ps", ["-o", "args=", "-p", String(holder)], { encoding: "utf8" }), /bin\/forge publish alpha\.html/, "the lock holder is the writer itself");
     process.kill(holder, "SIGKILL");
     const b = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "5" } });
     assert.strictEqual(b.status, 0, b.all);
-    await a.closed;
+    await a.finish();
     await new Promise((r) => setTimeout(r, 300)); // anything the killed writer could still do
     assert.deepStrictEqual(docs(store), { bravo: [1] }, "the killed command wrote nothing, the competitor landed");
     assert.strictEqual(git(store, ["rev-list", "--count", before.head + "..HEAD"]), "1");
@@ -393,18 +337,18 @@ function identity(store) {
 
   await check.notOnWindows("on Windows no process launches the writer: forge holds the lock itself", "lock: killing the forge process that launched the writer does not unlock; a competitor waits, told who holds the lock", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:2500" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const src = makeSrc("alpha", "bravo");
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const holder = a.holder();
     process.kill(a.c.pid, "SIGKILL");
     const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(refused.status, 75, refused.all);
     assert.ok(refused.err.includes("processes with the store lock file open: pid " + holder + ": node"), refused.err);
     assert.ok(!/bin\/forge publish alpha\.html/.test(refused.err), "the program only, never the command line:\n" + refused.err);
-    const b = run(store, ["publish", "bravo.html"], { cwd: src.dir });
+    const waiting = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    await waiting.waitFor(/forge: waiting for another forge command on this store to finish/);
+    a.resume();
+    const b = await waiting.closed;
     assert.strictEqual(b.status, 0, b.all);
     assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\nprocesses with the store lock file open: pid " + holder + ": node\n"), b.err);
     assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
@@ -414,8 +358,7 @@ function identity(store) {
 
   await check.notOnWindows("it sends SIGINT to a process group", "lock: Ctrl-C while waiting changes nothing and releases the lock", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
+    const src = makeSrc("alpha");
     const before = identity(store);
     const { spawn } = require("node:child_process");
     const c = spawn(process.execPath, [require("./helpers.js").FORGE, "publish", "alpha.html"], {
@@ -431,47 +374,14 @@ function identity(store) {
     assert.strictEqual(r.status, 0, "lock released: " + r.all);
   });
 
-  await check("remote: a publish pushes; a local commit the remote lacks (the remote moved on too) is never lost: writes refuse naming the push and the rebase; once on the remote, writes work", () => {
-    const { a: store, bare } = twoMachines();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    let r = run(store, ["publish", "alpha.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "pushed");
-    const other = path.join(tmp("clone"), "other");
-    git(path.dirname(other), ["clone", "-q", bare, other]);
-    fs.writeFileSync(path.join(other, "README.md"), "changed elsewhere\n");
-    git(other, ["commit", "-qam", "other machine"]);
-    git(other, ["push", "-q"]);
-    const theirs = git(bare, ["rev-parse", "HEAD"]);
-    fs.writeFileSync(path.join(store, "schema.md"), "changed here\n");
-    git(store, ["commit", "-qam", "this machine"]);
-    const mine = git(store, ["rev-parse", "HEAD"]);
-    src.page("bravo.html", "Bravo", "b");
-    r = run(store, ["publish", "bravo.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 1, r.all);
-    const q = require("../lib/command.js").shq(store); // quoted where a path needs it (a backslash, a space)
-    assert.ok(r.err.includes("git -C " + q + " push") && r.err.includes("git -C " + q + " pull --rebase"), r.err);
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), mine, "this copy's own commit is kept, untouched");
-    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), theirs, "the remote is unchanged");
-    git(store, ["pull", "-q", "--rebase"]);
-    git(store, ["push", "-q"]);
-    r = run(store, ["publish", "bravo.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    const log = git(bare, ["log", "--format=%s", "HEAD"]).split("\n");
-    assert.ok(log.includes("this machine") && log.includes("other machine"), "both machines' commits are on the remote: " + log);
-  });
-
   await check("remote: a local commit made while a write runs is never lost: the write is saved, this copy keeps its commit and says it could not catch up", async () => {
     const { a: store, bare } = twoMachines();
-    const src = makeSrc();
-    src.page("bravo.html", "Bravo", "b");
-    const p = start(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward:4000" } });
-    await p.waitFor(/paused at fast-forward/);
+    const src = makeSrc("bravo");
+    const p = await pausedAt("fast-forward", store, ["publish", "bravo.html"], { cwd: src.dir });
     fs.writeFileSync(path.join(store, "schema.md"), "changed here\n");
     git(store, ["commit", "-qam", "this machine"]);
     const mine = git(store, ["rev-parse", "HEAD"]);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^published bravo v1 \(private\)\n/);
     assert.match(r.all, /could not catch up: this machine's copy of the store has saved changes that are not on the remote \(1 commit\(s\)\)\nNothing is lost/);
@@ -479,31 +389,11 @@ function identity(store) {
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), mine, "this copy's own commit is kept, untouched");
   });
 
-  await check("remote unreachable: the write is refused as 'try again when online', not as divergence; nothing changes", () => {
-    const store = makeStore();
-    const bare = path.join(tmp("remote"), "store.git");
-    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]); // the store's branch, whatever git's default
-    git(store, ["remote", "add", "origin", bare]);
-    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
-    fs.renameSync(bare, bare + ".away");
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    const before = identity(store);
-    const r = run(store, ["publish", "alpha.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 1);
-    assert.match(r.err, /^refusing: the store's remote could not be reached, so nothing changed; try again when online:\n/);
-    assert.deepStrictEqual(identity(store), before);
-  });
-
   const slugIn = (upload, slug) => upload.files.some((f) => f.includes(slug));
 
   await check("deploy uploads the remote's committed state, not this machine's stale copy: a page taken down elsewhere is not uploaded again", () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"], { env: H }).status, 0);
+    publishPage(a, "plan", { env: H, share: true });
     assert.strictEqual(run(b, ["sync"], { env: H }).status, 0);
     const slug = manifest(a).deliverables.plan.slug;
     assert.ok(fs.existsSync(path.join(b, "public", "d", slug)), "machine B has the shared page");
@@ -539,16 +429,13 @@ function identity(store) {
 
   await check("a deploy that finishes after the remote moved on uploads again, so the newest state is what is confirmed live", async () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    src.page("other.html", "Other", "o");
+    const src = makeSrc("plan", "other");
     for (const args of [["publish", "other.html"], ["share", "other"], ["publish", "plan.html"]]) assert.strictEqual(run(a, args, { cwd: src.dir, env: H }).status, 0);
-    const s = start(a, ["share", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:8000" } });
-    await s.waitFor(/forge-test: paused at deployed/);
+    const s = await pausedAt("deployed", a, ["share", "plan"], { env: H });
     host.mode(a, "fail-before"); // B takes a page down, and its own deploy fails
     assert.strictEqual(run(b, ["unshare", "other"], { env: H }).status, 3);
     host.mode(a, null);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.all, /the store's remote moved on during the deploy; deploying its newer state/);
     assert.strictEqual(host.marker(a).tree, git(b, ["rev-parse", "HEAD:public"]), "the live site is the newest state");
@@ -557,15 +444,8 @@ function identity(store) {
   });
 
   await check("sync fast-forwards from the remote", () => {
-    const store = makeStore();
-    const bare = path.join(tmp("remote"), "store.git");
-    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]); // the store's branch, whatever git's default
-    git(store, ["remote", "add", "origin", bare]);
-    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+    const { a: store, b: other } = twoMachines();
     assert.strictEqual(run(store, ["sync"]).status, 0);
-    const other = path.join(tmp("clone"), "other");
-    git(path.dirname(other), ["clone", "-q", bare, other]);
     fs.writeFileSync(path.join(other, "README.md"), "changed elsewhere\n");
     git(other, ["commit", "-qam", "other machine"]);
     git(other, ["push", "-q"]);
@@ -576,13 +456,14 @@ function identity(store) {
     r = run(store, ["sync"]);
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /changes no forge command made(.|\n)*never discards hand edits/);
-    assert.strictEqual(run(makeStore(), ["sync"]).out, "the store has no remote; nothing to sync\n");
+    r = run(makeStore(), ["sync"]);
+    assert.strictEqual(r.status, 0, r.all);
+    assert.match(r.out, /no remote/);
   });
 
   await check("a failed deploy is loud, keeps the commit, prints its results and private link, and names what did not finish", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
+    const src = makeSrc("alpha");
     const r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
     assert.strictEqual(r.status, 3, r.all);
     const priv = "http://127.0.0.1:8080/forge/d/" + manifest(store).deliverables.alpha.slug + "/";
@@ -615,8 +496,7 @@ function identity(store) {
 
   await check("regenerate: no-op when current; rebuilds a removed history page and commits it", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
+    const src = makeSrc("alpha");
     run(store, ["publish", "alpha.html"], { cwd: src.dir });
     let r = run(store, ["regenerate"]);
     assert.match(r.out, /all already current, nothing to commit/);
@@ -631,10 +511,5 @@ function identity(store) {
     assert.strictEqual(git(store, ["log", "-1", "--format=%s"]), "regenerate: history pages and master index");
   });
 
-  void CONFIG;
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

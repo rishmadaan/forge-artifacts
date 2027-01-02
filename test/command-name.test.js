@@ -1,4 +1,3 @@
-// Runnable test: node test/command-name.test.js
 // Installed as forgee (another program owns the name forge), every command
 // forge prints for someone to run says forgee: usage, refusals from every
 // layer, next steps, "finish with:" lines, and the copy the store lock
@@ -8,7 +7,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, env, makeStore, makeSrc, FORGE } = require("./helpers.js");
+const { check, suite, tmp, env, makeStore, makeSrc, FORGE } = require("./helpers.js");
 
 const bin = tmp("bin");
 const FORGEE = path.join(bin, "forgee");
@@ -26,7 +25,7 @@ const forgee = (store, args, opts = {}) => {
 // A command forge prints for someone to run, under the wrong name.
 const WRONG = /(^|[^\w-])forge (publish|share|unshare|rename|list|check|regenerate|deploy|sync|recover|import|init|store|open|host|<command>)\b/m;
 
-(async () => {
+suite(async () => {
   await check("installed as forgee: usage, next steps, refusals from every layer and finish lines all say forgee", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -71,9 +70,4 @@ const WRONG = /(^|[^\w-])forge (publish|share|unshare|rename|list|check|regenera
     }
     for (const [what, r] of runs) assert.ok(!WRONG.test(r.all) && !r.all.includes("`forge "), what + ": prints a command as forge:\n" + r.all);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

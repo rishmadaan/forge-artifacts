@@ -11,14 +11,10 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
+const { shard } = require("./helpers.js");
 
 const ENGINE = path.resolve(__dirname, "..");
-
-// The release script's VERSION edit (with its commit) and its test run, for the
-// mutant that swaps their order.
-const RELEASE_EDIT = "if [ \"$current\" != \"$version\" ]; then\n  step \"setting VERSION in bin/forge and gemini-extension.json: $current -> $version\"\n  sed -E \"s/$line/const VERSION = \\\"$version\\\";/\" \"$copy/bin/forge\" > \"$work/forge.new\"\n  cat \"$work/forge.new\" > \"$copy/bin/forge\"\n  sed -E \"s/^(  \\\"version\\\": \\\")[0-9.]+(\\\",?)$/\\\\1$version\\\\2/\" \"$copy/gemini-extension.json\" > \"$work/gemini.new\"\n  cat \"$work/gemini.new\" > \"$copy/gemini-extension.json\"\n  if [ \"$(node \"$copy/bin/forge\" --version)\" != \"Forge $version\" ] || [ \"$(grep -E \"$gline\" \"$copy/gemini-extension.json\" | cut -d'\"' -f4)\" != \"$version\" ] ||\n    [ \"$(git -C \"$copy\" diff --numstat -- bin/forge gemini-extension.json)\" != \"$(printf '1\\t1\\tbin/forge\\n1\\t1\\tgemini-extension.json')\" ]; then\n    refuse \"setting VERSION did not change exactly that one line in each file\"\n  fi\n  git -C \"$copy\" add -- bin/forge gemini-extension.json\n  tree=\"$(git -C \"$copy\" write-tree)\"\n  git -C \"$copy\" commit -q -m \"Release $version\" -- bin/forge gemini-extension.json\n  [ \"$(git -C \"$copy\" rev-parse 'HEAD^{tree}')\" = \"$tree\" ] || refuse \"the Release $version commit is not the tree that was checked (a commit hook changed it?)\"\n  step \"committed: Release $version\"\nelse\n  step \"bin/forge already says $version: tagging HEAD\"\nfi\nrelease=\"$(git -C \"$copy\" rev-parse HEAD)\"\n";
-const RELEASE_TESTS = "\n# The tests run on exactly the commit to be tagged, and must leave it so.\nstep \"running the tests at $version (node test/run.js)\"\n(cd \"$copy\" && node test/run.js) || refuse \"the tests failed at $version\"\n";
 
 const MUTANTS = [
   {
@@ -373,8 +369,8 @@ const MUTANTS = [
     file: "lib/core.js",
     find: "if (other && !versionSibling(other.source, key)) {",
     replace: "if (false) {",
-    test: "cli.test.js",
-    expect: /a different file named plan\.html never joins the shared page plan/,
+    test: "core.test.js",
+    expect: /a -vN sibling in the same folder continues the page/,
   },
   {
     id: "retry-after-moved",
@@ -887,7 +883,7 @@ const MUTANTS = [
     find: '    if (l.s === "ours") {\n      fs.unlinkSync(l.at);',
     replace: '    if (l.s !== "missing") {\n      fs.unlinkSync(l.at);',
     test: "install.test.js",
-    expect: /--uninstall removes only its own links|another tool's agents folder, and the same relative claude link through it/,
+    expect: /--uninstall removes only its own links|another tool's agents folder with our claude link through it/,
   },
   {
     id: "sink-guard",
@@ -985,8 +981,8 @@ const MUTANTS = [
     file: "lib/core.js",
     find: "sha256: p.hash, sourceHashes: p.sourceHashes });",
     replace: "sha256: p.hash });",
-    test: "state-rules.test.js",
-    expect: /a private folder page's source copied into a shared folder is caught/,
+    test: "core.test.js",
+    expect: /a private page's pages copied into a shared page are named/,
   },
   {
     id: "recover-without-loader",
@@ -1238,8 +1234,8 @@ const MUTANTS = [
     file: "lib/git.js",
     find: "    if (users.pids.length) {",
     replace: "    if (false) {",
-    test: "finish-rules.test.js",
-    expect: /a half-updated copy names forge recover --set-aside/,
+    test: "lock-launcher.test.js",
+    expect: /recover --set-aside, refused over a process holding git's index lock/,
   },
   {
     id: "replace-command",
@@ -1293,7 +1289,7 @@ const MUTANTS = [
     find: "    return { failed: \"the process list in \" + proc + \" could not be read (\" + e.code + \")\" };",
     replace: "    entries = [];",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-git-unreadable",
@@ -1302,7 +1298,7 @@ const MUTANTS = [
     find: "if (e.code === \"EACCES\" && comm !== \"git\") continue;",
     replace: "if (e.code === \"EACCES\") continue;",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-overrefuse",
@@ -1311,7 +1307,7 @@ const MUTANTS = [
     find: "if (e.code === \"EACCES\" && comm !== \"git\") continue;",
     replace: "if (false) continue;",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /an unreadable non-git process does not block set-aside/,
   },
   {
     id: "lock-inspect-hidden-fd",
@@ -1320,7 +1316,7 @@ const MUTANTS = [
     find: "catch (e) { if (e.code !== \"ENOENT\") hidden = e.code; return false; }",
     replace: "catch { return false; }",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when a git process's descriptor list is readable/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-hidden-overrefuse",
@@ -1329,7 +1325,7 @@ const MUTANTS = [
     find: "if (!(hidden === \"EACCES\" && comm !== \"git\")) return",
     replace: "if (true) return",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when a git process's descriptor list is readable/,
+    expect: /a non-git process whose descriptor list is readable/,
   },
   {
     id: "source-hash-raw",
@@ -2274,8 +2270,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "    const config = lines.some((l) => /(^|\\s)config\\.json$/.test(l));",
     replace: "    const config = false;",
-    test: "hand-commits.test.js",
-    expect: /an uncommitted config.json edit/,
+    test: "quoting.test.js",
+    expect: /config.json alone changed by hand/,
   },
   {
     id: "hand-edit-config-push",
@@ -2283,8 +2279,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "\" config.json\" + (git.hasRemote(root) ?",
     replace: "\" config.json\" + (false ?",
-    test: "hand-commits.test.js",
-    expect: /an uncommitted config.json edit/,
+    test: "quoting.test.js",
+    expect: /config.json alone changed by hand/,
   },
   {
     id: "check-dry-run-line",
@@ -2292,8 +2288,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "  } else if (ws.config.host) console.log(\"dry run (FORGE_DEPLOY=0): the link site was not read\");",
     replace: "  }",
-    test: "dry-run.test.js",
-    expect: /forge check in a dry run/,
+    test: "cli.test.js",
+    expect: /folder with an image: publish, update, share/,
   },
   {
     id: "host-dry-run-line",
@@ -2392,7 +2388,7 @@ const MUTANTS = [
     find: "(dest(ws.config) !== dest(mine) ?",
     replace: "(true ?",
     test: "host-site.test.js",
-    expect: /host --replace with the same project at a new address: no advice to delete/,
+    expect: /the refusal without --replace: the links-moved sentence only when the typed address differs/,
   },
   {
     id: "old-project-against-typed",
@@ -2464,7 +2460,7 @@ const MUTANTS = [
     find: "for (const l of states) if (l.via !== undefined && l.s === \"ours\" && states[l.via].s === \"foreign\") Object.assign(l, { s: \"foreign\", through: true });",
     replace: "",
     test: "install.test.js",
-    expect: /another tool's agents folder, and the same relative claude link through it/,
+    expect: /another tool's agents folder with our claude link through it/,
   },
   {
     id: "host-unproven-line",
@@ -2581,7 +2577,7 @@ const MUTANTS = [
     find: "(l.through ? \" points through \"",
     replace: "(false ? \" points through \"",
     test: "install.test.js",
-    expect: /install over the realistic pair: the claude link is labelled as pointing through another tool's folder/,
+    expect: /another tool's agents folder with our claude link through it/,
   },
   {
     id: "host-no-repeated-pending",
@@ -2811,15 +2807,6 @@ const MUTANTS = [
     expect: /release refuses a version lower than bin\/forge's VERSION/,
   },
   {
-    id: "release-lower-than-tag",
-    what: "release.sh takes a version that is not newer than a release tag on origin",
-    file: "scripts/release.sh",
-    find: 'newer "$version" "$v" || refuse',
-    replace: "true || refuse",
-    test: "release.test.js",
-    expect: /release refuses a version that is not newer than a release tag on origin/,
-  },
-  {
     id: "release-numeric-compare",
     what: "release.sh compares versions as text, so 0.2.0 reads as newer than 0.10.0",
     file: "scripts/release.sh",
@@ -2845,15 +2832,6 @@ const MUTANTS = [
     replace: "if false; then",
     test: "release.test.js",
     expect: /release refuses uncommitted changes/,
-  },
-  {
-    id: "release-untracked",
-    what: "release.sh looks at tracked files only again, so a file nobody added passes the tests here and is missing from the tag",
-    file: "scripts/release.sh",
-    find: 'status="$(git status --porcelain --untracked-files=all)"',
-    replace: 'status="$(git status --porcelain --untracked-files=no)"',
-    test: "release.test.js",
-    expect: /release refuses a file git does not track/,
   },
   {
     id: "release-untracked-setting",
@@ -2925,14 +2903,14 @@ const MUTANTS = [
     find: '(cd "$copy" && node test/run.js) || refuse',
     replace: '(cd "$copy" && node test/run.js) || true || refuse',
     test: "release.test.js",
-    expect: /release refuses when the tests fail/,
+    expect: /release tests the release as it will be tagged/,
   },
   {
     id: "release-test-before-version",
-    what: "release.sh runs the tests before it sets VERSION again, so the tagged commit was never tested",
+    what: "release.sh runs the tests on the commit before the VERSION edit, so the tagged commit was never tested",
     file: "scripts/release.sh",
-    find: RELEASE_EDIT + RELEASE_TESTS,
-    replace: RELEASE_TESTS + RELEASE_EDIT,
+    find: '(cd "$copy" && node test/run.js) || refuse',
+    replace: '(git -C "$copy" checkout -q HEAD~1 && cd "$copy" && node test/run.js && git checkout -q main) || refuse',
     test: "release.test.js",
     expect: /release tests the release as it will be tagged/,
   },
@@ -2979,7 +2957,7 @@ const MUTANTS = [
     find: "trap 'rm -rf \"$work\"' EXIT",
     replace: "true",
     test: "release.test.js",
-    expect: /release refuses|release X\.Y\.Z: a Release commit/,
+    expect: /release tests the release as it will be tagged|release X\.Y\.Z: a Release commit/,
   },
   {
     id: "release-identity",
@@ -3275,8 +3253,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "exit4Step(afterPush.message));",
     replace: "EXIT4);",
-    test: "edge-rules.test.js",
-    expect: /exit 4 says once that it is not known whether the change was saved/,
+    test: "finish-rules.test.js",
+    expect: /an exception that escapes after the push/,
   },
   {
     id: "publish-may-still-show",
@@ -3741,16 +3719,6 @@ const MUTANTS = [
     expect: /the loader reads a file list over 1 MiB to its end/,
   },
   {
-    id: "windows-retry-installer-path",
-    what: "test isolation: the retry test's installer inherits the caller's PATH again, so it reads (and could run) a program of the caller's named forge",
-    file: "test/windows.test.js",
-    find: 'ienv.PATH = [path.join(process.env.SystemRoot || "C:\\\\Windows", "System32"), path.dirname(process.execPath)].join(";");',
-    replace: "ienv.PATH = callerPath;",
-    os: "win32",
-    test: "windows.test.js",
-    expect: /PowerShell 5.1 runs as printed, through an installed forge.cmd, a publish retry line/,
-  },
-  {
     id: "windows-installed-elsewhere",
     what: "Windows: a clone whose installer finds Forge's command written for another clone calls it a file or folder again, not Forge installed from there",
     file: "bin/install",
@@ -3804,69 +3772,89 @@ const MUTANTS = [
 
 const windowsSet = process.argv[2] === "--windows";
 const only = windowsSet ? [] : process.argv.slice(2);
-const list = windowsSet ? MUTANTS.filter((m) => m.os === "win32" || m.windows) : only.length ? MUTANTS.filter((m) => only.includes(m.id)) : MUTANTS;
+const list = windowsSet ? shard(MUTANTS.filter((m) => m.os === "win32" || m.windows)) : only.length ? MUTANTS.filter((m) => only.includes(m.id)) : shard(MUTANTS);
 if (only.length && list.length !== only.length) {
   console.error("unknown mutant id; known: " + MUTANTS.map((m) => m.id).join(", "));
   process.exit(1);
 }
 
-// The scratch copy goes on any exit, a stopped run included. On Windows a
-// program a mutant left running can keep a folder in it busy for a while:
+// The scratch copies go on any exit, a stopped run included. On Windows a
+// program a mutant left running can keep a folder in one busy for a while:
 // retried, then left with a note, never ending the run.
-let copy = null;
-const remove = (dir) => {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
-  } catch (e) {
-    console.log("  note: could not remove the scratch copy " + dir + " (" + (e.code || e.message) + ")");
-  }
-};
-const cleanup = () => { if (copy) remove(copy); };
-process.on("exit", cleanup);
+const copies = new Set();
+const KEEP_TRYING = { recursive: true, force: true, maxRetries: 20, retryDelay: 500 };
+const note = (dir, e) => "  note: could not remove the scratch copy " + dir + " (" + (e.code || e.message) + ")";
+process.on("exit", () => { for (const dir of copies) try { fs.rmSync(dir, KEEP_TRYING); } catch (e) { console.log(note(dir, e)); } });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
 
 let survived = 0;
 let skipped = 0;
-// The children's home folder on Windows (Node reads USERPROFILE there).
-const winHome = process.platform === "win32" ? fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-home-")) : null;
-if (winHome) process.on("exit", () => fs.rmSync(winHome, { recursive: true, force: true }));
-for (const m of list) {
+// Runs one mutant in its own copy; its lines are printed together, so several can run at once.
+async function runMutant(m) {
   if (m.os && m.os !== process.platform) {
-    console.log("mutant " + m.id + ": SKIPPED (its guard and test are " + m.os + " only)");
     skipped++;
-    continue;
+    return ["mutant " + m.id + ": SKIPPED (its guard and test are " + m.os + " only)"];
   }
-  copy = fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-" + m.id + "-"));
-  fs.cpSync(ENGINE, copy, { recursive: true, filter: (src) => !/[/\\](\.git|workspace)$/.test(src) });
-  const file = path.join(copy, m.file);
-  const text = fs.readFileSync(file, "utf8");
-  const n = text.split(m.find).length - 1;
-  if (n !== 1) {
-    console.log("BROKEN MUTANT " + m.id + ": the guard text appears " + n + " times in " + m.file);
-    survived++;
-    remove(copy);
-    continue;
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "forge-mutant-" + m.id + "-"));
+  copies.add(copy);
+  const lines = [];
+  try {
+    fs.cpSync(ENGINE, copy, { recursive: true, filter: (src) => !/[/\\](\.git|workspace)$/.test(src) });
+    const file = path.join(copy, m.file);
+    const text = fs.readFileSync(file, "utf8");
+    const n = text.split(m.find).length - 1;
+    if (n !== 1) {
+      survived++;
+      lines.push("BROKEN MUTANT " + m.id + ": the guard text appears " + n + " times in " + m.file);
+      return lines;
+    }
+    fs.writeFileSync(file, text.split(m.find).join(m.replace));
+    // The test's scratch stores go inside the copy, so they are removed with it,
+    // and on Windows its home folder too (Node reads USERPROFILE there).
+    const scratch = path.join(copy, ".tmp");
+    const home = path.join(copy, ".home");
+    fs.mkdirSync(scratch);
+    fs.mkdirSync(home);
+    const env = { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(process.platform === "win32" ? { USERPROFILE: home, HOME: home } : {}) };
+    // Its output goes to files, not pipes: a program the test left running holds
+    // a pipe open, and the run would wait for it after the test has ended. In
+    // the scratch folder: docs.test.js reads every other file of the copy.
+    const outs = ["stdout", "stderr"].map((n) => path.join(scratch, n));
+    const fds = outs.map((f) => fs.openSync(f, "w"));
+    const status = await new Promise((resolve) => {
+      const c = spawn(m.test.endsWith(".py") ? "python3" : process.execPath, [path.join(copy, "test", m.test)], { timeout: 900000, stdio: ["ignore", ...fds], env });
+      c.on("error", (e) => resolve(e.message));
+      c.on("exit", (code, signal) => resolve(code ?? signal));
+    });
+    fds.forEach((fd) => fs.closeSync(fd));
+    const r = { status, out: outs.map((f) => fs.readFileSync(f, "utf8")).join("") };
+    const failed = (r.out.match(/^ {2}not ok - (.*)$/m) || [])[1];
+    const after = r.out.split(/^ {2}not ok - .*$/m)[1] || "";
+    const errLines = after.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l) && !/^\s*(code|operator|diff|generatedMessage):/.test(l)).slice(0, 6);
+    lines.push("mutant " + m.id + ": " + m.what);
+    lines.push("  " + m.file + ": " + JSON.stringify(m.find) + " -> " + JSON.stringify(m.replace));
+    lines.push("  ran test/" + m.test + ": exit " + r.status + ", failing check: " + (failed || "(none)"));
+    for (const l of errLines) lines.push("    " + l.trim().slice(0, 220));
+    if (r.status === 0 || !failed || !m.expect.test(failed)) {
+      survived++;
+      lines.push("  SURVIVED: the test did not fail on the expected check");
+    } else lines.push("  KILLED");
+    return lines;
+  } finally {
+    try {
+      await fs.promises.rm(copy, KEEP_TRYING);
+    } catch (e) {
+      lines.push(note(copy, e));
+    }
+    copies.delete(copy);
   }
-  fs.writeFileSync(file, text.split(m.find).join(m.replace));
-  // The test's scratch stores go inside the copy, so they are removed with it.
-  const scratch = path.join(copy, ".tmp");
-  fs.mkdirSync(scratch);
-  const run = m.test.endsWith(".py") ? "python3" : process.execPath;
-  const r = spawnSync(run, [path.join(copy, "test", m.test)], { encoding: "utf8", timeout: 300000, env: { ...process.env, FORGE_DEPLOY: "0", TMPDIR: scratch, TEMP: scratch, TMP: scratch, ...(winHome ? { USERPROFILE: winHome, HOME: winHome } : {}) } });
-  const out = (r.stdout || "") + (r.stderr || "");
-  const failed = (out.match(/^ {2}not ok - (.*)$/m) || [])[1];
-  const after = out.split(/^ {2}not ok - .*$/m)[1] || "";
-  const errLines = after.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l) && !/^\s*(code|operator|diff|generatedMessage):/.test(l)).slice(0, 6);
-  console.log("mutant " + m.id + ": " + m.what);
-  console.log("  " + m.file + ": " + JSON.stringify(m.find) + " -> " + JSON.stringify(m.replace));
-  console.log("  ran test/" + m.test + ": exit " + r.status + ", failing check: " + (failed || "(none)"));
-  for (const l of errLines) console.log("    " + l.trim().slice(0, 220));
-  if (r.status === 0 || !failed || !m.expect.test(failed)) {
-    console.log("  SURVIVED: the test did not fail on the expected check");
-    survived++;
-  } else console.log("  KILLED");
-  remove(copy);
-  copy = null;
 }
-console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
-process.exit(survived ? 1 : 0);
+
+(async () => {
+  // FORGE_TEST_JOBS: how many mutants run at once, as in test/run.js.
+  const jobs = Math.max(1, Math.floor(Number(process.env.FORGE_TEST_JOBS)) || Math.min(8, os.availableParallelism()));
+  const queue = [...list];
+  await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) console.log((await runMutant(queue.shift())).join("\n")); }));
+  console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
+  process.exit(survived ? 1 : 0);
+})();

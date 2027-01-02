@@ -1,4 +1,3 @@
-// Runnable test: node test/share-rules.test.js
 // What forge share may put on the link site, as rules over every route: an
 // earlier version becomes public only when --all-versions was typed.
 // Through the real launch command against a fake link site (test/fakehost.js).
@@ -9,10 +8,10 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, treeState, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, treeState, twoMachines, pausedAt } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, site, isPrivate, isPublic, doc, marks, lines } = sharedPages(host);
 
@@ -67,13 +66,12 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   await check("a share made again after another machine's change decides again on the new state: v2, newest when it started, stays private", async () => {
     const { a, b } = twoMachines(() => host.store());
     const p = await page(a, 2);
-    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit:15000" } });
-    await s.waitFor(/forge-test: paused at after-commit/);
+    const s = await pausedAt("after-commit", a, ["share", "proposal"], { env: H });
     await forge(b, "sync");
     p.src.page("proposal.html", "Proposal", "TEXT-OF-V3.");
     ok(run(b, ["publish", "proposal.html"], { cwd: p.src.dir, env: H }), "b publishes v3");
     p.bytes[3] = treeState(path.join(b, "private", "d", p.slug, "v3"));
-    const r = ok(await s.closed);
+    const r = ok(await s.finish());
     assert.match(r.err, /making the change again from its new state/);
     isPrivate(p, 1, "after the retry");
     isPrivate(p, 2, "after the retry");
@@ -120,8 +118,4 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

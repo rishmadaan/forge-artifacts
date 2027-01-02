@@ -1,4 +1,3 @@
-// Runnable test: node test/printed-lines.test.js
 // Every place the programs print a command line that is not forge itself (a
 // git line, the installer's own line, an environment variable's setting) is
 // run as printed by a named check, or is a template whose placeholders a
@@ -9,7 +8,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, ENGINE } = require("./helpers.js");
+const { check, suite, ENGINE } = require("./helpers.js");
 
 // A line of source that prints such a command (comments aside).
 const SITE = /\bgit (?:-C|add|commit|config|push|pull|fetch|reset|rm|stash|clone|checkout|merge|rebase|remote|worktree)\b|\$env:|INSTALL \+|node \\"|\bexport [A-Z]|NAME=\\"\$\(|set FORGE_WORKSPACE|npm config/;
@@ -51,7 +50,7 @@ const QUOTER = /'\\\\''|split\("'"\)|replace\(\/'\/g|"''"/;
 // bin/install's sq writes the Git Bash launcher's own text (a file, not a printed line).
 const QUOTER_EXEMPT = [["bin/install", "const sq = (s) => "]];
 
-(async () => {
+suite(async () => {
   await check("one quoting function: no line outside lib/command.js quotes for a shell, but the listed exemptions", () => {
     const hits = [];
     for (const f of SOURCES.filter((x) => x !== "lib/command.js")) {
@@ -82,9 +81,4 @@ const QUOTER_EXEMPT = [["bin/install", "const sq = (s) => "]];
       assert.ok(how.runs || how.template || how.not, f + ": " + t);
     }
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

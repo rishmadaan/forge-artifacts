@@ -1,4 +1,3 @@
-// Runnable test: node test/unchanged.test.js
 // "Unchanged" means the same source bytes as the last version: the file, or
 // every file of a folder. A version records its source's plain hashes, so a
 // change in what forge stamps into pages (the dark switch, the Markdown
@@ -8,7 +7,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeStore, makeSrc, manifest } = require("./helpers.js");
+const { check, suite, run, git, makeStore, makeSrc, manifest, publishPage } = require("./helpers.js");
 
 // What a store made by an engine with other stamps looks like: the last
 // version's stamped-page hash differs from what this engine computes.
@@ -22,7 +21,7 @@ function otherStamps(store, name, dropSourceHashes) {
 }
 const versions = (store, name) => manifest(store).deliverables[name].versions.map((v) => v.n);
 
-(async () => {
+suite(async () => {
   await check("a single file with the same bytes is unchanged even when the stamps differ; private and shared (no --live asked)", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -71,18 +70,11 @@ const versions = (store, name) => manifest(store).deliverables[name].versions.ma
 
   await check("a version with no recorded source hashes (an imported one) keeps the stamped-page check: other stamps make one new version", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    const { src } = publishPage(store, "plan");
     otherStamps(store, "plan", true);
     let r = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.match(r.out, /^published plan v2/m, r.all);
     r = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.match(r.out, /^unchanged plan is already at v2/m, "after that, a no-op: " + r.all);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

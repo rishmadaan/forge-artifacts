@@ -1,4 +1,3 @@
-// Runnable test: node test/manifests.test.js
 // The store listings: gemini-extension.json and the Claude Code marketplace
 // file. A manifest that carries a version says
 // bin/forge's VERSION (scripts/release.sh sets both in the Release commit);
@@ -8,14 +7,14 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, ENGINE } = require("./helpers.js");
+const { check, suite, ENGINE } = require("./helpers.js");
 
 const NAME = "forge-artifacts";
 const at = (f) => path.join(ENGINE, f);
 const json = (f) => JSON.parse(fs.readFileSync(at(f), "utf8"));
 const VERSION = /^const VERSION = "(\d+\.\d+\.\d+)";$/m.exec(fs.readFileSync(at("bin/forge"), "utf8"))[1];
 
-(async () => {
+suite(async () => {
   await check("gemini-extension.json: the repository's name, bin/forge's VERSION on its one version line, a description, and no context file", () => {
     const g = json("gemini-extension.json");
     assert.strictEqual(g.name, NAME);
@@ -46,9 +45,4 @@ const VERSION = /^const VERSION = "(\d+\.\d+\.\d+)";$/m.exec(fs.readFileSync(at(
     assert.deepStrictEqual(found, []);
     assert.ok(fs.existsSync(at("skills/publish/SKILL.md")), "the skill the listings bring");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

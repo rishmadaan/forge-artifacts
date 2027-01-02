@@ -1,10 +1,9 @@
-// Runnable test: node test/import.test.js
 // forge import: an existing site of the same layout (a site tree plus a manifest
 // with sources relative to one folder) moves into an empty store, byte for byte.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, check, done, tmp, run, git, makeStore, makeSrc, manifest, treeState } = require("./helpers.js");
+const { HOME, check, suite, tmp, run, git, makeStore, makeSrc, manifest, treeState } = require("./helpers.js");
 
 // An old-shaped publisher state: two documents, one with a recorded share and
 // a version taken down the old way (removed), plus the master index.
@@ -40,7 +39,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
   return { dir, site, man };
 }
 
-(async () => {
+suite(async () => {
   await check("import copies the site byte for byte, makes every document shared, writes sources with ~", () => {
     const store = makeStore();
     const old = oldPublisher();
@@ -71,8 +70,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     const src = makeSrc();
     const p = src.page("one.html", "Old One", "v2");
     const old = oldPublisher();
-    // Give "one" the hash this engine computes for this source (the old
-    // publisher's rule; real imported hashes differ by one converter comment).
+    // Give "one" the stamped-page hash this engine computes for this source.
     const pages = require("../lib/pages.js");
     const hash = require("node:crypto").createHash("sha256").update(pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(p, "utf8")), null), null)).digest("hex");
     const m = JSON.parse(fs.readFileSync(old.man, "utf8"));
@@ -102,8 +100,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
 
   await check("import refuses a store that already has documents, and changes nothing", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("x.html", "X", "x");
+    const src = makeSrc("x");
     run(store, ["publish", "x.html"], { cwd: src.dir });
     const before = treeState(store);
     const old = oldPublisher();
@@ -122,9 +119,4 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     assert.match(r.err, /old manifest's baseUrl is https:\/\/old\.example\.org but config\.json says https:\/\/pub\.example\.org/);
     assert.deepStrictEqual(treeState(store), before);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

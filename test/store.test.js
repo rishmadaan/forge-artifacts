@@ -1,4 +1,3 @@
-// Runnable test: node test/store.test.js
 // Where the store lives: FORGE_WORKSPACE, then the user setting file
 // ($XDG_CONFIG_HOME/forge/settings.json, else ~/.config/forge/settings.json, key
 // "store"), then ~/.forge. `forge store` says which and why; `forge store
@@ -8,8 +7,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-const { check, done, tmp, git, makeStore, FORGE, GIT_ENV } = require("./helpers.js");
+const { check, suite, tmp, git, CONFIG, FORGE, run } = require("./helpers.js");
 
 // A scratch home with no FORGE_WORKSPACE; xdg: true sets XDG_CONFIG_HOME
 // elsewhere, so the ~/.config fallback is tested too.
@@ -17,16 +15,9 @@ function home(opts = {}) {
   const h = tmp("storehome");
   const xdg = opts.xdg ? path.join(tmp("xdg"), "cfg") : null;
   const settings = path.join(xdg || path.join(h, ".config"), "forge", "settings.json");
-  const env = { ...process.env, ...GIT_ENV, HOME: h, USERPROFILE: h, FORGE_DEPLOY: "0" };
-  delete env.FORGE_WORKSPACE;
-  delete env.FORGE_LOCK_HELD;
-  delete env.FORGE_LOCK_FD;
-  if (xdg) env.XDG_CONFIG_HOME = xdg;
-  else delete env.XDG_CONFIG_HOME;
-  const forge = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [FORGE, ...args], { cwd: h, env: { ...env, ...extra }, encoding: "utf8" });
-    return { status: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
-  };
+  // An undefined variable is left out of the child's environment.
+  const env = { HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: xdg || undefined };
+  const forge = (args, extra = {}) => run(undefined, args, { cwd: h, env: { ...env, ...extra } });
   const setting = (obj) => {
     fs.mkdirSync(path.dirname(settings), { recursive: true });
     fs.writeFileSync(settings, typeof obj === "string" ? obj : JSON.stringify(obj));
@@ -39,13 +30,12 @@ const listed = (r) => JSON.parse(r.out).workspace;
 function storeAt(x, p) {
   const r = x.forge(["init", p], { FORGE_WORKSPACE: p });
   assert.strictEqual(r.status, 0, r.all);
-  const src = makeStore();
-  fs.copyFileSync(path.join(src, "config.json"), path.join(p, "config.json"));
+  fs.writeFileSync(path.join(p, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
   git(p, ["commit", "-qam", "configure"]);
   return p;
 }
 
-(async () => {
+suite(async () => {
   await check("precedence: FORGE_WORKSPACE, then the setting, then ~/.forge; forge store names the store and where it came from", () => {
     for (const xdg of [false, true]) {
       const x = home({ xdg });
@@ -78,8 +68,11 @@ function storeAt(x, p) {
       for (const cmd of [["list"], ["publish", "x.html"], ["store"], ["recover"]]) {
         const r = x.forge(cmd, extra);
         assert.strictEqual(r.status, 1, cmd + ": " + r.all);
-        assert.ok(r.err.includes("forge init") && r.err.includes("forge store <path>"), cmd + ": " + r.err);
+        assert.ok(r.err.includes("forge init" + (extra.FORGE_WORKSPACE ? " " + require("../lib/command.js").shq(missing) : "") + "\n") && r.err.includes("forge store <path>"), cmd + ": " + r.err);
         assert.match(r.err, from, cmd + ": " + r.err);
+        assert.match(r.err, /^no store at /, cmd + ": " + r.err); // the words the publish skill quotes
+        assert.ok(r.err.includes(extra.FORGE_WORKSPACE || x.def), cmd + ": " + r.err);
+        assert.ok(!r.all.includes(path.join(path.dirname(path.dirname(FORGE)), "workspace")), "the engine's own folder is never a store location: " + r.all);
         assert.strictEqual(r.out.includes("[") || r.out.includes("published"), false, r.out);
       }
     }
@@ -165,6 +158,8 @@ function storeAt(x, p) {
     fs.writeFileSync(path.join(busy, "x"), "x");
     r = x.forge(["init", busy]);
     assert.strictEqual(r.status, 1, r.all);
+    assert.match(r.err, /refusing: .* exists and is not empty/);
+    assert.deepStrictEqual(fs.readdirSync(busy), ["x"]);
     assert.deepStrictEqual(x.read(), { store: other });
     // A file at the target: the refusal, not a raw error, and the file is kept.
     const file = path.join(tmp("f"), "pages");
@@ -192,17 +187,4 @@ function storeAt(x, p) {
       fs.chmodSync(dir, 0o755);
     }
   });
-
-  await check("the engine's own folder is never a store location", () => {
-    const x = home();
-    const r = x.forge(["list"]);
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes(x.def), r.err);
-    assert.ok(!r.all.includes(path.join(path.dirname(path.dirname(FORGE)), "workspace")), r.all);
-  });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -7,23 +7,16 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, runAsync, git, makeStore, makeSrc, manifest, treeState, tmp, env, ENGINE, CONFIG } = require("./helpers.js");
+const { check, suite, fresh, run, runAsync, git, makeStore, makeSrc, manifest, treeState, tmp, env, ENGINE, CONFIG } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const GUIDE = path.join(ENGINE, "SETUP.md");
 const NOTE = "  (a file on this computer: it opens here only, and is not a link to send)";
 const lines = (s) => s.trimEnd().split("\n");
-// A store with no host and no address of its own, as forge init makes it.
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
 // Every mention of SETUP.md in a text is the guide's full path.
 const pathsOnly = (text) => assert.ok(text.includes(GUIDE) && !text.split(GUIDE).join("").includes("SETUP.md"), "SETUP.md without its full path:\n" + text);
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   await check("the command alone, -help and help -help print one short screen, under the installed name, with the guide's full path, and make nothing; --help stays the full text", () => {
@@ -158,8 +151,4 @@ const pathsOnly = (text) => assert.ok(text.includes(GUIDE) && !text.split(GUIDE)
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

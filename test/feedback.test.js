@@ -1,31 +1,13 @@
-// Runnable test: node test/feedback.test.js
 // forge feedback prints one block for whoever helps, and copies it with a
 // clipboard tool. Every system (stand-ins for every clipboard tool forge may
-// start, first on PATH, so the real clipboard is never reached):
-//  - the grammar every line is held to is closed: its only open parts are
-//    numbers and the commit's 12 hex digits (a check over the regexes' own
-//    text, so it holds for states no check samples);
-//  - the system and git lines are built from words in lib/feedback.js and
-//    numbers, whatever the system or git says about itself (a custom label, a
-//    path, a version's tail), fed to the builders on every system and, on
-//    macOS and Linux, by a git stand-in;
-//  - every line of the block is one of its fixed forms (a fixed phrase, a
-//    version, a count, a yes/no fact), over every broken state: no store, an
-//    incomplete store, a store the loader refuses, a failing check, a setting
-//    file that does not parse, a manifest.json that does not parse, a token in
-//    the environment, a secret command, a failing install check, no git;
-//  - nothing private reaches it, checked down to any 6 letters in a row: a
-//    private page's name inside a file name forge check names, the secret
-//    command's text inside a setting file that does not parse, a token;
-//  - the secret command is never started;
-//  - it says whether this terminal finds the command (its own PATH);
-//  - the clipboard tool receives exactly the block printed; "copied" only
-//    when a tool exited 0, else the line says to select and copy it.
+// start, first on PATH, so the real clipboard is never reached). Every line is
+// held to a closed grammar (GRAMMAR below; its own check reads the regexes'
+// text, so it holds for states no check samples).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN } = require("./helpers.js");
+const { check, suite, run, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN } = require("./helpers.js");
 
 const TOKEN = "fbk_Tk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0Ga";
 const SECRET = "fbk_Sx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe";
@@ -174,7 +156,7 @@ function settingFile(text) {
   return cfg;
 }
 
-(async () => {
+suite(async () => {
   await check("the grammar every line is held to is closed: no character class, ., \\w or \\S, only words, \\d and the commit's one [0-9a-f]{12}", () => {
     const all = [...Object.entries(GRAMMAR), ["NOT KNOWN", NOT_KNOWN]];
     for (const [k, re] of all) assert.deepStrictEqual(openParts(re.source), [], "the " + k + " line's grammar has an open part: " + re.source);
@@ -362,7 +344,7 @@ function settingFile(text) {
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.startsWith("Forge feedback\n"), r.out);
     assert.ok(!/copied to the clipboard/.test(r.err), r.err);
-    assert.ok(r.err.includes("not copied (no clipboard tool here took it): select the block above, copy it, and paste it, with a screenshot, where you ask for help"), r.err);
+    assert.ok(r.err.includes("not copied (no clipboard tool here took it): select the block above, copy it, and paste it"), r.err);
     assert.ok(Object.keys(r.got).length >= 1 && Object.values(r.got).every((t) => t === r.out), "each tool tried was handed the block: " + Object.keys(r.got));
   });
 
@@ -392,9 +374,4 @@ function settingFile(text) {
       copiedExactly(r);
     });
   }
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

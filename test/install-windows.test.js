@@ -1,31 +1,14 @@
-// Runnable test: node test/install-windows.test.js
 // bin/install on Windows (elsewhere it says so and stops; install.test.js
 // covers macOS and Linux), against a scratch home folder only. The user PATH
 // is a scratch file here (FORGE_TEST_USER_PATH, lib/userpath.js), so no test
 // reads or changes the real one; the CI walk exercises the real one on a
 // throwaway machine.
-//  - the command is two launcher files in ~\.local\bin: forge.cmd (PowerShell,
-//    the Command Prompt) and forge (Git Bash, which stops with one line when
-//    Linux or macOS runs it, and runs under any other system name); its text
-//    for a clone in the home folder is the fixture install.test.js puts on a
-//    Linux PATH; each is "ours" when it carries Forge's mark and names
-//    this checkout, so an earlier installer's text is rewritten and another
-//    checkout's or tool's file is refused; each runs this checkout's bin/forge
-//    under the installed name, from a home folder named with a letter outside
-//    ASCII too, and never a node.exe stand-in in the current folder;
-//  - the skill links are junctions to absolute paths;
-//  - the command folder is added to the user PATH only when missing, recorded,
-//    and --uninstall removes that entry only, every other entry kept as written;
-//  - nothing it did not make is replaced or removed;
-//  - an earlier clone whose files git left with CRLF line ends is refused,
-//    saying to clone fresh, with no git line to run;
-//  - a clone whose installer finds Forge's command written for another clone
-//    says Forge is already installed from there, changing nothing.
+// How the launchers work: bin/install's header.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, ENGINE, WIN, GIT_ENV, skipFile } = require("./helpers.js");
+const { check, suite, tmp, ENGINE, WIN, GIT_ENV, skipFile, bashExe } = require("./helpers.js");
 
 if (!WIN) skipFile("Windows only");
 
@@ -70,19 +53,14 @@ function runLauncher(file, args, opts = {}) {
 // The folders the command runs from are copied one by one (a test run's scratch folder may sit inside the engine),
 // file by file as bin/forge copies (on the runner, node found no bin/install in a copy made under Zoë Q by cpSync with no filter).
 const copyTree = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) (e.isDirectory() ? copyTree : fs.copyFileSync)(path.join(from, e.name), path.join(to, e.name)); };
-// Git Bash: bash.exe of the Git for Windows that runs git here.
-const BASH = (() => {
-  let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
-  while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
-  return path.join(d, "bin", "bash.exe");
-})();
+const BASH = bashExe();
 // Run the sh launcher in Git Bash, a folder of stand-ins first on its PATH when given.
 function runInBash(file, args, opts = {}) {
   const r = spawnSync(BASH, ["-c", (opts.first ? "PATH=\"$(cygpath -u \"$FIRST\"):$PATH\"; " : "") + "\"$(cygpath -u \"$LAUNCHER\")\" " + args], { env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent"), LAUNCHER: file, FIRST: opts.first || "", ...opts.env }, encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
-(async () => {
+suite(async () => {
   await check("install writes the launcher, links the skill by junctions, adds the command folder to the user PATH once and records it; a second install changes nothing", () => {
     const m = machine();
     let r = m.install();
@@ -318,6 +296,7 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(m.userPath(), "C:\\one;%USERPROFILE%\\.local\\bin\\", "left as written");
   });
 
+  // good test: it caught the installer calling an old launcher up to date instead of rewriting it (December 2026).
   await check("an earlier installer's launchers of this checkout are rewritten; another checkout's Forge launcher, and a file naming this checkout without Forge's mark, are refused, changing nothing", () => {
     const m = machine();
     assert.strictEqual(m.install().status, 0);
@@ -355,7 +334,8 @@ function runInBash(file, args, opts = {}) {
   // A second setup run clones beside the installed one (SETUP.md step 2): its
   // installer says where Forge is installed from, and changes nothing.
   await check("Forge installed from one clone: a second clone's installer refuses, saying Forge is already installed from the first and how to update it, then the full-path lines; both launchers, the skill links, the user PATH and the setting file are as they were", () => {
-    const home = tmp("winhome");
+    const home = path.join(tmp("winhome"), "Zo\u00eb Q"); // a letter outside ASCII, and a space
+    fs.mkdirSync(home);
     const [a, b] = ["forge-artifacts-2", "forge-artifacts-3"].map((n) => path.join(home, n));
     for (const e of [a, b]) for (const d of ["bin", "lib", "skills", "workspace-template"]) copyTree(path.join(ENGINE, d), path.join(e, d));
     const up = path.join(home, "user-path.txt");
@@ -454,9 +434,4 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(fs.existsSync(m2.launcher("forge")) && !r.out.includes("another program"), r.out);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

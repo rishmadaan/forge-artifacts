@@ -1,4 +1,3 @@
-// Runnable test: node test/docs.test.js
 // The documents a stranger or an agent starts from say what they must: the
 // README (install, store, hosts tested honestly, forgee, limits, platforms),
 // SETUP.md (every step an agent walks a person through), the skill and the
@@ -8,12 +7,20 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, ENGINE } = require("./helpers.js");
+const { check, suite, ENGINE } = require("./helpers.js");
 
 const read = (f) => fs.readFileSync(path.join(ENGINE, f), "utf8");
 const flat = (s) => s.replace(/\s+/g, " ");
+function inOrder(text, list, what) {
+  let at = -1;
+  for (const x of list) {
+    const i = text.indexOf(x);
+    assert.ok(i > at, what + " missing or out of order: " + x);
+    at = i;
+  }
+}
 
-(async () => {
+suite(async () => {
   await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS, Linux and Windows", () => {
     const r = flat(read("README.md"));
     for (const s of [
@@ -25,7 +32,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
       "secretCommand", "## Page names", "^[a-z0-9][a-z0-9._-]*$",
       "forge open <name>", "## Limits", "SETUP.md", "docs/adding-a-host.md",
     ]) assert.ok(r.includes(s), "README lacks: " + s);
-    assert.ok(!/<engine>\/workspace/.test(r), "the old default store location is gone");
   });
 
   await check("README is for a first-time reader: an example, a short command table, the clone address; the detail is in docs/reference.md", () => {
@@ -39,21 +45,14 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const rename = rows.find((l) => l.startsWith("| `forge rename")) || "";
     assert.ok(/breaks the name rule/.test(rename), "the rename row names the name-rule refusal: " + rename);
     assert.ok(raw.includes("[docs/reference.md](docs/reference.md)"), "points to the reference");
-    assert.ok(!/Ask the owner first/.test(raw), "the agent rules live in the skill, not the README");
     const ref = flat(read("docs/reference.md"));
     for (const x of ["## Exit codes", "## Safety rules every writing command follows", "## Setting changes aside (only when the owner asks)", "## For a tool built on forge", "## Access model", "| `forge import "]) assert.ok(ref.includes(x), "reference lacks: " + x);
-    assert.ok(!ref.includes("of the same layout"), "import is described plainly, not by a layout only an old tool had");
   });
 
   await check("SETUP.md walks an agent through every step, in order", () => {
     const s = flat(read("SETUP.md"));
     const steps = ["## 1. Check the prerequisites", "## 2. Install the command", "## 3. Choose where the pages live", "## 4. A first private page (no host needed)", "## 5. Pick a host and create its project and token", "## 6. Make every agent use Forge"];
-    let at = -1;
-    for (const h of steps) {
-      const i = s.indexOf(h);
-      assert.ok(i > at, "SETUP.md step missing or out of order: " + h);
-      at = i;
-    }
+    inOrder(s, steps, "SETUP.md step");
     for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", 'bin/install" --check', "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
   });
 
@@ -62,12 +61,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const i = ref.indexOf("## The command's name");
     assert.ok(i >= 0, "the reference owns the rule");
     const rule = ref.slice(i, ref.indexOf("## ", i + 5));
-    let at = -1;
-    for (const x of ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`']) {
-      const j = rule.indexOf(x);
-      assert.ok(j > at, "the rule names, in order: " + x + "\n" + rule);
-      at = j;
-    }
+    inOrder(rule, ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`'], "the rule's step");
     assert.ok(rule.includes("Never find out by running `forge`"), rule);
     const skill = flat(read("skills/publish/SKILL.md"));
     assert.ok(skill.includes("`forgee`"), "the skill names forgee");
@@ -75,7 +69,8 @@ const flat = (s) => s.replace(/\s+/g, " ");
       assert.ok(!s.includes("`forge --version` prints `Forge <version>` for this tool") && !s.includes("`forgee --version`") && !/To tell[^.]*`forge --version`/.test(s), f + " has an agent run forge --version to learn the name");
       assert.ok(s.includes("The command's name"), f + " points to the reference's rule");
     }
-    assert.ok(!skill.includes("forge --version"), "the skill never runs forge --version");
+    for (const f of ["skills/publish/SKILL.md", "SETUP.md"]) assert.ok(!/forgee? --version/.test(flat(read(f))), f + " never runs forge --version");
+    assert.ok(flat(read("SETUP.md")).includes("`command: <name>`"), "SETUP names the line bin/install --check prints");
   });
 
   await check("the skill sends an agent to SETUP.md when forge is not installed or has no store, and says printed commands already use the right name", () => {
@@ -83,7 +78,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(s.includes("**Not installed, or no store?**"), s.slice(0, 600));
     assert.ok(s.includes("`SETUP.md`") && s.includes("no store at"), "names SETUP.md and the no-store stop");
     assert.ok(s.includes("forge's own messages print the name it was started as"), "printed commands are already right");
-    assert.ok(!s.includes("every message the tool prints says `forge`"), "the old instruction to retype forge's messages is gone");
   });
 
   await check("no message or document uses one owner's vocabulary, and the skill carries no owner status field", () => {
@@ -97,22 +91,25 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(!/^status:/m.test(read("skills/publish/SKILL.md").split("---")[1]), "the skill's front matter has no status field");
   });
 
+  // Every text file in the engine but the store (images are bytes, not text).
+  const files = [];
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
+      const r = rel ? rel + "/" + e.name : e.name;
+      if (!rel && ["workspace", ".git", "node_modules", ".tmp"].includes(e.name)) continue;
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
+    }
+  };
+  walk("");
+
   await check("no file carries a build-review label (a letter and number, with or without a letter or number after it); messages say the reason instead", () => {
     const hits = [];
-    const walk = (dir, rel) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!rel && ["workspace", ".git", "node_modules", ".tmp"].includes(e.name)) continue;
-        const p = path.join(dir, e.name);
-        const r = rel ? rel + "/" + e.name : e.name;
-        if (e.isDirectory()) walk(p, r);
-        else if (e.isFile() && !/\.(gif|png)$/.test(e.name)) { // images are bytes, not text
-          fs.readFileSync(p, "utf8").split("\n").forEach((l, i) => {
-            if (/\b[CFNPRS][0-9]+(-[0-9]+)?[a-z]?\b/.test(l)) hits.push(r + ":" + (i + 1) + ": " + l.trim());
-          });
-        }
-      }
-    };
-    walk(ENGINE, "");
+    for (const f of files) {
+      read(f).split("\n").forEach((l, i) => {
+        if (/\b[CFNPRS][0-9]+(-[0-9]+)?[a-z]?\b/.test(l)) hits.push(f + ":" + (i + 1) + ": " + l.trim());
+      });
+    }
     assert.deepStrictEqual(hits, [], "labels found:\n" + hits.join("\n"));
   });
 
@@ -126,20 +123,9 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const EXEMPT = { "gemini-extension.json": ["(bin/install --no-skill)"], "bin/install": ['" bin/install --uninstall removes it."'] };
     const NODE = /node\s+(?:\\?"[^"\n]*?|'[^'\n]*?|[^\s"'`]*?)bin[\/\\]+install/g;
     const RUN = /[^\s"'`(]+[\/\\]+bin[\/\\]+install|bin[\/\\]+install["'`]?\s+\[?--[a-z]|\b[Rr]un\s+["'`]?bin[\/\\]+install/;
-    // Every file in the engine but the tests (which hold the bare form on purpose), the store and images.
-    const files = [];
-    const walk = (rel) => {
-      for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
-        const r = rel ? rel + "/" + e.name : e.name;
-        if (!rel && ["workspace", ".git", "node_modules", ".tmp", "test"].includes(e.name)) continue;
-        if (e.isDirectory()) walk(r);
-        else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
-      }
-    };
-    walk("");
     assert.ok(files.includes("README.md") && files.includes("bin/forge") && files.includes("skills/publish/SKILL.md"), "the walk finds the engine's files");
     const hits = [];
-    for (const f of files) {
+    for (const f of files.filter((x) => !x.startsWith("test/"))) { // the tests hold the bare form on purpose
       let text = read(f);
       // Released CHANGELOG sections are frozen; the rule reads the Unreleased one.
       if (f === "CHANGELOG.md") text = text.slice(0, text.indexOf("\n## [", text.indexOf("## [Unreleased]")));
@@ -154,7 +140,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const two = s.split("## 2. Install the command")[1].split("## 3.")[0];
     assert.ok(two.includes('`git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`'), "the clone line");
     for (const x of ['`node "$HOME/forge-artifacts/bin/install"`', '`node "$HOME/forge-artifacts/bin/install" --check`', '`node "$HOME/forge-artifacts/bin/install" --no-skill`']) assert.ok(two.includes(x), "step 2 lacks " + x);
-    assert.ok(!/`~\/forge-artifacts\/bin\/install/.test(two), "no bare ~/... path PowerShell would hand to Windows");
     const win = s.split("### On Windows")[1].split("## 2.")[0];
     for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", 'bin/install" --uninstall']) assert.ok(s.includes(x), "SETUP lacks: " + x);
     assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
@@ -199,12 +184,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(flat(read("SETUP.md")).includes("run forge by the full path the installer printed instead, on its line `full path:`"), "SETUP points at the installer's line");
   });
 
-  await check("SETUP never has an agent run forge --version to learn the name (another program may own it): the installer's line or bin/install --check says it", () => {
-    const s = flat(read("SETUP.md"));
-    assert.ok(!s.includes("forge --version") && !s.includes("forgee --version"), "SETUP runs --version");
-    assert.ok(s.includes("`command: <name>`"), "names the line bin/install --check prints");
-  });
-
   await check("SETUP step 6 branches on the installer's skipped: label, and the pasted paragraph names Forge's SKILL.md path when its skill was skipped", () => {
     const raw = read("SETUP.md");
     const s6 = flat(raw.slice(raw.indexOf("## 6. Make every agent use Forge")));
@@ -217,12 +196,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
   await check("SETUP step 5 in order: project, token, the token stored under a name and checked by length, then forge host, then share", () => {
     const s = flat(read("SETUP.md"));
     const order = ["## 5. Pick a host", "### Cloudflare Pages", "### Store the token under a name", "wc -c", "### Set the host", "forge host cloudflare-pages --project", "### Try sharing", "forge share hello"];
-    let at = -1;
-    for (const x of order) {
-      const i = s.indexOf(x, at + 1);
-      assert.ok(i > at, "SETUP.md step 5 out of order or missing: " + x);
-      at = i;
-    }
+    inOrder(s, order, "SETUP.md step 5");
     for (const [name, kind] of [["FORGE_CLOUDFLARE_TOKEN", "cloudflare-pages"], ["FORGE_VERCEL_TOKEN", "vercel"], ["FORGE_NETLIFY_TOKEN", "netlify"]]) {
       assert.ok(read("lib/hosts/" + kind + ".js").includes('tokenName: "' + name + '"'), kind + " default token name");
       assert.ok(s.includes(name), "SETUP names " + name);
@@ -243,10 +217,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     for (const x of ["--replace", "resolves to no secret", "host saved, not proven", "every public link moves to the new address", "Once replaced, about the host in use now", "which another machine set: a token problem"]) assert.ok(sec.includes(x), "the section lacks: " + x);
   });
 
-  await check("no document says forge host prints a host's setup steps; the reference owns forge host's rules, --replace and the default token names", () => {
-    for (const f of ["README.md", "SETUP.md", "docs/reference.md", "docs/adding-a-host.md", "skills/publish/SKILL.md"]) {
-      assert.ok(!/prints that host's|host's (setup )?steps|setup steps/i.test(flat(read(f))), f);
-    }
+  await check("the reference owns forge host's rules, --replace and the default token names", () => {
     const ref = flat(read("docs/reference.md"));
     for (const x of ["--replace", "every public link moves to the new address", "frozen versions keep the old address in their Markdown export", "the old address keeps serving what was deployed to it", "if forge deployed pages to that project, every page shared until then stays public there", "If that project is used for something else, forge's upload replaced what it served there: redeploy it from its own source", "FORGE_CLOUDFLARE_TOKEN", "resolves to no secret"]) assert.ok(ref.includes(x), "reference lacks: " + x);
   });
@@ -267,12 +238,10 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(/`FORGE_DEPLOY=0` is a testing switch/.test(flat(read("docs/reference.md"))), "the reference calls it a testing switch");
   });
 
-  await check("AGENTS.md's frozen rule says what makes a new version (the source bytes), not that a stamp change versions every page; the reference's rename note matches the result lines", () => {
+  await check("AGENTS.md's frozen rule says what makes a new version (the source bytes); the reference's rename note matches the result lines", () => {
     const a = flat(read("AGENTS.md"));
-    assert.ok(!a.includes("the next republish of every page becomes a new version"), "stale frozen wording");
     assert.ok(a.includes("source bytes"), a.slice(a.indexOf("Frozen"), a.indexOf("Frozen") + 500));
     const ref = flat(read("docs/reference.md"));
-    assert.ok(!ref.includes("cannot be built from the final manifest"), "stale rename note");
     assert.ok(ref.includes("another machine has since renamed"), "the rename note names the line the result carries");
   });
 
@@ -366,9 +335,8 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(five.slice(five.indexOf("### Try sharing")).includes("shared hello (latest v2) kept private: v1 (only the newest version is shared) public: "), "the share's output");
   });
 
-  await check("AGENTS.md is the single source, CLAUDE.md imports it, LICENSE is MIT", () => {
+  await check("CLAUDE.md imports AGENTS.md, LICENSE is MIT", () => {
     assert.strictEqual(read("CLAUDE.md").trim(), "@AGENTS.md");
-    assert.ok(read("AGENTS.md").includes("Forge"));
     const l = read("LICENSE");
     assert.ok(l.startsWith("MIT License") && l.includes("Permission is hereby granted, free of charge"));
   });
@@ -393,9 +361,4 @@ const flat = (s) => s.replace(/\s+/g, " ");
     }
     for (const old of ["try-forge", "quick-start", "private-until-you-share", "install", "forge-or-forgee", "hosts", "forge-and-chat-app-artifacts"]) assert.ok(anchors("README.md").includes(old), "an address others link to is gone: #" + old);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

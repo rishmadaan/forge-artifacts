@@ -1,4 +1,3 @@
-// Runnable test: node test/share-unconfirmed.test.js
 // What Forge says about a version while the link site is not confirmed: never
 // that it is private, or public.
 // Through the real launch command against a fake link site (test/fakehost.js).
@@ -7,10 +6,10 @@
 // Split by time, one file per rule: run.js stops a file at 300 seconds, and
 // Windows takes several times longer than Linux.
 const assert = require("node:assert");
-const { check, done, runAsync, start, twoMachines } = require("./helpers.js");
+const { check, suite, runAsync, twoMachines, pausedAt } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, isPrivate } = sharedPages(host);
 
@@ -43,11 +42,10 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     const { a, b } = twoMachines(() => host.store());
     const p = await page(a, 2);
     await forge(a, "unshare", "proposal", "--version", "1");
-    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:15000" } });
-    await s.waitFor(/forge-test: paused at pushed/);
+    const s = await pausedAt("pushed", a, ["share", "proposal"], { env: H });
     ok(await runAsync(b, ["unshare", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
     host.mode(a, "readback-fail");
-    let r = await s.closed;
+    let r = await s.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.out, /^shared proposal, but another machine has since taken it down: its public link may still work until forge deploy succeeds$/m);
     assert.ok(!/is private now|no public link/.test(r.all), r.all);
@@ -62,8 +60,4 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

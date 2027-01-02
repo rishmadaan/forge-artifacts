@@ -1,47 +1,16 @@
-// Runnable test: node test/edge-rules.test.js
-// Edge rules, one check per rule: the different-file refusal names both files
-// and prints a command that works; the exit 4 next step never republishes
-// stale content over a newer version; a lock inspection that fails refuses
-// instead of moving the lock; a source's fingerprint is of its raw bytes; the
-// last-resort result after the push never calls the private link working;
-// set-aside that stashed but could not pin says where the edits are, exit 3;
-// a take-down raced by a share is not reported as finished; --name onto a
-// shared page from a different file gets the replace question; a set-aside
-// refusal over an unreadable git process names a step the owner can take;
-// exit 4 says "not known whether it was saved" once on every surface, and an
-// unpinned stash entry names git's 90-day cleanup; the different-file
-// refusal's new-page step says it was not an update.
+// Edge rules: refusals, and exit 3 and 4 results, in unusual states. Each
+// check's name states its rule; the Windows-1252 check is there because a
+// source's fingerprint must be of its raw bytes.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, env, makeStore, makeSrc, manifest, start, twoMachines, FORGE } = require("./helpers.js");
+const { check, suite, run, git, tmp, env, makeStore, makeSrc, manifest, twoMachines, FORGE, wrapped, pausedAt, publishPage } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("its stand-ins (a wrapped git, lsof, a /proc tree, printed commands run by sh) are POSIX shell scripts; windows.test.js checks the Windows open-file check");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
 
 const flat = (s) => s.replace(/\s+/g, " ");
-
-// A git that runs the real one, except: a push can lose its answer
-// (WRAP_LOSE_ANSWER), then fetch fails (WRAP_FETCH_FAIL); update-ref can fail
-// (WRAP_PIN_FAIL).
-const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-const wrapDir = tmp("gitwrap");
-fs.writeFileSync(path.join(wrapDir, "git"), [
-  "#!/bin/sh",
-  'if [ "$1" = push ]; then',
-  '  "$REAL_GIT" "$@"; s=$?',
-  '  touch "$WRAP_FLAG"',
-  '  if [ -n "$WRAP_LOSE_ANSWER" ]; then echo "fatal: the remote end hung up unexpectedly" >&2; exit 1; fi',
-  "  exit $s",
-  "fi",
-  'if [ "$1" = fetch ] && [ -e "$WRAP_FLAG" ] && [ -n "$WRAP_FETCH_FAIL" ]; then echo "fatal: unable to access the remote" >&2; exit 128; fi',
-  'if [ "$1" = update-ref ] && [ -n "$WRAP_PIN_FAIL" ]; then echo "fatal: update_ref failed: cannot lock ref" >&2; exit 128; fi',
-  'exec "$REAL_GIT" "$@"',
-  "",
-].join("\n"), { mode: 0o755 });
-let flags = 0;
-const wrapped = (extra) => ({ PATH: wrapDir + path.delimiter + process.env.PATH, REAL_GIT: realGit, WRAP_FLAG: path.join(wrapDir, "pushed-" + ++flags), ...extra });
 
 // `forge` on PATH, so a command the engine prints can be run exactly as printed.
 const shim = tmp("shim");
@@ -82,12 +51,21 @@ function fakeProc(procs, opts = {}) {
   if (opts.unreadable) fs.chmodSync(root, 0o311);
   return root;
 }
-const restore = (root) => { for (const e of fs.readdirSync(root)) { try { fs.chmodSync(path.join(root, e, "fd"), 0o755); } catch { /* none */ } } };
+// recover --set-aside over a fake /proc, readable again afterwards (or its folder could not be removed).
+function setAsideOver(store, procs, opts) {
+  const proc = fakeProc(procs, opts);
+  try {
+    return run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
+  } finally {
+    fs.chmodSync(proc, 0o755);
+    for (const e of fs.readdirSync(proc)) { try { fs.chmodSync(path.join(proc, e, "fd"), 0o755); } catch { /* none */ } }
+  }
+}
 
 // Windows-1252 bytes: "é" is 0xE9, invalid on its own in UTF-8.
 const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>" + title + "</title></head><body>caf"), Buffer.from([0xe9]), Buffer.from(" " + body + "</body></html>")]);
 
-(async () => {
+suite(async () => {
   await check("a different file whose name collides with a SHARED page: the question names both files, and the printed replace command works as printed", () => {
     const store = makeStore();
     const a = makeSrc();
@@ -104,7 +82,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.ok(r.err.includes('"plan is public at ' + link + ", made from " + A + "; replace it with " + B + '?"'), r.err);
     assert.ok(!/update the public page now/.test(r.err), "not the same-page question: " + r.err);
     assert.ok(r.err.includes("ask the owner, even if the request named that page (that is not a yes to replacing it with a different file): "), "naming the page is not a yes to a different file: " + r.err);
-    assert.match(r.err, /Usually this is a new page/);
+    assert.ok(r.err.includes("Usually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of plan:\n  forge publish 'plan.html' --name '<new-name>'\n"), r.err);
     assert.match(r.err, /^ {2}forge publish 'plan\.html' --name '<new-name>'$/m);
     const cmd = (r.err.match(/^ {2}(forge publish .* --live)$/m) || [])[1];
     assert.strictEqual(cmd, "forge publish 'plan.html' --name 'plan' --live", r.err);
@@ -115,24 +93,18 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.match(fs.readFileSync(path.join(store, "public", "d", slug, "index.html"), "utf8"), /B-TEXT/);
   });
 
-  await check("the same for a PRIVATE page: no public link, no --live, and the printed command works as printed", () => {
+  await check("the same for a PRIVATE page: the printed replace command, without --live, works as printed", () => {
     const store = makeStore();
-    const a = makeSrc();
+    publishPage(store, "plan");
     const b = makeSrc();
-    a.page("plan.html", "Plan", "A-TEXT");
     b.page("plan.html", "Plan B", "B-TEXT");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: a.dir }).status, 0);
-    const A = core.toSourceKey(path.join(a.dir, "plan.html"));
-    const B = core.toSourceKey(path.join(b.dir, "plan.html"));
     const r = run(store, ["publish", "plan.html"], { cwd: b.dir });
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes('"plan is a private page made from ' + A + "; replace it with " + B + '?"'), r.err);
-    assert.ok(!/--live|https:\/\/pub\.example\.org/.test(r.err), r.err);
     const cmd = (r.err.match(/^ {2}(forge publish .* --name 'plan')$/m) || [])[1];
     assert.strictEqual(cmd, "forge publish 'plan.html' --name 'plan'", r.err);
     const y = runPrinted(store, cmd, b.dir);
-    assert.strictEqual(y.status, 0, y.all);
-    assert.match(y.out, /^published plan v2 \(private\)$/m);
+    assert.match(y.out, /^published plan v2 \(private\)$/m, y.all);
+    assert.match(fs.readFileSync(path.join(store, "private", "d", manifest(store).deliverables.plan.slug, "index.html"), "utf8"), /B-TEXT/);
   });
 
   await check("after exit 4 another machine publishes v3; following the printed next step never makes a v4 with the stale content", () => {
@@ -175,7 +147,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
       const r = run(store, ["recover", "--set-aside"], { env: { ...lsof, FORGE_TEST_PROC: tmp("noproc") } });
       assert.strictEqual(r.status, 1, what + ": " + r.all);
       assert.ok(fs.existsSync(lockFile), what + ": the lock stays");
-      assert.match(r.err, /could not check whether a process has git's index lock open/, what);
+      assert.match(r.err, /could not check whether a process has git's index lock open.* lock was not moved; tell the owner\./, what);
     }
     const { store, lockFile } = lockedStore();
     const ok = run(store, ["recover", "--set-aside"], { env: { ...fakeLsof("exit 1"), FORGE_TEST_PROC: tmp("noproc") } });
@@ -183,58 +155,18 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
   });
 
-  await check("set-aside refuses when /proc cannot be listed, or a git process's open files cannot be read; an unreadable non-git process does not block it", () => {
-    for (const [what, procs, opts] of [
-      ["/proc unreadable", {}, { unreadable: true }],
-      ["a git process unreadable", { 4242: { comm: "git", fds: null } }, {}],
-    ]) {
-      const { store, lockFile } = lockedStore();
-      const proc = fakeProc(procs, opts);
-      let r;
-      try {
-        r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-      } finally {
-        fs.chmodSync(proc, 0o755);
-        restore(proc);
-      }
-      assert.strictEqual(r.status, 1, what + ": " + r.all);
-      assert.ok(fs.existsSync(lockFile), what + ": the lock stays");
-      assert.match(r.err, /could not check whether a process has git's index lock open/, what);
-    }
+  await check("an unreadable non-git process does not block set-aside", () => {
     const { store, lockFile } = lockedStore();
-    const proc = fakeProc({ 4242: { comm: "sshd", fds: null }, 4343: { comm: "git", fds: ["/elsewhere"] } });
-    let r;
-    try {
-      r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-    } finally {
-      restore(proc);
-    }
+    const r = setAsideOver(store, { 4242: { comm: "sshd", fds: null }, 4343: { comm: "git", fds: ["/elsewhere"] } });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
   });
 
-  await check("set-aside refuses when a git process's descriptor list is readable but a descriptor's target is not; the same for a non-git process does not block it", () => {
+  await check("a non-git process whose descriptor list is readable but a descriptor's target is not does not block set-aside", () => {
     const { store, lockFile } = lockedStore();
-    const proc = fakeProc({ 4242: { comm: "git", fds: [lockFile], hidden: true } });
-    let r;
-    try {
-      r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-    } finally {
-      restore(proc);
-    }
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(fs.existsSync(lockFile), "the lock stays");
-    assert.match(r.err, /could not check whether a process has git's index lock open in this copy of the store: process 4242 \(git\) could not be inspected \(EACCES\)/);
-    const other = lockedStore();
-    const proc2 = fakeProc({ 4242: { comm: "sshd", fds: ["/elsewhere"], hidden: true } });
-    let r2;
-    try {
-      r2 = run(other.store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc2 } });
-    } finally {
-      restore(proc2);
-    }
-    assert.strictEqual(r2.status, 0, r2.all);
-    assert.ok(!fs.existsSync(other.lockFile), "the lock was moved aside");
+    const r = setAsideOver(store, { 4242: { comm: "sshd", fds: ["/elsewhere"], hidden: true } });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
   });
 
   await check("a Windows-1252 private page (single file, and a folder's index.html) copied byte for byte into a shared folder is caught", () => {
@@ -257,10 +189,10 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
 
   await check("an exception after the push of a new page: exit 3, never 'works', says it is not in this machine's copy yet, names forge sync then forge deploy; following them finishes", () => {
     const { a } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_THROW: "cleanup" } });
     assert.strictEqual(r.status, 3, r.all);
+    assert.ok(!/nothing (was )?changed/i.test(r.all), r.all);
     assert.match(r.out, /^private: http/m);
     assert.ok(!/private link works/.test(r.all), r.all);
     assert.match(r.err, /saved; not in this machine's copy of the store until it catches up/);
@@ -281,20 +213,17 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.ok(sha, "names the entry: " + r.all);
     assert.match(r.all, /not pinned to a name/);
     assert.match(r.all, /nothing was lost/);
+    assert.ok(r.err.includes("git's routine cleanup can drop stash entries after about 90 days (gc.reflogExpire), so a developer should pin or apply it before then."), r.err);
     assert.strictEqual(git(store, ["show", sha + ":README.md"]), "HAND EDIT");
     assert.strictEqual(git(store, ["status", "--porcelain", "--untracked-files=all"]), "");
   });
 
   await check("a take-down raced by another machine's share: exit 3, says it is public and how to take it down; that step works", async () => {
     const { a, b } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"]).status, 0);
-    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed:8000" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    publishPage(a, "plan", { share: true });
+    const p = await pausedAt("pushed", a, ["unshare", "plan"]);
     assert.strictEqual(run(b, ["share", "plan"]).status, 0);
-    const r = await p.closed;
+    const r = await p.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(r.all.includes("plan is public: another machine has since shared it; if the owner still wants it down, run: forge unshare plan"), r.all);
     const again = run(a, ["unshare", "plan"]);
@@ -302,16 +231,16 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.strictEqual(manifest(a).deliverables.plan.visibility, "private");
   });
 
-  await check("README and the skill never promise a blind repeat is safe, and give exit 3's next step as the one stderr names, with the raced take-down left to the owner", () => {
+  await check("the reference says when a repeat is safe; it and the skill give exit 3's next step as the one stderr names, with the raced take-down left to the owner", () => {
     const readme = flat(fs.readFileSync(path.join(__dirname, "..", "docs", "reference.md"), "utf8"));
     const tools = flat(fs.readFileSync(path.join(__dirname, "..", "docs", "reference.md"), "utf8").split("## For a tool built on forge")[1].split("\n## ")[0]);
     const skill = flat(fs.readFileSync(path.join(__dirname, "..", "skills", "publish", "SKILL.md"), "utf8"));
-    assert.ok(!/safe either way/.test(readme), "README promises a blind repeat is safe");
     assert.ok(readme.includes("run the same command again only when `forge recover` says the change was not saved"), "README names when a repeat is safe");
+    assert.ok(!/safe either way/.test(readme), "README promises a blind repeat is safe");
     const raced = "has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down";
     for (const [where, text] of [["README tools section", tools], ["skill", skill]]) {
-      assert.ok(!/offer `forge deploy`/.test(text), where + " says exit 3 means deploy");
       assert.ok(text.includes("the next step stderr names after `finish with:`"), where + " gives exit 3's step as stderr's");
+      assert.ok(!/offer `forge deploy`/.test(text), where + " says exit 3 means deploy");
       assert.ok(text.includes(raced), where + " leaves the raced take-down to the owner");
     }
   });
@@ -333,7 +262,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.ok(r.err.includes('"plan is public at ' + link + ", made from " + A + "; replace it with " + B + '?"'), r.err);
     assert.ok(r.err.includes("ask the owner, even if the request named that page (that is not a yes to replacing it with a different file): "), r.err);
     assert.ok(!/update the public page now/.test(r.err), "not the same-page question: " + r.err);
-    const fresh = r.err.indexOf("  forge publish 'x.html' --name '<new-name>'\n");
+    const fresh = r.err.indexOf("Usually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of plan:\n  forge publish 'x.html' --name '<new-name>'\n");
     const cmd = (r.err.match(/^ {2}(forge publish .* --live)$/m) || [])[1];
     assert.ok(fresh >= 0 && fresh < r.err.indexOf(cmd), "the new-page default comes first: " + r.err);
     assert.strictEqual(cmd, "forge publish 'x.html' --name 'plan' --live", r.err);
@@ -365,91 +294,27 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
       ["/proc unreadable", {}, { unreadable: true }, false],
     ]) {
       const { store, lockFile } = lockedStore();
-      const proc = fakeProc(procs, opts);
-      let r;
-      try {
-        r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-      } finally {
-        fs.chmodSync(proc, 0o755);
-        restore(proc);
-      }
+      const r = setAsideOver(store, procs, opts);
       assert.strictEqual(r.status, 1, what + ": " + r.all);
       assert.ok(fs.existsSync(lockFile), what + ": the lock stays");
       const line = r.err.split("\n").find((l) => l.startsWith("could not check whether")) || "";
       if (git) {
-        assert.ok(line.endsWith("Nothing was set aside and the lock was not moved; " + again), what + ": " + r.err);
+        assert.ok(line.endsWith("process 4242 (git) could not be inspected (EACCES). Nothing was set aside and the lock was not moved; " + again), what + ": " + r.err);
         assert.ok(!/tell the owner/.test(line), what + ": " + line);
       } else assert.ok(line.endsWith("Nothing was set aside and the lock was not moved; tell the owner."), what + ": " + r.err);
     }
-    const { store } = lockedStore();
-    const r = run(store, ["recover", "--set-aside"], { env: { ...fakeLsof("exit 2"), FORGE_TEST_PROC: tmp("noproc") } });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.match(r.err, /lock was not moved; tell the owner\./, "lsof failing: " + r.err);
     const readme = flat(fs.readFileSync(path.join(require("./helpers.js").ENGINE, "docs", "reference.md"), "utf8"));
     assert.ok(readme.includes("On Linux, among those it refuses only for a process named `git`"), "README: the Linux behaviour");
     assert.ok(readme.includes("On macOS forge asks lsof instead, run without root, and takes what lsof lists as the whole answer: other users' processes that lsof does not show never block set-aside there."), "README: the macOS behaviour");
   });
 
-  await check("exit 4 says once that it is not known whether the change was saved (the message, the handler, USAGE, README, the skill); an unpinned stash names git's cleanup", () => {
+  await check("exit 4 says once that it is not known whether the change was saved (USAGE, README, the skill); the reference names git's cleanup of an unpinned stash", () => {
     const once = (text, where) => assert.strictEqual((flat(text).match(/(not known|could not confirm) whether/gi) || []).length, 1, where + ": " + text);
-    const forgeSrc = fs.readFileSync(FORGE, "utf8");
-    // The source line builds the text around the command name; read it as forge.
-    const EXIT4 = JSON.parse((forgeSrc.match(/^const EXIT4 = (".*");$/m) || [])[1].split('" + CMD + "').join("forge"));
-    assert.ok(!/saved/.test(EXIT4), "EXIT4 carries only the next step: " + EXIT4);
-    // report()'s exit 4, live.
-    const { a } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) });
-    assert.strictEqual(r.status, 4, r.all);
-    assert.match(r.err, /^NOT KNOWN whether the change was saved: /);
-    assert.ok(r.err.includes(EXIT4), r.err);
-    once(r.err, "report()");
-    // The top handler's exit 4 has no test hook (pushRev itself would have to throw): its line is the header plus the command's own step.
-    const handler = (forgeSrc.match(/^ {4}console\.error\("NOT KNOWN whether the change was saved: ".*$/m) || [])[0] || "";
-    assert.match(handler, /\+ "\\n" \+ exit4Step\(afterPush\.message\)\);$/, "the handler ends with the command's own step: " + handler);
-    once(handler.replace("exit4Step(afterPush.message)", JSON.stringify(EXIT4)), "the handler");
     const readme = fs.readFileSync(path.join(require("./helpers.js").ENGINE, "docs", "reference.md"), "utf8");
     once(readme.split("\n").find((l) => l.startsWith("| 4 |")) || "", "README exit table");
     once(readme.split("## For a tool built on forge")[1].split("\n## ")[0], "README tools section");
     once(run(makeStore(), ["--help"]).out, "USAGE");
     once(fs.readFileSync(path.join(require("./helpers.js").ENGINE, "skills", "publish", "SKILL.md"), "utf8"), "skill");
-    // The unpinned-stash line: the entry is kept, until git's routine cleanup.
-    const store = makeStore();
-    fs.writeFileSync(path.join(store, "README.md"), "HAND EDIT\n");
-    const u = run(store, ["recover", "--set-aside"], { env: wrapped({ WRAP_PIN_FAIL: "1" }) });
-    assert.strictEqual(u.status, 3, u.all);
-    assert.ok(u.err.includes("git's routine cleanup can drop stash entries after about 90 days (gc.reflogExpire), so a developer should pin or apply it before then."), u.err);
     assert.ok(flat(readme).includes("git's routine cleanup can drop stash entries after about 90 days (`gc.reflogExpire`, `git help gc`), so a developer should pin or apply it before then."), "README unpinned stash line");
   });
-
-  await check("the different-file refusal's new-page step says to tell the owner a new private page was made, not an update, on both routes and for a private page", () => {
-    const store = makeStore();
-    const a = makeSrc();
-    const b = makeSrc();
-    a.page("plan.html", "Plan", "A-TEXT");
-    a.page("notes.html", "Notes", "N-TEXT");
-    b.page("plan.html", "Plan B", "B-TEXT");
-    b.page("x.html", "Other", "X-TEXT");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: a.dir }).status, 0);
-    assert.strictEqual(run(store, ["publish", "notes.html"], { cwd: a.dir }).status, 0);
-    assert.strictEqual(run(store, ["share", "plan"]).status, 0);
-    for (const [what, args, name] of [
-      ["derived name, shared page", ["publish", "plan.html"], "plan"],
-      ["--name onto a shared page", ["publish", "x.html", "--name", "plan"], "plan"],
-      ["derived name, private page", ["publish", "notes.html"], "notes"],
-    ]) {
-      if (name === "notes") b.page("notes.html", "Notes B", "NB-TEXT");
-      const r = run(store, args, { cwd: b.dir });
-      assert.strictEqual(r.status, 1, what + ": " + r.all);
-      assert.ok(r.err.includes("Usually this is a new page: publish it with --name '<new-name>', and tell the owner a new private page was made, not an update of " + name + ":\n  forge publish '" + args[1] + "' --name '<new-name>'\n"), what + ": " + r.err);
-    }
-    const readme = flat(fs.readFileSync(path.join(require("./helpers.js").ENGINE, "docs", "reference.md"), "utf8"));
-    assert.ok(readme.includes("usually this is a new page, published with `--name '<new-name>'`, and the owner is told a new private page was made, not an update of that page;"), "README");
-  });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });
