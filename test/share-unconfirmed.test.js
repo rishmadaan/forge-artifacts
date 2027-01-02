@@ -53,7 +53,7 @@ suite(async () => {
     await forge(a, "share", "proposal");
     host.mode(a, "readback-fail");
     r = await fails(3, a, "unshare", "proposal", "--version", "1");
-    assert.ok(!/off the link site|confirmed not to serve/.test(r.all), "v1 is not known to be off the link site: " + r.all);
+    assert.ok(!/off the link site|old link:|saved copies:/.test(r.all), "v1 is not known to be off the link site: " + r.all);
     assert.match(r.err, /\/v1\/ may STILL WORK until forge deploy succeeds/);
     host.mode(a, null);
     isPrivate(p, 1, "after both");

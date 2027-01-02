@@ -1,6 +1,6 @@
 // With FORGE_DEPLOY=0 nothing is uploaded and the link site is never read, so
 // no result line may say what the link site shows: no public: line (it means
-// "confirmed live") and no "now returns not found". Each result says it was a
+// "confirmed live") and no "off the link site" or "old link:". Each result says it was a
 // dry run instead; the exit code and the private: line are as usual.
 const assert = require("node:assert");
 const { check, suite, run, makeStore, makeSrc, fresh } = require("./helpers.js");
@@ -18,7 +18,7 @@ suite(async () => {
       const r = run(store, a, { cwd: src.dir });
       assert.strictEqual(r.status, 0, a.join(" ") + ": " + r.all);
       assert.ok(!/^public: /m.test(r.out), a.join(" ") + ": no public: line in a dry run: " + r.out);
-      assert.ok(!/now returns not found|confirmed not to serve it/.test(r.out), a.join(" ") + ": " + r.out);
+      assert.ok(!/off the link site|old link:|saved copies:/.test(r.out), a.join(" ") + ": " + r.out);
       assert.ok(r.out.includes(DRY), a.join(" ") + ": says it was a dry run: " + r.out);
       assert.match(r.out, /^private: /m);
     }

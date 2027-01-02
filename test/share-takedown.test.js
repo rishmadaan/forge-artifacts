@@ -21,7 +21,7 @@ suite(async () => {
       "while share held it, page shared": async (p) => {
         await forge(p.store, "share", "proposal");
         const r = await forge(p.store, "unshare", "proposal", "--version", "1");
-        return () => assert.match(r.out, /^taken down: proposal v1; .*\/v1\/ now returns not found$/m);
+        return () => assert.match(r.out, /^taken down: proposal v1; it is off the link site\nold link: .*\/v1\/ returns not found, checked from this computer$/m);
       },
       "while share held it, page private again": async (p) => { await forge(p.store, "share", "proposal"); await forge(p.store, "unshare", "proposal"); await forge(p.store, "unshare", "proposal", "--version", "1"); await forge(p.store, "share", "proposal"); },
       "while share held it, upload failed": async (p) => {
@@ -29,7 +29,7 @@ suite(async () => {
         host.mode(p.store, "readback-fail");
         const r = await fails(3, p.store, "unshare", "proposal", "--version", "1");
         host.mode(p.store, null);
-        return () => assert.ok(!/now returns not found|STILL WORKS/.test(r.all), "claims nothing unconfirmed: " + r.all);
+        return () => assert.ok(!/off the link site|old link:|saved copies:|STILL WORKS/.test(r.all), "claims nothing unconfirmed: " + r.all);
       },
     };
     await each(takeDown, async (how, take) => {

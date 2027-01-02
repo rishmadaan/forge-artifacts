@@ -121,7 +121,7 @@ suite(async () => {
       const s = setup();
       const notes = await route(what, s);
       const r = await s.good("unshare", "plan");
-      assert.match(r.out, /^taken down: plan \(whole document\); .* now returns not found$/m, what);
+      assert.match(r.out, /^taken down: plan \(whole document\); it is off the link site\nold link: .* returns not found, checked from this computer$/m, what);
       assert.deepStrictEqual(r.out.split("\n").filter((l) => l.startsWith("note: ")), notes, what);
       if (s.front) assert.deepStrictEqual(fs.readFileSync(s.front[0]), s.front[1], what + ": its bytes are as they were");
       if (what.includes("retitled only after")) {
