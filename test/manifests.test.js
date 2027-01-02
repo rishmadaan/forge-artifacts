@@ -1,4 +1,3 @@
-// Runnable test: node test/manifests.test.js
 // The store listings: gemini-extension.json and the Claude Code marketplace
 // file. A manifest that carries a version says
 // bin/forge's VERSION (scripts/release.sh sets both in the Release commit);

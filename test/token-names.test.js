@@ -1,4 +1,3 @@
-// Runnable test: node test/token-names.test.js
 // forge host saves the NAME a token is kept under, never a token, and a value
 // typed on the command line never goes on another program's argument list.
 // The secret command only ever receives a name forge already holds: the

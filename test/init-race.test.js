@@ -1,4 +1,3 @@
-// Runnable test: node test/init-race.test.js
 // forge init builds the store in a temporary folder it made and renames it
 // onto the target. A failure removes that temporary folder and nothing else:
 // never a parent folder it created, which by then may hold another store or

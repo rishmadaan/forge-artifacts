@@ -1,13 +1,5 @@
-// Runnable test: node test/private-start.test.js
 // A private-only start: forge init makes a store that works at once for
 // private pages, with no host, no public address and no brand to fill in.
-// publish, list, open's link, rename and check work and read no link site.
-// share, unshare and deploy refuse until a host is set, naming the step.
-// forge host writes the host block and the public address through the normal
-// write path, deploys and reads the link site back; then sharing works.
-// forge list --json of a private-only store carries the documented values.
-// The default look is neutral and makes no outside request; brand.accent and
-// brand.fontStylesheet give a store its own.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

@@ -1,4 +1,3 @@
-// Runnable test: node test/recover-kept.test.js
 // forge recover keeps a temporary copy of the store whose change it cannot
 // check (the store's remote cannot be reached), and its later sweep of
 // temporary folders git no longer lists never takes that kept one for a stray

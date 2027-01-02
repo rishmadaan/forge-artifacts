@@ -1,4 +1,3 @@
-// Runnable test: node test/private-links.test.js
 // Private links without a dashboard: with no privateBaseUrl in config.json the
 // private link is the page's file URL in this machine's copy of the store
 // (private/ for a private page, public/ for a shared one), and forge open

@@ -1,4 +1,3 @@
-// Runnable test: node test/install.test.js
 // bin/install against a scratch HOME only; the real home folder is never touched.
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -1,22 +1,6 @@
-// Runnable test: node test/windows.test.js
 // Windows only (elsewhere it says so and stops): each mechanism Forge uses on
 // Windows in place of the macOS and Linux one, observed at its boundary.
-//  - the store lock: the writer holds it itself, a second writer waits or is
-//    refused (exit 75), and a writer killed with taskkill /F frees it; a
-//    git the writer started, or the upload tool real npm started for its
-//    deploy, that outlives it keeps the store locked until it ends;
-//  - recover --set-aside: git's index lock held open by another process is
-//    never moved;
-//  - npx and the secret command start with no shell: arguments with spaces,
-//    &, ^, % and quotes arrive as typed, and a deploy works from a store and
-//    a home folder whose paths have spaces;
-//  - the loader refuses a store without the line-ending rule, and a clone of
-//    a store holding two names that differ only in case (Windows keeps one);
-//  - forge init onto an empty folder works;
-//  - forge open hands the page's file:// link, spaces encoded, to Windows'
-//    own opener (a stand-in for rundll32.exe records it);
-//  - the commands forge prints for someone to run work as printed in
-//    Windows PowerShell 5.1 (quoting.test.js does the same in sh elsewhere).
+// quoting.test.js runs the printed commands in sh elsewhere.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -56,9 +40,6 @@ suite(async () => {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // Forge killed with taskkill /F (no /T) while the git it started is still
-  // writing, paused inside a commit (its pre-commit hook waits). While that git
-  // runs, no second writer may take the store.
   // Every process under pid, from Windows' process list.
   const under = (pid) => {
     const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.Name }"], { encoding: "utf8" });
@@ -109,14 +90,11 @@ suite(async () => {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // forge killed with taskkill /F (no /T) while its deploy's upload tool runs.
   // The tool is started by real npm, as for a real host: npm's own
   // npx-cli.js, then the Command Prompt running the .cmd file npm writes in
   // its cache, then node; a local package stands in for the host's tool (no
-  // network), and holds its upload until told to go. While it runs no other
-  // writer may take the store: a later unshare waits for it, deploys last, and
-  // the page it took down is not served again (an upload finishing after the
-  // unshare's would have put it back).
+  // network). An upload finishing after the unshare's would have put the page
+  // it took down back.
   // good test: it showed that the upload tool never got the lock on Windows (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = require("../lib/deploy.js").npxCommand();

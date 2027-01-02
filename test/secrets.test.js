@@ -1,4 +1,3 @@
-// Runnable test: node test/secrets.test.js
 // The deploy token is read by NAME: from the environment, then, only when the
 // user setting secretCommand is set (for example "fnox get {name}"), from that
 // command's stdout. No built-in vault call. The value is never printed.

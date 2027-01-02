@@ -1,16 +1,6 @@
-// Runnable test: node test/edge-rules.test.js
-// Edge rules, one check per rule: the different-file refusal names both files
-// and prints a command that works; the exit 4 next step never republishes
-// stale content over a newer version; a lock inspection that fails refuses
-// instead of moving the lock; a source's fingerprint is of its raw bytes; the
-// last-resort result after the push never calls the private link working;
-// set-aside that stashed but could not pin says where the edits are, exit 3;
-// a take-down raced by a share is not reported as finished; --name onto a
-// shared page from a different file gets the replace question; a set-aside
-// refusal over an unreadable git process names a step the owner can take;
-// exit 4 says "not known whether it was saved" once on every surface, and an
-// unpinned stash entry names git's 90-day cleanup; the different-file
-// refusal's new-page step says it was not an update.
+// Edge rules: refusals, and exit 3 and 4 results, in unusual states. Each
+// check's name states its rule; the Windows-1252 check is there because a
+// source's fingerprint must be of its raw bytes.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

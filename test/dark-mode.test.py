@@ -100,8 +100,7 @@ PAGES["framed-plain"] = framed('<h1 id="h">Inner heading</h1><p id="p">A paragra
 PAGES["framed-prefers-dark"] = framed('<style>body{background:#fff;color:#111}@media (prefers-color-scheme: dark){body{background:#111;color:#eee}}</style>'
                                       '<h1 id="h">Inner heading</h1><p id="p">A paragraph inside a frame whose page has its own dark styles.</p>')
 
-# (name, the device's scheme, press the switch?). Nothing is remembered between
-# pages: each page loads as a first visit.
+# (name, the device's scheme, press the switch?)
 STATES = [("dark device", "dark", False), ("light device, switch pressed", "light", True)]
 
 passed = 0

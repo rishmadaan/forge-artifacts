@@ -1,4 +1,3 @@
-// Runnable test: node test/pages.test.js
 // The generated pages and the stamps (dark toggle, Markdown export).
 const assert = require("node:assert");
 const fs = require("node:fs");

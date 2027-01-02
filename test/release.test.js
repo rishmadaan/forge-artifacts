@@ -1,4 +1,3 @@
-// Runnable test: node test/release.test.js
 // scripts/release.sh and scripts/changelog-section.sh, with no network: each
 // case is a scratch repository holding this engine's bin/, lib/ and scripts/,
 // a CHANGELOG, and a stub test/run.js, with a bare

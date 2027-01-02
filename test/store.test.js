@@ -1,4 +1,3 @@
-// Runnable test: node test/store.test.js
 // Where the store lives: FORGE_WORKSPACE, then the user setting file
 // ($XDG_CONFIG_HOME/forge/settings.json, else ~/.config/forge/settings.json, key
 // "store"), then ~/.forge. `forge store` says which and why; `forge store

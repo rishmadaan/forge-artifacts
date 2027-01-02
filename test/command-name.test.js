@@ -1,4 +1,3 @@
-// Runnable test: node test/command-name.test.js
 // Installed as forgee (another program owns the name forge), every command
 // forge prints for someone to run says forgee: usage, refusals from every
 // layer, next steps, "finish with:" lines, and the copy the store lock

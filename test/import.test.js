@@ -1,4 +1,3 @@
-// Runnable test: node test/import.test.js
 // forge import: an existing site of the same layout (a site tree plus a manifest
 // with sources relative to one folder) moves into an empty store, byte for byte.
 const assert = require("node:assert");
@@ -71,8 +70,7 @@ suite(async () => {
     const src = makeSrc();
     const p = src.page("one.html", "Old One", "v2");
     const old = oldPublisher();
-    // Give "one" the hash this engine computes for this source (the old
-    // publisher's rule; real imported hashes differ by one converter comment).
+    // Give "one" the stamped-page hash this engine computes for this source.
     const pages = require("../lib/pages.js");
     const hash = require("node:crypto").createHash("sha256").update(pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(p, "utf8")), null), null)).digest("hex");
     const m = JSON.parse(fs.readFileSync(old.man, "utf8"));

@@ -1,4 +1,3 @@
-// Runnable test: node test/share-rules.test.js
 // What forge share may put on the link site, as rules over every route: an
 // earlier version becomes public only when --all-versions was typed.
 // Through the real launch command against a fake link site (test/fakehost.js).

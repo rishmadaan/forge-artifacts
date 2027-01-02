@@ -1,4 +1,3 @@
-// Runnable test: node test/printed-lines.test.js
 // Every place the programs print a command line that is not forge itself (a
 // git line, the installer's own line, an environment variable's setting) is
 // run as printed by a named check, or is a template whose placeholders a

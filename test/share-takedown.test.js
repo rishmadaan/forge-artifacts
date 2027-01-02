@@ -1,4 +1,3 @@
-// Runnable test: node test/share-takedown.test.js
 // A version taken down by name never comes back, as a rule over every way to
 // take one down and every command that could bring it back.
 // Through the real launch command against a fake link site (test/fakehost.js).

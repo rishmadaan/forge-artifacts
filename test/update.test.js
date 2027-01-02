@@ -1,4 +1,3 @@
-// Runnable test: node test/update.test.js
 // forge update [--check] on scratch copies of the engine, with no network: a
 // repository made from this engine with releases v0.1.0 and v0.2.0, a bare
 // "origin" of it, and clones of that origin at v0.1.0 as the engine to update.

@@ -1,4 +1,3 @@
-// Runnable test: node test/core.test.js
 // The publisher core, in-process, against the two trees (a new document is
 // private, so it lands in private/).
 const assert = require("node:assert");

@@ -1,4 +1,3 @@
-// Runnable test: node test/unchanged.test.js
 // "Unchanged" means the same source bytes as the last version: the file, or
 // every file of a folder. A version records its source's plain hashes, so a
 // change in what forge stamps into pages (the dark switch, the Markdown

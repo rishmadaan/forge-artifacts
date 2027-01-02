@@ -1,4 +1,3 @@
-// Runnable test: node test/share-unconfirmed.test.js
 // What Forge says about a version while the link site is not confirmed: never
 // that it is private, or public.
 // Through the real launch command against a fake link site (test/fakehost.js).

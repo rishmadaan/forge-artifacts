@@ -1,4 +1,3 @@
-// Runnable test: node test/cli.test.js
 // Every command and every guard through the real launch command (bin/forge in a
 // child process), against scratch stores. FORGE_DEPLOY=0 throughout.
 const assert = require("node:assert");

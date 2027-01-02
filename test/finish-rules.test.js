@@ -1,4 +1,3 @@
-// Runnable test: node test/finish-rules.test.js
 // How a command finishes: cleanup never decides the exit; a standalone deploy that uploaded never says nothing was deployed;
 // result words come from the final state; hand edits are set aside by a
 // command that keeps every version; one next step, written the same way in

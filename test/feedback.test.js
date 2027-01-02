@@ -1,26 +1,8 @@
-// Runnable test: node test/feedback.test.js
 // forge feedback prints one block for whoever helps, and copies it with a
 // clipboard tool. Every system (stand-ins for every clipboard tool forge may
-// start, first on PATH, so the real clipboard is never reached):
-//  - the grammar every line is held to is closed: its only open parts are
-//    numbers and the commit's 12 hex digits (a check over the regexes' own
-//    text, so it holds for states no check samples);
-//  - the system and git lines are built from words in lib/feedback.js and
-//    numbers, whatever the system or git says about itself (a custom label, a
-//    path, a version's tail), fed to the builders on every system and, on
-//    macOS and Linux, by a git stand-in;
-//  - every line of the block is one of its fixed forms (a fixed phrase, a
-//    version, a count, a yes/no fact), over every broken state: no store, an
-//    incomplete store, a store the loader refuses, a failing check, a setting
-//    file that does not parse, a manifest.json that does not parse, a token in
-//    the environment, a secret command, a failing install check, no git;
-//  - nothing private reaches it, checked down to any 6 letters in a row: a
-//    private page's name inside a file name forge check names, the secret
-//    command's text inside a setting file that does not parse, a token;
-//  - the secret command is never started;
-//  - it says whether this terminal finds the command (its own PATH);
-//  - the clipboard tool receives exactly the block printed; "copied" only
-//    when a tool exited 0, else the line says to select and copy it.
+// start, first on PATH, so the real clipboard is never reached). Every line is
+// held to a closed grammar (GRAMMAR below; its own check reads the regexes'
+// text, so it holds for states no check samples).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

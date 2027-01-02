@@ -1,4 +1,3 @@
-// Runnable test: node test/quoting.test.js
 // Every command forge prints for someone to run that carries a path quotes
 // that path when it needs it, so the line works as printed: each check takes
 // the printed line from forge's output and runs it, as printed, in sh, with a

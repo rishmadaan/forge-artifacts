@@ -1,12 +1,10 @@
-// Runnable test: node test/host-site.test.js
 // What the link site shows is a pair: the public tree and the site (the host
 // setting: kind, project, account id, address). A host change moves the site
 // and leaves the tree alone, so every comparison (before an upload, at the
 // read-back, the cached read) takes both. Each check observes the boundary:
 // the stand-in host's per-project logs (attempts: every call of the upload
 // tool; uploads: the files that landed) say which project got what, never
-// only forge's own output. The cells are the host state table in the build's
-// proof; one check per cell.
+// only forge's own output.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

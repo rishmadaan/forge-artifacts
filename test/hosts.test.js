@@ -1,4 +1,3 @@
-// Runnable test: node test/hosts.test.js
 // One adapter per host, behind one interface: Cloudflare Pages, Vercel and
 // Netlify. Each writes its host's own header file so /_forge/revision.json is
 // served Cache-Control: no-store (and every path noindex), uploads through the

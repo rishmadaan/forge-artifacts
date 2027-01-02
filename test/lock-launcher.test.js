@@ -1,17 +1,7 @@
-// Runnable test: node test/lock-launcher.test.js
 // The store lock is taken by a small perl program that is started with the
 // command's whole argument list. So a value typed on the command line reaches
 // perl's argument list before the command itself runs, and a waiting
-// command's message lists the other processes with the lock file open. Two
-// guarantees, each observed at the boundary itself:
-//  - a --token-name value that forge would refuse never reaches perl (a PATH
-//    shim named perl records every argument list it is started with, then
-//    runs the real perl), and --token-name given to any command but host is
-//    refused before the lock;
-//  - the wait message, and recover's message about git's index lock, print
-//    each process as "pid <n>: <program>", never its command line (three
-//    processes: one holding the lock, one waiting with a distinctive
-//    argument, and the one whose message is read).
+// command's message lists the other processes with the lock file open.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

@@ -1,5 +1,6 @@
 // Runs every test/*.test.js, several at once; prints only FAIL lines, the slowest files and a count.
 //   node test/run.js
+// Any one file also runs alone: node test/<name>.test.js
 // The browser tests (test/*.test.py: the Markdown export and dark mode) need
 // Python Playwright; they run when python3 can import playwright and are
 // reported as skipped otherwise, never silently.

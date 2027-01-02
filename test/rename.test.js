@@ -1,4 +1,3 @@
-// Runnable test: node test/rename.test.js
 // forge rename <old> <new> through the real launch command: only the page's
 // name changes (the manifest entry is the same object under a new key), its
 // links keep serving, and each refusal changes nothing (an interrupted rename:

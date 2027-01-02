@@ -1,4 +1,3 @@
-// Runnable test: node test/census.test.js
 // Every command in the documents a newcomer or an agent follows (SETUP.md,
 // README.md, the publish skill), judged by the real shells: each must parse
 // and its first word must resolve in every shell its label does not exclude.

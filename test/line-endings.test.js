@@ -1,4 +1,3 @@
-// Runnable test: node test/line-endings.test.js
 // Git for Windows turns LF into CRLF on checkout and CRLF into LF on commit by
 // default (core.autocrlf true). Under that setting, set here in the test's own
 // git configuration on every OS, a store made by forge init keeps every

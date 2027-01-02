@@ -1,15 +1,6 @@
-// Runnable test: node test/config-rules.test.js
 // config.json is shared state, so it follows the page rules: every decision
 // about the host is made inside the write (the worktree at the remote's head)
 // or from the commit being reported, never from this machine's older copy.
-// Two machines (two clones of one bare remote) race on the host:
-// - a publish whose page another machine shared meanwhile reports from the
-//   commit it reports, and prints no public line until that site was read;
-// - a stale copy cannot replace another machine's host, even when the other
-//   host lands between two attempts of the same write;
-// - a stale copy shares and deploys on a host another machine set.
-// forge host proves the setup: it ends with a deploy and a read-back of the
-// link site (exit 3 when not confirmed).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

@@ -1,4 +1,3 @@
-// Runnable test: node test/names.test.js
 // One name rule for every way a page gets a name: publish --name, a name
 // derived from the file name, and rename. A name that breaks it is refused,
 // the refusal names the rule, and nothing changes.

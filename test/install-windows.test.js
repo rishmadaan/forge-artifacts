@@ -1,26 +1,9 @@
-// Runnable test: node test/install-windows.test.js
 // bin/install on Windows (elsewhere it says so and stops; install.test.js
 // covers macOS and Linux), against a scratch home folder only. The user PATH
 // is a scratch file here (FORGE_TEST_USER_PATH, lib/userpath.js), so no test
 // reads or changes the real one; the CI walk exercises the real one on a
 // throwaway machine.
-//  - the command is two launcher files in ~\.local\bin: forge.cmd (PowerShell,
-//    the Command Prompt) and forge (Git Bash, which stops with one line when
-//    Linux or macOS runs it, and runs under any other system name); its text
-//    for a clone in the home folder is the fixture install.test.js puts on a
-//    Linux PATH; each is "ours" when it carries Forge's mark and names
-//    this checkout, so an earlier installer's text is rewritten and another
-//    checkout's or tool's file is refused; each runs this checkout's bin/forge
-//    under the installed name, from a home folder named with a letter outside
-//    ASCII too, and never a node.exe stand-in in the current folder;
-//  - the skill links are junctions to absolute paths;
-//  - the command folder is added to the user PATH only when missing, recorded,
-//    and --uninstall removes that entry only, every other entry kept as written;
-//  - nothing it did not make is replaced or removed;
-//  - an earlier clone whose files git left with CRLF line ends is refused,
-//    saying to clone fresh, with no git line to run;
-//  - a clone whose installer finds Forge's command written for another clone
-//    says Forge is already installed from there, changing nothing.
+// How the launchers work: bin/install's header.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");

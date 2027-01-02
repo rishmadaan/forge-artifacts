@@ -1,4 +1,3 @@
-// Runnable test: node test/state-rules.test.js
 // Rules over every route into a bad state, through the real launch
 // command against a fake link site (test/fakehost.js): what reaches public/,
 // what is live, what an interruption leaves behind. Each check states a

@@ -1,4 +1,3 @@
-// Runnable test: node test/share-list.test.js
 // What publish --live and forge list say about a page's earlier versions, and
 // when forge list may vouch, from an older read, for what the link site serves.
 // Through the real launch command against a fake link site (test/fakehost.js).

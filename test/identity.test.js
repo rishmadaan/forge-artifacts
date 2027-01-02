@@ -1,4 +1,3 @@
-// Runnable test: node test/identity.test.js
 // A page is its slug; its name can change (rename) and be given to another
 // page. Two rules, over every page-writing command, with two machines sharing
 // one remote:

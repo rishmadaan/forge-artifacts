@@ -1,4 +1,3 @@
-// Runnable test: node test/stray-words.test.js
 // A question never acts, and a mistyped option is never swallowed: a command
 // line holding --help or -h changes no store, setting, folder or link site,
 // for any command and wherever it stands; and a word starting with a dash

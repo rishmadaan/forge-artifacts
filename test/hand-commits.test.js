@@ -1,4 +1,3 @@
-// Runnable test: node test/hand-commits.test.js
 // A store with a remote whose copy here has commits the remote lacks (a
 // config.json change committed by hand and not pushed): every write and sync
 // refuses before writing anything, names the one step that clears it

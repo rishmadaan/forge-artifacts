@@ -1,22 +1,7 @@
-// Runnable test: node test/lock-children.test.js
 // macOS and Linux (windows.test.js checks the same on Windows): a writing
 // command hands the store lock to the programs it starts to write the store
 // or the link site (lib/lock.js), so one still running after the command was
-// killed keeps the store locked until it ends, and nothing else gets it:
-//  - a git paused inside a commit (its pre-commit hook waits) after its forge
-//    was killed with SIGKILL: alive, named as a holder; a second writer is
-//    refused (75) and changes nothing; once that git ends a later writer
-//    lands alone, and the killed command's commit stays in the temporary
-//    copy (forge recover removes it);
-//  - a deploy's upload tool, started by real npm, paused after its forge was
-//    killed: a second writer is refused (75), a later unshare waits for it
-//    and deploys last, so the fake host does not serve the page it took
-//    down; the tool reads its standard input as empty;
-//  - a program git itself starts and leaves running (a hook's background
-//    job here; git's credential cache daemon in real use) is never handed
-//    the lock: the next writer runs at once;
-//  - a command whose lock descriptor is not the lock file (a number left in
-//    the environment) is refused while another command holds the lock.
+// killed keeps the store locked until it ends, and nothing else gets it.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -85,13 +70,10 @@ suite(async () => {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // forge killed with SIGKILL while its deploy's upload tool runs. The tool is
-  // started by real npm, as for a real host: npm's npx, then the shell npm
-  // runs the package's command with, then node; a local package stands in for
-  // the host's tool (no network), and holds its upload until told to go.
-  // While it runs no other writer may take the store: a later unshare waits
-  // for it, deploys last, and the page it took down is not served again (an
-  // upload finishing after the unshare's would have put it back).
+  // The tool is started by real npm, as for a real host: npm's npx, then the
+  // shell npm runs the package's command with, then node; a local package
+  // stands in for the host's tool (no network). An upload finishing after the
+  // unshare's would have put the page it took down back.
   // good test: it caught an upload that outlived its command without the lock, so an unshared page could come back (December 2026).
   await check("lock: a deploy's upload tool, started by real npm, still running after its forge was killed keeps the store locked; a later unshare waits for it and deploys last, so the page it took down is not served again", async () => {
     const realNpx = spawnSync("sh", ["-c", "command -v npx"], { encoding: "utf8" }).stdout.trim();

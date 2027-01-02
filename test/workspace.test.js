@@ -1,4 +1,3 @@
-// Runnable test: node test/workspace.test.js
 // The loader stops loudly on a missing or invalid store file, naming the
 // problem, and never falls back to a default. Driven through bin/forge (the
 // real path every command takes) and checked for which problem it names.

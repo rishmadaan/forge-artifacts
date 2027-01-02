@@ -1,4 +1,3 @@
-// Runnable test: node test/docs.test.js
 // The documents a stranger or an agent starts from say what they must: the
 // README (install, store, hosts tested honestly, forgee, limits, platforms),
 // SETUP.md (every step an agent walks a person through), the skill and the

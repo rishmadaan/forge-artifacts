@@ -1,4 +1,3 @@
-// Runnable test: node test/outcome-rules.test.js
 // Outcome rules: what a command reports comes from one outcome record (saved,
 // site, local), each fact read from durable state, never from which call threw.
 // Through the real launch command, against a fake link site (test/fakehost.js)

@@ -1,4 +1,3 @@
-// Runnable test: node test/dry-run.test.js
 // With FORGE_DEPLOY=0 nothing is uploaded and the link site is never read, so
 // no result line may say what the link site shows: no public: line (it means
 // "confirmed live") and no "now returns not found". Each result says it was a
