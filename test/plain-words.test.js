@@ -32,7 +32,7 @@ const pathsOnly = (text) => assert.ok(text.includes(GUIDE) && !text.split(GUIDE)
       const e = { env: { FORGE_INVOKED_AS: name } };
       const r = run(none, [], e);
       assert.deepStrictEqual([r.status, r.err], [0, ""], r.all);
-      assert.ok(lines(r.out).length <= 12 && lines(r.out).every((l) => l.length <= 95 || l.includes(GUIDE)), "one short screen:\n" + r.out);
+      assert.ok(lines(r.out).length <= 12 && lines(r.out).every((l) => l.length <= 80 || l.includes(GUIDE)), "one short screen, in an 80-column window:\n" + r.out);
       pathsOnly(r.out);
       assert.ok(fs.existsSync(GUIDE) && fs.readFileSync(GUIDE, "utf8").includes("\n## 5. Pick a host"), "the guide and its step 5 exist");
       const shown = [...r.out.matchAll(/^ {2}(\S+) (\S+)/gm)];
@@ -61,14 +61,16 @@ const pathsOnly = (text) => assert.ok(text.includes(GUIDE) && !text.split(GUIDE)
   await check("publish and open say under a private: line that is a file address that it is not a link to send; a store served at an address does not", () => {
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
-    // No browser is started: the opener's own failure is enough, the lines come first.
-    const shut = { env: { PATH: path.dirname(process.execPath), WSL_DISTRO_NAME: "", FORGE_TEST_PROC: tmp("noproc") } };
+    // No browser can start: PATH holds one empty folder, so there is no opener to find (and WSL is hidden).
+    const shut = { env: { PATH: tmp("nopath"), WSL_DISTRO_NAME: "", FORGE_TEST_PROC: tmp("noproc") } };
     const store = fresh();
     const served = makeStore(CONFIG);
     for (const s of [store, served]) {
       const p = run(s, ["publish", "plan.html"], { cwd: src.dir });
       assert.strictEqual(p.status, 0, p.all);
-      for (const r of process.platform === "linux" ? [p, run(s, ["open", "plan"], shut)] : [p]) {
+      const o = process.platform === "linux" ? run(s, ["open", "plan"], shut) : null;
+      if (o) assert.ok(o.status === 1 && o.err.includes("could not open a browser (xdg-open: ENOENT)"), "no opener was found: " + o.all);
+      for (const r of o ? [p, o] : [p]) {
         const l = lines(r.out);
         const at = l.findIndex((x) => x.startsWith("private: "));
         assert.ok(at >= 0, r.all);
@@ -112,6 +114,7 @@ const pathsOnly = (text) => assert.ok(text.includes(GUIDE) && !text.split(GUIDE)
       const r = run(store, a);
       assert.strictEqual(r.status, 1, r.all);
       assert.ok(!r.err.includes("--token-name"), r.err);
+      assert.ok(r.err.includes("Use a new, empty project: an upload replaces what the project serves."), "the ready-made host line comes with the warning: " + r.err);
       said.push(r.err);
     }
     for (const t of said) {

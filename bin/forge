@@ -133,7 +133,7 @@ function shortHelp() {
     ["publish <file.html>", "save a page privately, or a new version of it"],
     ["open <name>", "open a saved page in your browser"],
     ["list", "every page you have saved"],
-    ["share <name>", "put its newest version on your link site and print the link"],
+    ["share <name>", "put its newest version online and print its link"],
     ["unshare <name>", "take it off again"],
   ];
   return [
@@ -471,7 +471,7 @@ function needHost(ws, cmd) {
 function noHost(cmd) {
   die("refusing: this store has no host yet, so there is no link site to " + (cmd === "deploy" ? "deploy to" : cmd + " on") + "; nothing was changed. Private pages need none.\n" +
     "To share pages, set the host first: " + CMD + " host <cloudflare-pages|vercel|netlify> --project <p> [--account <id>] --url <https://...>\n" +
-    "How to make the host's project and token: " + HOST_GUIDE + ".");
+    "Use a new, empty project: an upload replaces what the project serves. How to make it and its token: " + HOST_GUIDE + ".");
 }
 
 // The safety rules every write follows (the lock is already held): refuse hand
