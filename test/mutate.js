@@ -60,6 +60,15 @@ const MUTANTS = [
     expect: /lock: a git still running inside a commit after its forge was killed keeps the store locked/,
   },
   {
+    id: "git-output-whole",
+    what: "git's answers are read through Node's default 1 MiB buffer again, so once the page list passes it every save ends NOT FINISHED",
+    file: "lib/git.js",
+    find: 'encoding: "utf8", maxBuffer: Infinity, stdio:',
+    replace: 'encoding: "utf8", stdio:',
+    test: "outcome-rules.test.js",
+    expect: /a store whose page list is over 1 MiB: publish, share, rename and unshare finish with exit 0/,
+  },
+  {
     id: "lock-to-deploy",
     what: "the deploy's upload tool no longer gets the store lock as its standard input, so a tool that runs on after forge was killed uploads unlocked",
     file: "lib/deploy.js",
@@ -3669,9 +3678,9 @@ const MUTANTS = [
   {
     id: "windows-case-scan-buffer",
     what: "Windows: the loader reads git's file list through the default 1 MiB buffer again, so a big store is refused as if git could not list it",
-    file: "lib/workspace.js",
-    find: 'git.git(root, ["ls-files", "-z"], { maxBuffer: Infinity });',
-    replace: 'git.git(root, ["ls-files", "-z"]);',
+    file: "lib/git.js",
+    find: 'encoding: "utf8", maxBuffer: Infinity, stdio:',
+    replace: 'encoding: "utf8", stdio:',
     os: "win32",
     test: "windows.test.js",
     expect: /the loader reads a file list over 1 MiB to its end/,

@@ -196,6 +196,30 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.strictEqual(host.marker(store).tree, git(store, ["rev-parse", "HEAD:public"]));
   });
 
+  await check("a store whose page list is over 1 MiB: publish, share, rename and unshare finish with exit 0 and their normal result lines", () => {
+    const store = host.store();
+    const src = makeSrc();
+    src.page("plan.html", "Plan", "p");
+    src.page("other.html", "Other", "o");
+    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+    // Share records are the one list a real store grows with no file behind each entry.
+    const m = manifest(store);
+    for (let i = 0; i < 4000; i++) m.deliverables.plan.shared.push({ date: "2026-01-01", note: "sent to a reader, number " + i + " " + "x".repeat(200), latestAtShare: 1 });
+    fs.writeFileSync(path.join(store, "manifest.json"), JSON.stringify(m, null, 2) + "\n");
+    git(store, ["commit", "-qam", "a long history"]);
+    assert.ok(Number(git(store, ["cat-file", "-s", "HEAD:manifest.json"])) > 1024 * 1024, "the committed page list is over 1 MiB");
+    for (const [args, line] of [
+      [["publish", "other.html"], /^published other v1 \(private\)\nprivate: /],
+      [["share", "other"], /^shared other \(latest v1\)\npublic: .*\nprivate: /],
+      [["rename", "other", "another"], /^renamed other to another\nprivate: .*\npublic: /],
+      [["unshare", "another"], /^taken down: another \(whole document\); .* now returns not found\nprivate: /],
+    ]) {
+      const r = run(store, args, { cwd: src.dir, env: H });
+      assert.strictEqual(r.status, 0, args[0] + " (the first lines): " + r.all.slice(0, 600));
+      assert.match(r.out, line, args[0]);
+    }
+  });
+
   await check("words: hand-edit refusal names forge recover --set-aside and the README section; derived-name refusal says SHARED; share's done line; UTC times", () => {
     const store = host.store();
     const a = makeSrc();
