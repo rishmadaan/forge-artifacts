@@ -8,8 +8,8 @@
 //   lacks its token or a required flag. It copies the folder it is asked to
 //   deploy into <root>/<project>/site, replacing what was there (as a host
 //   deployment does), notes which CLI uploaded in <root>/<project>/cli, and
-//   appends one JSON line per upload to <root>/<project>/uploads.log, and one
-//   per call (before any failure) to <root>/<project>/attempts.log.
+//   appends one JSON line per upload to <root>/<project>/uploads.log (cwd and
+//   beside: the folder the tool ran in, and what it found there), and one per call (before any failure) to <root>/<project>/attempts.log.
 // - A small HTTP server (its own process, so a test blocked in spawnSync does
 //   not block it) serves <root>/<project>/site at http://127.0.0.1:<port>/<project>,
 //   with the response headers that host's own header file asks for: _headers
@@ -85,7 +85,7 @@ if (mode === "stale") {
 }
 const mf = path.join(dir, "_forge", "revision.json");
 fs.writeFileSync(path.join(home, "cli"), cli);
-fs.appendFileSync(path.join(home, "uploads.log"), JSON.stringify({ cli, args: a.slice(2), files, marker: fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, "utf8")) : null }) + "\\n");
+fs.appendFileSync(path.join(home, "uploads.log"), JSON.stringify({ cli, args: a.slice(2), dir, cwd: process.cwd(), beside: fs.readdirSync("."), files, marker: fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, "utf8")) : null }) + "\\n");
 console.error("fake host: uploaded " + files.length + " files to " + project);
 if (mode === "fail-after") { console.error("fake host: upload reported failure after sending"); process.exit(1); }
 `;

@@ -102,7 +102,9 @@ publish elsewhere meanwhile.
    the take-down. When `forge share`
    held that version back (`kept private:`), run this with 0.3.0 or newer: an
    older Forge says it is already done and records nothing, so a later
-   `--all-versions` could put the version up.
+   `--all-versions` could put the version up. When a `note:` line names another
+   page that still links to it, or has the same title or sub-page, tell the
+   owner, with what the line says to do.
 5. **Rename:** `forge rename <old> <new>` changes only the page's name; its
    links, versions and visibility stay the same, so it needs no owner ask, for a
    private or a shared page (no new version goes public). Tell the owner the old
@@ -122,16 +124,20 @@ reads before sending.
 
 **Running it safely:**
 - Give every `forge` command a timeout of at least 10 minutes, and never stop it
-  mid-run: a deploy can take minutes.
+  mid-run: a deploy can take minutes. If one was stopped anyway, never say it
+  was cancelled: its change may already be saved, or still finish in the
+  background, and a share may be public or become so. Run `forge recover`,
+  which waits for what still runs, and do the steps it names.
 - `forge` writes to the store outside this folder and uses the network. In a
   sandboxed session, ask to run it outside the sandbox.
 - Never edit the store or run git in it. On a refusal about the store (hand
   edits, `STOP`, `NOT FINISHED`, `NOT KNOWN`), quote the message to the owner,
   then say in plain words what it means for the page: whether it was saved,
   and whether the public link shows it. The exceptions the messages
-  themselves name: `forge recover` after an interrupted command (it says
-  whether the change was saved and removes forge's own temporary copies), then
-  the step it names (`forge deploy`, or the same command again); `forge sync`,
+  themselves name: `forge recover` after an interrupted command (it removes
+  forge's own temporary copies and lists the last changes saved), then the
+  steps it names, or the same command again if it is not
+  in that list with the time you ran it and the owner still wants it; `forge sync`,
   `forge list` and `forge deploy` when a message names them as the next step.
   One more the message names: when forge refuses because this copy has
   commits its remote lacks (a `config.json` change the owner committed by

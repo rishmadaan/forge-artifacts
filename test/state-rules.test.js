@@ -232,8 +232,8 @@ suite(async () => {
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);
       // Killed after the push: the change is on the remote, so recover says so.
-      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: \S.*\); run forge deploy to finish/
-        : step === "after-commit" ? /its change \(commit [0-9a-f]{12}: \S.*\) was not saved; run the interrupted command again/ : /nothing was committed in it, so nothing was saved; run the interrupted command again/, step);
+      assert.match(r.out, step === "pushed" ? /its change was saved \(commit [0-9a-f]{12}: \S.*\)\n(.|\n)*Finish with: forge sync, then forge deploy\./
+        : step === "after-commit" ? /its change was not saved \(commit [0-9a-f]{12}: \S.*\)\n(.|\n)*If yours is not there and you still want it, run it again\./ : /from an interrupted forge command\n(.|\n)*If yours is not there and you still want it, run it again\./, step);
       assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
       assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
       const again = run(a, args, { cwd: src.dir, env: H });
@@ -262,7 +262,7 @@ suite(async () => {
     fs.writeFileSync(path.join(store, "manifest.json"), '{"torn');
     const r = run(store, ["recover"], { env: H });
     assert.strictEqual(r.status, 1, r.all);
-    assert.match(r.err, /never discards hand edits(.|\n)* M manifest\.json/);
+    assert.match(r.err, / M manifest\.json(.|\n)*never discards hand edits/);
     assert.strictEqual(fs.readFileSync(path.join(store, "manifest.json"), "utf8"), '{"torn');
   });
 

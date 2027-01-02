@@ -53,7 +53,7 @@ suite(async () => {
     await p.finish();
     const rec = run(a, ["recover"], { env: H });
     assert.strictEqual(rec.status, 0, rec.all);
-    assert.match(rec.out, /the change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\); run forge deploy to finish/);
+    assert.match(rec.out, /its change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)\n(.|\n)*Finish with: forge sync, then forge deploy\./);
     assert.deepStrictEqual(worktrees(a), []);
     const again = run(a, ["unshare", "plan"], { env: H });
     assert.strictEqual(again.status, 0, again.all);
@@ -161,6 +161,28 @@ suite(async () => {
     assert.strictEqual(r.status, 0, r.all);
     assert.strictEqual(host.uploads(store).length, 1);
     assert.strictEqual(host.marker(store).tree, git(store, ["rev-parse", "HEAD:public"]));
+  });
+
+  await check("a store whose page list is over 1 MiB: publish, share, rename and unshare finish with exit 0 and their normal result lines", () => {
+    const store = host.store();
+    const src = makeSrc("other");
+    publishPage(store, "plan", { env: H });
+    // Share records are the one list a real store grows with no file behind each entry.
+    const m = manifest(store);
+    for (let i = 0; i < 4000; i++) m.deliverables.plan.shared.push({ date: "2026-01-01", note: "sent to a reader, number " + i + " " + "x".repeat(200), latestAtShare: 1 });
+    fs.writeFileSync(path.join(store, "manifest.json"), JSON.stringify(m, null, 2) + "\n");
+    git(store, ["commit", "-qam", "a long history"]);
+    assert.ok(Number(git(store, ["cat-file", "-s", "HEAD:manifest.json"])) > 1024 * 1024, "the committed page list is over 1 MiB");
+    for (const [args, line] of [
+      [["publish", "other.html"], /^published other v1 \(private\)\nprivate: /],
+      [["share", "other"], /^shared other \(latest v1\)\npublic: .*\nprivate: /],
+      [["rename", "other", "another"], /^renamed other to another\nprivate: .*\npublic: /],
+      [["unshare", "another"], /^taken down: another \(whole document\); .* now returns not found\nprivate: /],
+    ]) {
+      const r = run(store, args, { cwd: src.dir, env: H });
+      assert.strictEqual(r.status, 0, args[0] + " (the first lines): " + r.all.slice(0, 600));
+      assert.match(r.out, line, args[0]);
+    }
   });
 
   await check("words: derived-name refusal says SHARED and names both files, and the new-page command it prints makes a private page, the shared one untouched; share's done line; UTC times", () => {

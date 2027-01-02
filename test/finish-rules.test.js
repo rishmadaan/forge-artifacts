@@ -296,6 +296,23 @@ suite(async () => {
     assert.strictEqual(git(a, ["rev-parse", "HEAD"]), up);
   });
 
+  await check("forge recover names what each interrupted command was (the commit's subject), and gives no verdict on one that committed nothing", async () => {
+    const { a } = twoMachines();
+    publishPage(a, "plan", { share: true });
+    const p = await pausedAt("pushed", a, ["unshare", "plan"]);
+    process.kill(p.holder(), "SIGKILL");
+    await p.finish();
+    const rec = run(a, ["recover"]);
+    assert.strictEqual(rec.status, 0, rec.all);
+    assert.match(rec.out, /its change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)/);
+    const q = await pausedAt("before", a, ["publish", "other.html"], { cwd: makeSrc("other").dir });
+    process.kill(q.holder(), "SIGKILL");
+    await q.finish();
+    const rec2 = run(a, ["recover"]);
+    assert.strictEqual(rec2.status, 0, rec2.all);
+    assert.match(rec2.out, /^removed a temporary copy of the store from an interrupted forge command\nthe last changes saved in the store, newest first \(it is now \S+ \S+ UTC\):\n  \S+ \S+ UTC  unshare: plan \(whole document\)\n/, "no word on whether it was saved, only what the store holds");
+  });
+
   await check("covering: a push the remote refuses (a hook), read back as not taken, stays exit 1 with nothing changed", () => {
     const { a, bare } = twoMachines();
     fs.writeFileSync(path.join(bare, "hooks", "pre-receive"), "#!/bin/sh\necho 'rejected by policy' >&2\nexit 1\n", { mode: 0o755 });

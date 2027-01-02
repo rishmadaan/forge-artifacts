@@ -86,7 +86,7 @@ suite(async () => {
     assert.strictEqual(git(store, ["log", "--format=%s", head + "..HEAD"]), "publish: bravo v1 (private)");
     const r = run(store, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
+    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change was not saved \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\)/m, r.all);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
@@ -411,6 +411,19 @@ suite(async () => {
     assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "pushed");
     r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 0, r.all);
+    // The same store with a config.json that does not load, mended on another machine: recover's own line.
+    const good = fs.readFileSync(path.join(store, "config.json"), "utf8");
+    const other = path.join(tmp("mended"), "store");
+    const commit = (dir, text) => { fs.writeFileSync(path.join(dir, "config.json"), text); git(dir, ["commit", "-qam", "store setting"]); git(dir, ["push", "-q"]); };
+    commit(store, "{ not json");
+    git(path.dirname(other), ["clone", "-q", bare, other]);
+    commit(other, good);
+    r = run(store, ["recover"]);
+    const pull = /^ {2}(git -C .* pull --ff-only)$/m.exec(r.err);
+    assert.ok(r.status === 1 && pull && r.err.includes("recover again (in PowerShell):"), r.all);
+    const x = ps(pull[1], store);
+    assert.strictEqual(x.status, 0, pull[1] + "\n" + x.all);
+    assert.strictEqual(run(store, ["recover"]).status, 0);
   });
 
   await check("the line recover --set-aside prints to bring hand edits back runs as printed in the store, in PowerShell 5.1 and in Git Bash", () => {

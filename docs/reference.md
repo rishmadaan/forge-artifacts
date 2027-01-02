@@ -19,8 +19,8 @@ short version; `SETUP.md` is the setup guide.
 | `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
 | `forge deploy` | Make the link site show the store's remote head (this copy's head when there is no remote): check that commit, upload its `public/` with the marker, and read the marker back. Uploads nothing when the link site already shows it. Never reads this machine's working folder. The way to finish after `NOT FINISHED`. |
 | `forge sync` | Fast-forward this machine's copy of the store from its remote, refusing hand edits in it, saved changes the remote lacks, or a file git does not track at a path the update would write (it names the paths and changes nothing), then run the check. Other tools call this before reading the store. |
-| `forge recover [--set-aside]` | After an interrupted command. For each temporary copy of the store (a git worktree in the OS temp folder) an interrupted command left, it says what that command was (its commit and the commit's subject, for example `unshare: plan (whole document)`) and whether its change was saved (its commit is on the store's remote: `the change was saved (commit X: <subject>); run forge deploy to finish`) or not (`nothing was committed in it, so nothing was saved; run the interrupted command again`), then removes it. It also removes this store's temporary folders that a failed cleanup left behind. When the remote cannot be read, it keeps that copy and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. A copy of the store left half-updated by an interrupted fast-forward, and hand edits, are reported and never touched (exit 1). With `--set-aside`, only when the owner asks, it keeps them instead and clears the copy (see "Setting changes aside" below). Runs even when the store no longer loads. |
-| `forge import <old-site-dir> <old-manifest.json> --source-root <dir>` | Fill an empty store from a site already published in this layout: a folder holding the published `public/` files (pages at `d/<slug>/`, frozen versions at `d/<slug>/vN/`) and the manifest that lists them, whose page sources are paths relative to one folder (`--source-root`). Every page comes in as shared, with its links unchanged; `public/` comes out byte-identical to the old folder. A one-time move, for example from another copy of Forge; it refuses a store that already has pages. An imported page has no recorded source hashes, so its next republish is compared on the page as Forge stamps it: an unchanged source makes one new version only when that differs from the imported page (for example after an engine update changed what Forge adds to pages); after that an unchanged republish is a no-op. |
+| `forge recover [--set-aside]` | After an interrupted command. Removes each temporary copy of the store (a git worktree in the OS temp folder) such a command left, and this store's temporary folders a failed cleanup left. When a copy holds a commit, it asks the store's remote whether it has that commit, and says so (`its change was saved (commit X: <subject>)`, or `was not saved`); a copy without one proves nothing, so it says nothing of it. Then it lists the last three changes saved in the store, with their times, and the steps that finish them: `forge sync` when this machine's copy lacks some, `forge deploy` when a host is set. If your command is not in the list with the time you ran it, and you still want it, run it again. When the remote cannot be reached, it keeps the copies that hold a commit and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. These come before any step, and are reported, never touched (exit 1): a copy of the store left half-updated by an interrupted fast-forward, hand edits, commits the remote lacks, or a store that does not load (a `config.json` that cannot be read, say). With `--set-aside`, only when the owner asks, it keeps them instead, clears the copy (see "Setting changes aside" below), and ends with the same list and steps. Runs even when the store no longer loads. |
+| `forge import <old-site-dir> <old-manifest.json> --source-root <dir>` | Fill an empty store from a site already published in this layout: a folder holding the published `public/` files (pages at `d/<slug>/`, frozen versions at `d/<slug>/vN/`) and the manifest that lists them, whose page sources are paths relative to one folder (`--source-root`). Every page comes in as shared, with its links unchanged; `public/` holds every file of the old folder, byte for byte. macOS's `.DS_Store` files are left out, and a folder holding any other name that starts with a dot (`.env`, `.git`) is refused, naming it, since everything imported goes on the link site; `.well-known` may stay. A one-time move, for example from another copy of Forge; it refuses a store that already has pages. An imported page has no recorded source hashes, so its next republish is compared on the page as Forge stamps it: an unchanged source makes one new version only when that differs from the imported page (for example after an engine update changed what Forge adds to pages); after that an unchanged republish is a no-op. |
 | `forge host <kind> --project <p> [--account <id>] --url <https://...> [--token-name <NAME>] [--replace]` | Set the link site's host (`cloudflare-pages`, `vercel` or `netlify`), so pages can be shared. It deploys the link site and reads it back (exit 3 when not proven); a host already set needs `--replace` (see [forge host](#forge-host) below for its rules). |
 | `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty, and a word that starts with a dash (for such a folder, put `./` in front of it). |
 | `forge store [<path>]` | Print the store in use and where that came from (`FORGE_WORKSPACE`, the setting file, or the default). With a path: use that store from now on (recorded in your setting file); the folder must hold a store. |
@@ -73,7 +73,8 @@ has no icon until it is published again (even unchanged, which makes one new
 version; see `forge import` above). The
 history pages, the master index, the 404 page and the placeholder are rebuilt
 by every publish that makes a new version, and by `forge share`,
-`forge unshare`, `forge rename` and `forge regenerate`. The 404 page and the
+`forge unshare`, `forge rename` and `forge regenerate` (a take-down leaves the
+404 page and the placeholder alone). The 404 page and the
 placeholder are stamped once: a later change of `brand.iconFile` does not
 replace the icon already on them. A new store's 404 page and placeholder get
 the icon from its first publish; on a store updated from a Forge without
@@ -432,11 +433,26 @@ changes Forge itself and has its own codes, in its row of the command table.
    finishes work a failed deploy left pending.
 9. Print the result from the outcome record (above).
 
-If a command is killed partway (a timeout, a closed terminal), this machine's
-copy is untouched; a temporary worktree may be left in the OS temp folder.
-`forge recover` says whether the change was saved, removes the worktree, and
-names the next step (`forge deploy`, or the same command again). Follow it:
-run the same command again only when `forge recover` says the change was not saved.
+If a command is stopped partway (a timeout, a closed terminal, Ctrl-C), a
+temporary worktree may be left in the OS temp folder. What else a stop leaves
+depends on when it came:
+- **Before the push,** nothing was changed, and it stays so.
+- **During or after the push,** the change is saved, or may be, and a git or
+  upload tool already running may finish its step. The upload and its read-back
+  come after the push and take most of a command's time, so a share stopped
+  there may be public already, or become so.
+
+On macOS and Linux a second process does the writing. A stop signal sent to the
+process you started (SIGTERM, SIGINT or SIGHUP) is passed on to it, and the
+first ends once the second has. SIGKILL (`kill -9`) cannot be passed on: the
+second process runs on and may finish the whole command.
+
+So never say a stopped command was cancelled: run `forge recover`. It waits for
+what is still running (exit 75: it still is; run it again).
+It removes the worktree, lists the last changes saved in the store, and names
+the steps that finish them. Follow it: run the same command again only when it
+is still wanted and the list `forge recover` ends with does not show it with
+the time you ran it. An older line for the same page is not yours.
 After a saved change another machine may have published since, and repeating a
 publish of the older file would save it over theirs. No message asks anyone to
 edit the store or run git in it.
@@ -512,7 +528,9 @@ silent one.
 ## Deploys and the live marker
 
 A deploy uploads an export of a pushed commit's `public/` (a temporary
-worktree of that commit), never the working folder, plus one extra file,
+worktree of that commit), never the working folder. The host's tool runs in a
+folder forge makes for that upload, never the one you ran forge from, so
+nothing of the project you are in reaches the host. The export carries one extra file,
 `/_forge/revision.json`: `{ "commit", "tree", "site", "time" }`, where `tree` is the git
 tree hash of `public/` at that commit and `site` a hash of the host setting it
 was uploaded for (kind, project, account id, address; a hash, because the
@@ -672,8 +690,9 @@ error, retry once.
   the plan") is not a yes: ask. On yes, add --live. On no, or if you cannot ask, keep it private with --name
   '<new-name>' and say a new private page was made. For a tool with its own
   controls, the owner's click on an "update the public page" control is that yes.
-- `forge recover` says whether an interrupted change was saved, removes
-  leftover temporary copies, and reports a half-updated copy or hand edits;
+- `forge recover` removes the temporary copies of an interrupted command, lists
+  the last changes saved in the store, and names the steps that finish them, or
+  reports a half-updated copy or hand edits;
   it never puts files back or discards anything. `forge recover --set-aside`
   runs only when the owner asks (see "Setting changes aside").
 
@@ -707,8 +726,9 @@ error, retry once.
   (retyped, reformatted, a screenshot). Versions recorded before source hashes
   existed (every imported version) are covered only by their stored page
   bytes: a copy of such a page's original source file is not detected. What the check
-  guarantees is that nothing on the link site references a private page and no
-  private page is uploaded as it is.
+  guarantees is that nothing on the link site references a private page, but for
+  files that were public already when that page was taken down (below), and that
+  no private page is uploaded as it is.
 
 ## Taking something down
 
@@ -721,6 +741,22 @@ error, retry once.
 - `forge publish --live` replaces only the newest version: a mistake in a
   version that was public stays public at that version's own link until you
   take it down. The output lists them (`still public:`).
+- Another shared page does not stop a take-down because it links to the page,
+  has the same title or holds the same sub-page, in any version. The output
+  names each page that still links to it or holds the same sub-page, or has its
+  title in an old version, and says how to take it down too. From then on the
+  privacy check lets those files through for the page taken down, each where it
+  is and as it is (`alreadyPublic` in `workspace-template/schema.md`). Any
+  public file that is new or changed and names the page is refused as always:
+  so a page that holds such a link or sub-page cannot be updated until it is out.
+  Update every machine that uses the store: an older Forge refuses each
+  write that would leave those files public, and names them.
+  Two things still refuse: a link to the page in another shared page's own title,
+  or in the store's index tag (`brand.indexTagHtml` in `config.json`), since the
+  master index would show it again. Give that page another title and publish it, or
+  take the link out of `config.json`; then take the page down. A link in the
+  store's footer (`brand.historyFooterHtml`) lets the take-down through, and refuses
+  later shares and updates until it is out.
 - Nothing is deleted: the page moves to `private/`, and the store's git history
   keeps every byte. Anyone who already opened or saved the page keeps their copy.
 - **On Cloudflare Pages a page taken down can stay open for up to a week.** When
