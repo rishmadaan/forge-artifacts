@@ -93,6 +93,20 @@ suite(async () => {
     assert.match(fs.readFileSync(path.join(store, "public", "d", slug, "index.html"), "utf8"), /B-TEXT/);
   });
 
+  await check("the same for a PRIVATE page: the printed replace command, without --live, works as printed", () => {
+    const store = makeStore();
+    publishPage(store, "plan");
+    const b = makeSrc();
+    b.page("plan.html", "Plan B", "B-TEXT");
+    const r = run(store, ["publish", "plan.html"], { cwd: b.dir });
+    assert.strictEqual(r.status, 1, r.all);
+    const cmd = (r.err.match(/^ {2}(forge publish .* --name 'plan')$/m) || [])[1];
+    assert.strictEqual(cmd, "forge publish 'plan.html' --name 'plan'", r.err);
+    const y = runPrinted(store, cmd, b.dir);
+    assert.match(y.out, /^published plan v2 \(private\)$/m, y.all);
+    assert.match(fs.readFileSync(path.join(store, "private", "d", manifest(store).deliverables.plan.slug, "index.html"), "utf8"), /B-TEXT/);
+  });
+
   await check("after exit 4 another machine publishes v3; following the printed next step never makes a v4 with the stale content", () => {
     const { a, b, bare } = twoMachines();
     const sa = makeSrc();
