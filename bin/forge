@@ -394,7 +394,7 @@ function ensureLive(root, opts = {}) {
           return out({ site: "unknown", uploaded, why: "its marker could not be read (" + live.error + "), so nothing was uploaded" });
         }
       }
-      const wt = git.addWorktree(root, target, true);
+      const wt = git.addWorktree(root, target);
       let sent;
       try {
         const wws = workspace.load(wt);
@@ -906,56 +906,69 @@ function cmdSync(root) {
   console.log("store in sync with its remote at " + short(git.head(root)));
 }
 
+// The last changes saved in the store, and the steps that finish them: sync when
+// this copy lacks some (forge list reads this copy), deploy when there is a
+// link site (it uploads nothing to one that is level).
+function savedAndLeft(root, storeHead) {
+  const log = git.must(root, ["log", "-3", "--format=%ct %s", storeHead], "listing the last changes").split("\n").map((l) => /^(\d+) (.*)$/.exec(l));
+  const behind = git.head(root) !== storeHead && git.contains(root, "HEAD", storeHead);
+  let host = false;
+  try { host = !!configAt(root, storeHead).host; } catch { /* a config.json that cannot be read names none */ }
+  const steps = [...(behind ? [CMD + " sync"] : []), ...(host ? [CMD + " deploy"] : [])];
+  return [
+    "the last changes saved in the store:",
+    ...log.map(([, at, subject]) => "  " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC  " + subject),
+    "If yours is there, it was saved. " + (steps.length ? "Finish with: " + steps.join(", then ") + "." : "Nothing is left to do."),
+    ...(host ? ["If it was a share you meant to stop, run this instead: " + CMD + " unshare <name>."] : []),
+    "If yours is not there, run it again.",
+  ];
+}
+
 // After an interrupted command. forge's changes only ever happen in temporary
-// worktrees, so there is nothing to put back. For each one left behind, say
-// what it was (its commit's subject) and whether its change was saved (its
-// commit is on the store's remote: then finish with forge deploy) or not (run
-// the command again), then remove it. One made to update the link site comes
-// after the save: finish with forge deploy. With a remote, this copy may not
-// have caught up, and forge list reads this copy: so forge sync comes first. A worktree whose commit cannot be
-// checked (the remote is unreachable) is kept, so a later recover can answer.
-// Folders of this store's worktrees that git no longer lists (a cleanup that
-// failed) are removed too. Then report, never touch, a half-updated copy or
-// hand edits; with --set-aside (only when the owner asks) keep every version
-// of them under a named ref instead and clear the copy (git.setAside). Runs
+// worktrees, so there is nothing to put back: each one left behind is removed.
+// What was saved is the store's to say (its remote's head, or its own with no
+// remote), never a leftover's: the push decides, and a command stopped around
+// it leaves a copy with a commit, one without, a stray folder or nothing. So a
+// leftover is called saved or not only when it holds a commit, by asking the
+// store for that commit, and recover always ends with what the store holds and
+// what is left to do (savedAndLeft). With no answer from the remote, a copy
+// that holds a commit is kept, and the exit is 4. A half-updated copy or hand
+// edits are reported, never touched, and come before any other step, which
+// they would stop; with --set-aside (only when the owner asks) every version
+// of them is kept under a named ref and the copy cleared (git.setAside). Runs
 // without the loader, so a store that no longer loads can still be cleaned up.
 function cmdRecover(root, args) {
   const aside = args[0] === "--set-aside";
   if (args.length > (aside ? 1 : 0)) die("usage: " + CMD + " recover [--set-aside]");
   const left = git.leftoverWorktrees(root);
-  const made = (w) => !w.base || w.head !== w.base;
-  const what = (w) => short(w.head) + ": " + git.git(root, ["log", "-1", "--format=%s", w.head]).out;
-  let remoteHead = null;
-  if (left.some(made)) {
-    try {
-      remoteHead = git.base(root);
-    } catch { /* not known: those worktrees are kept */ }
+  let storeHead = null;
+  let offline = null;
+  try {
+    storeHead = git.base(root);
+  } catch (e) {
+    offline = e.err || e.message;
   }
-  const finish = "run " + (git.hasRemote(root) ? CMD + " sync, then " : "") + CMD + " deploy to finish";
-  let kept = 0;
   for (const w of left) {
-    if (made(w) && !remoteHead) {
-      kept++;
-      console.log("kept a temporary copy of the store from an interrupted forge command (commit " + what(w) + "): the store's remote could not be read to find out whether it was saved; run " + CMD + " recover again when online");
+    const made = !w.base || w.head !== w.base;
+    const commit = "commit " + short(w.head) + ": " + git.git(root, ["log", "-1", "--format=%s", w.head]).out;
+    if (made && offline) {
+      console.log("kept a temporary copy of the store from an interrupted forge command (" + commit + ")");
       continue;
     }
-    const said = w.site ? "what the command changed was saved before this, and the link site was being updated; " + finish
-      : !made(w) ? "nothing was committed in it, so nothing was saved; run the interrupted command again"
-      : w.head && git.contains(root, w.head, remoteHead) ? "the change was saved (commit " + what(w) + "); " + finish
-        : "its change (commit " + what(w) + ") was not saved; run the interrupted command again";
-    console.log((git.removeWorktree(root, w.path) ? "removed" : "could not remove") + " a temporary copy of the store from an interrupted forge command: " + said);
+    console.log((git.removeWorktree(root, w.path) ? "removed" : "could not remove") + " a temporary copy of the store from an interrupted forge command" +
+      (!made ? "" : git.contains(root, w.head, storeHead) ? ": its change was saved (" + commit + ")" : ": its change was not saved (" + commit + ")"));
   }
   git.git(root, ["worktree", "prune"]);
   const strays = git.strayFolders(root, left.map((w) => w.path));
   for (const p of strays) {
     try {
       fs.rmSync(p, { recursive: true, force: true });
-      console.log("removed a temporary folder an earlier forge command could not remove (it held nothing that was not saved): " + p);
+      console.log("removed a temporary folder an earlier forge command could not remove: " + p);
     } catch (e) {
-      console.log("could not remove a temporary folder an earlier forge command left (it holds nothing that was not saved): " + p + " (" + (e.code || e.message) + ")");
+      console.log("could not remove a temporary folder an earlier forge command left: " + p + " (" + (e.code || e.message) + ")");
     }
   }
-  if (!left.length && !strays.length) console.log("nothing to remove: no interrupted forge command left a temporary copy. If one was interrupted, its change may be saved all the same. " + EXIT4);
+  if (!left.length && !strays.length) console.log("nothing to remove: no interrupted forge command left a temporary copy");
   if (aside) {
     const r = git.setAside(root);
     if (r.refused) die(r.refused + "\n" + git.STOP);
@@ -971,7 +984,7 @@ function cmdRecover(root, args) {
         "; a developer brings it back with: git stash apply --index " + r.ref);
     } else console.log("nothing to set aside: this machine's copy of the store has no uncommitted changes");
     if (r.left) die("after setting changes aside, this machine's copy still has changes:\n" + indent(r.left) + "\n" + git.STOP);
-    console.log("this machine's copy of the store is clean; next: " + CMD + " sync");
+    console.log("this machine's copy of the store is clean");
   } else {
     if (git.halfUpdated(root)) die(halfUpdatedMessage(root) + "\n" + git.STOP);
     const edits = git.dirty(root);
@@ -979,7 +992,8 @@ function cmdRecover(root, args) {
       die("hand edits in this machine's copy of the store, left as they are (forge never discards hand edits; tell the owner):\n" + indent(edits) + "\n" + CLEARING + " " + git.STOP);
     }
   }
-  if (kept) die("not known whether " + kept + " interrupted change(s) were saved; run " + CMD + " recover again when online", NOT_KNOWN);
+  if (offline) die("not known what was saved: the store's remote could not be read. Run " + CMD + " recover again when online.\n" + indent(offline), NOT_KNOWN);
+  for (const l of savedAndLeft(root, storeHead)) console.log(l);
 }
 
 function cmdList(ws, args) {

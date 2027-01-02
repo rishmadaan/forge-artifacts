@@ -378,7 +378,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(git(a, ["rev-parse", "HEAD"]), up);
   });
 
-  await check("forge recover names what each interrupted command was (the commit's subject), and says when nothing was committed", async () => {
+  await check("forge recover names what each interrupted command was (the commit's subject), and gives no verdict on one that committed nothing", async () => {
     const { a } = twoMachines();
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
@@ -390,7 +390,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     await p.closed;
     const rec = run(a, ["recover"]);
     assert.strictEqual(rec.status, 0, rec.all);
-    assert.match(rec.out, /the change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)/);
+    assert.match(rec.out, /its change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)/);
     src.page("other.html", "Other", "o");
     const q = start(a, ["publish", "other.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before:8000" } });
     await q.waitFor(/forge-test: paused at before/);
@@ -398,7 +398,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     await q.closed;
     const rec2 = run(a, ["recover"]);
     assert.strictEqual(rec2.status, 0, rec2.all);
-    assert.match(rec2.out, /nothing was committed in it/);
+    assert.match(rec2.out, /^removed a temporary copy of the store from an interrupted forge command\nthe last changes saved in the store:\n  \S+ \S+ UTC  unshare: plan \(whole document\)\n/, "no word on whether it was saved, only what the store holds");
   });
 
   await check("covering: a push the remote refuses (a hook), read back as not taken, stays exit 1 with nothing changed", () => {

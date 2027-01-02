@@ -134,9 +134,9 @@ reads before sending.
   edits, `STOP`, `NOT FINISHED`, `NOT KNOWN`), quote the message to the owner,
   then say in plain words what it means for the page: whether it was saved,
   and whether the public link shows it. The exceptions the messages
-  themselves name: `forge recover` after an interrupted command (it says
-  whether the change was saved and removes forge's own temporary copies), then
-  the step it names (`forge deploy`, or the same command again); `forge sync`,
+  themselves name: `forge recover` after an interrupted command (it removes
+  forge's own temporary copies and lists the last changes saved), then the
+  steps it names, or the same command again if it is not in that list; `forge sync`,
   `forge list` and `forge deploy` when a message names them as the next step.
   One more the message names: when forge refuses because this copy has
   commits its remote lacks (a `config.json` change the owner committed by

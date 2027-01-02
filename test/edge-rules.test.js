@@ -307,7 +307,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     const tools = flat(fs.readFileSync(path.join(__dirname, "..", "docs", "reference.md"), "utf8").split("## For a tool built on forge")[1].split("\n## ")[0]);
     const skill = flat(fs.readFileSync(path.join(__dirname, "..", "skills", "publish", "SKILL.md"), "utf8"));
     assert.ok(!/safe either way/.test(readme), "README promises a blind repeat is safe");
-    assert.ok(readme.includes("run the same command again only when `forge recover` says the change was not saved"), "README names when a repeat is safe");
+    assert.ok(readme.includes("run the same command again only when it is not in the list `forge recover` ends with"), "README names when a repeat is safe");
     const raced = "has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down";
     for (const [where, text] of [["README tools section", tools], ["skill", skill]]) {
       assert.ok(!/offer `forge deploy`/.test(text), where + " says exit 3 means deploy");

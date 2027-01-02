@@ -68,7 +68,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     await p.closed;
     const rec = run(a, ["recover"], { env: H });
     assert.strictEqual(rec.status, 0, rec.all);
-    assert.match(rec.out, /the change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\); run forge sync, then forge deploy to finish/);
+    assert.match(rec.out, /its change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)\n(.|\n)*Finish with: forge sync, then forge deploy\./);
     assert.deepStrictEqual(worktrees(a), []);
     const again = run(a, ["unshare", "plan"], { env: H });
     assert.strictEqual(again.status, 0, again.all);

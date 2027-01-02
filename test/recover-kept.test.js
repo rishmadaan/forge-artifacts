@@ -42,7 +42,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     fs.renameSync(away, bare);
     r = run(a, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: plan v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
+    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change was not saved \(commit [0-9a-f]{12}: publish: plan v1 \(private\)\)/m, r.all);
     assert.ok(!fs.existsSync(folder), "removed once checked");
   });
 

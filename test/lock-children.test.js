@@ -85,7 +85,7 @@ async function killForge(a) {
     assert.strictEqual(git(store, ["log", "--format=%s", head + "..HEAD"]), "publish: bravo v1 (private)");
     const r = run(store, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\) was not saved; run the interrupted command again/m, r.all);
+    assert.match(r.out, /^removed a temporary copy of the store from an interrupted forge command: its change was not saved \(commit [0-9a-f]{12}: publish: alpha v1 \(private\)\)/m, r.all);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
