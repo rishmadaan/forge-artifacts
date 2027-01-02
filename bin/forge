@@ -927,10 +927,13 @@ function cmdList(ws, args) {
   for (const x of docs) {
     console.log(x.name + "  (" + x.visibility + ")");
     console.log("  title:   " + x.title);
+    // On a private page no version is public, so only the ones taken down by
+    // name are told apart: a share holds back every other earlier one anyway.
+    const shared = x.visibility === "shared";
     const { open, kept } = core.earlierVersions(ws.manifest.deliverables[x.name]);
-    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" +
-      (x.visibility === "shared" && open.length ? ", also public: " + core.vList(open) : "") +
-      (kept.length ? ", kept off the link site: " + core.vList(kept) + (site.state === "current" ? "" : " (not confirmed: see the link site line)") : ""));
+    const off = shared ? kept : kept.filter((v) => !v.heldByShare);
+    const said = (shared && open.length ? ", also public: " + core.vList(open) : "") + (off.length ? ", kept off the link site: " + core.vList(off) : "");
+    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" + said + (said && site.state !== "current" ? " (not confirmed: see the link site line)" : ""));
     console.log("  private: " + x.privateUrl);
     if (x.publicUrl) console.log("  public:  " + x.publicUrl);
     console.log("  source:  " + x.source);
@@ -1523,7 +1526,7 @@ function main() {
   const [cmd, ...rest] = argv;
   // A token pasted into this slot must not reach perl's argument list (the
   // store lock) or any output: refused before anything else, never repeated.
-  if (cmd !== "host" && rest.some((a) => a === "--token-name" || a.startsWith("--token-name="))) {
+  if (cmd !== "host" && argv.some((a) => a === "--token-name" || a.startsWith("--token-name="))) {
     die("refusing: --token-name belongs to " + CMD + " host only (share and deploy read the name it saved; to change it, run the same " + CMD + " host line with --replace); nothing was changed. " + REVOKE);
   }
   // Help anywhere on the line is a question, never an act: decided here, before

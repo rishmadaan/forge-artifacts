@@ -87,10 +87,11 @@ const { startFakeHost } = require("./fakehost.js");
     assert.ok(bad.status === 1 && bad.err.startsWith("unknown command: nosuch\n"), bad.all);
   });
 
-  await check("a token pasted beside --help is still refused first, with the advice to revoke it, and never printed", () => {
+  await check("a token pasted beside --help, or as the first word, is still refused first, with the advice to revoke it, and never printed", () => {
     const store = makeStore();
     const T = "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe";
     for (const args of [["share", "b", "--token-name", T, "--help"], ["share", "b", "-h", "--token-name=" + T], ["help", "deploy", "--token-name", T],
+      ["--token-name=" + T, "--help"], ["--token-name=" + T], ["--token-name", T],
       ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", T, "--help"], ["host", "--help", "--token-name=" + T], ["host", "netlify", "-h", "--token-name", T]]) {
       const r = run(store, args);
       assert.deepStrictEqual([r.status, r.out], [1, ""], args.join(" ") + ": " + r.all);

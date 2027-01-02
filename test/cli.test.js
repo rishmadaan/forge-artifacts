@@ -226,23 +226,31 @@ function identity(store) {
     for (const arg of ["LOUD.HTML", "short.Htm", "old.html", "album"]) assert.strictEqual(run(store, ["publish", arg], { cwd: src.dir }).status, 0, arg);
   });
 
-  await check("a page saved earlier from a file with another ending keeps working; only a new version of it is refused", () => {
+  await check("a page saved earlier from a file with another ending keeps working, but cannot be published again from that file, even unchanged; the refusal's --name updates it on the same link", () => {
     const store = makeStore();
     const src = makeSrc();
     const file = src.page("plan.html", "Plan", "p1");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
-    // As an older Forge saved it: the source is plan.md.
+    assert.strictEqual(run(store, ["publish", "plan.html", "--name", "plan.md"], { cwd: src.dir }).status, 0);
+    // As an older Forge saved it: the source is plan.md, and so is the page's name.
     fs.renameSync(file, path.join(src.dir, "plan.md"));
     const mf = path.join(store, "manifest.json");
     fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").split("plan.html").join("plan.md"));
     git(store, ["commit", "-qam", "as an older Forge saved it"]);
-    for (const a of [["check"], ["list"], ["share", "plan"], ["rename", "plan", "offer"], ["unshare", "offer"]]) { const r = run(store, a); assert.strictEqual(r.status, 0, a.join(" ") + ": " + r.all); }
+    for (const a of [["check"], ["list"], ["share", "plan.md"], ["rename", "plan.md", "offer"], ["unshare", "offer"]]) { const r = run(store, a); assert.strictEqual(r.status, 0, a.join(" ") + ": " + r.all); }
     const before = identity(store);
-    const r = run(store, ["publish", "plan.md"], { cwd: src.dir });
-    assert.ok(r.status === 1 && r.err.startsWith("refusing: plan.md is not an HTML file"), r.all);
-    assert.deepStrictEqual(identity(store), before);
-    fs.renameSync(path.join(src.dir, "plan.md"), file);
-    assert.match(run(store, ["publish", "plan.html", "--name", "offer"], { cwd: src.dir }).out, /^(unchanged offer|published offer)/);
+    // Named by its page, whatever name was typed.
+    for (const extra of [[], ["--name", "offer"], ["--name", "another"]]) {
+      const r = run(store, ["publish", "plan.md", ...extra], { cwd: src.dir });
+      assert.deepStrictEqual([r.status, r.out], [1, ""], r.all);
+      assert.ok(r.err.startsWith("refusing: plan.md is not an HTML file"), r.err);
+      assert.ok(r.err.endsWith("\nFor Markdown or other text: ask your AI to turn it into an HTML page, then publish that file with --name offer: that updates the page offer and keeps its link.\n"), r.err);
+      assert.deepStrictEqual(identity(store), before);
+    }
+    const slug = manifest(store).deliverables.offer.slug;
+    src.page("plan.html", "Plan", "p2");
+    const r = run(store, ["publish", "plan.html", "--name", "offer"], { cwd: src.dir });
+    assert.match(r.out, /^published offer v2 \(private\)\n/, r.all);
+    assert.deepStrictEqual(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.slug, d.versions.length]), [["offer", slug, 2]], "the same page and link, no second page");
   });
 
   await check("refused: a file over 25 MiB, alone or in a folder; the store is untouched", () => {

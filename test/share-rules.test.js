@@ -232,8 +232,27 @@ const lines = (r) => r.out.trim().split("\n");
     host.mode(p.store, "fail-before");
     assert.strictEqual(run(p.store, ["unshare", "proposal", "--version", "2"], { env: H }).status, 3);
     l = run(p.store, ["list"], { env: H }).out;
-    assert.match(l, /kept off the link site: v1, v2 \(not confirmed: see the link site line\)$/m, "v2 is still served: " + l);
+    assert.match(l, /also public: v3, kept off the link site: v1, v2 \(not confirmed: see the link site line\)$/m, "v2 is still served: " + l);
     host.mode(p.store, null);
+  });
+
+  await check("forge list says 'also public' as a fact only once the link site was confirmed; on a private page it names only versions taken down by name", async () => {
+    const p = await page(host.store(), 2);
+    const latest = () => /^ {2}latest: {2}(.*)$/m.exec(run(p.store, ["list"], { env: H }).out)[1].replace(/ \(\d{4}-\d{2}-\d{2}\)/, "");
+    host.mode(p.store, "fail-before");
+    await fails(3, p.store, "share", "proposal", "--all-versions");
+    assert.strictEqual(latest(), "v2, 2 version(s), also public: v1 (not confirmed: see the link site line)", "v1 never reached the link site");
+    host.mode(p.store, null);
+    await forge(p.store, "deploy");
+    assert.strictEqual(latest(), "v2, 2 version(s), also public: v1");
+    await forge(p.store, "unshare", "proposal");
+    await forge(p.store, "share", "proposal");
+    await p.publish(3, "--live");
+    await forge(p.store, "unshare", "proposal");
+    assert.deepStrictEqual(marks(p.store, p.slug), ["held", "open", "open"]);
+    assert.strictEqual(latest(), "v3, 3 version(s)", "v1, held by share, is not set apart from v2 and v3: none of them is public");
+    await forge(p.store, "unshare", "proposal", "--version", "2");
+    assert.strictEqual(latest(), "v3, 3 version(s), kept off the link site: v2");
   });
 
   await check("with the link site not confirmed, no line says a version is private or public: v1 is held back, and may still be public", async () => {
