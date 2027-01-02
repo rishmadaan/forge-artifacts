@@ -34,9 +34,10 @@ hosting account and gives you a link to send. You set that site up once.
 - **Not yet**, if you only use an AI in a browser tab or a phone app: it cannot
   run Forge. Use that app's own share button. Not sure? Ask it: "Can you run
   commands on my computer?"
-- **To send a link** you also need a hosting account: Cloudflare Pages, Vercel
-  or Netlify. Only Cloudflare is tested on a real account so far, and Vercel's free
-  plan is for personal or non-commercial use only. Saving pages privately needs no account.
+- **To send a link** you also need three things from a host (Cloudflare Pages,
+  Vercel or Netlify): an account, a new, empty project, and a token (a password
+  for Forge). You sign in and make the token; your agent can do most of the rest. Only Cloudflare is tested on
+  a real account so far; Vercel's free plan is for personal or non-commercial use only. Saving pages privately needs none of this.
 
 <p align="center"><img alt="Two screens. Left, a made-up report saved with Forge, as the person you send it to sees it: a question, a short answer and a chart. Right, its history page, listing three versions, each with its own link." src="docs/assets/example-page.png" width="860"></p>
 
@@ -130,7 +131,7 @@ afterwards. Stop when the host is set; if it says "host saved, not proven",
 show me the fix it prints and stop. Share nothing until I ask.
 ```
 
-Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself. Then share a page by its name (`forge list` shows it; the page your agent made is `hello`):
+Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself. Then share a page by its name: `report` if you made the sample yourself, `hello` if your agent did (`forge list` shows every name).
 
 ```text
 $ forge share report
@@ -142,14 +143,13 @@ private: file:///home/you/.forge/public/d/k3Jq9xW2aB7c/index.html
 
 - **Anyone with the `public:` link can open it.** There is no sign-in. The link
   holds 12 random characters, and search engines are told not to list it.
-- **Only the newest version is shared**, unless you add `--all-versions`. A
-  shared page changes only when you publish with `--live`; versions that
-  were public stay public at their own links, and Forge prints the line that takes one down.
+- **The `private:` line is still the file on your computer.** Sharing moved it into your store's `public` folder.
+- **Only the newest version is shared**, unless you add `--all-versions`. To update
+  a shared page, publish it with `--live`: the same link then shows the new version. The old version stays public at its own link, and Forge prints the line that takes it down.
 - **`forge unshare report` takes it down** from your link site.
 - **Forge has no delete.** Saved versions stay in your store and its git
   history, so do not save what you may need to erase completely.
-- **No host yet?** A page that is one file, with no separate images, can go
-  as an email attachment.
+- **No host yet?** A page that is one file, with no separate images, can go as an email attachment.
 
 ## Forge and chat-app artifacts
 
@@ -158,7 +158,7 @@ is who holds the pages and who can make them. Vendors change fast; check yours.
 
 | | Forge | Claude's artifacts (checked November 2026) |
 |---|---|---|
-| Who can publish | Any agent or harness that runs a command, or you | That vendor's apps |
+| Who can publish | Any agent that runs a command, or you | That vendor's apps |
 | Where pages are kept | Plain files in a git repository you own | The vendor's servers |
 | Public links | Your host account, at its address or your own domain (Cloudflare Pages, Vercel, Netlify) | The vendor's domain |
 | Private by default | Yes | Yes |
@@ -222,8 +222,8 @@ can rely on are in [docs/reference.md](docs/reference.md).
 
 macOS, Linux and Windows (in PowerShell, no WSL: [SETUP.md](SETUP.md#on-windows)
 says what differs). Needs Node 22 or newer (with `npx`, which comes with it),
-git, and on macOS and Linux perl (for the store lock). No npm packages are installed: a deploy
-runs the host's official CLI through `npx --yes <cli>@latest`. The steps are
+git, and on macOS and Linux perl (for the store lock). Forge itself needs no npm packages; an upload
+downloads and runs the host's own tool with `npx --yes <cli>@latest`. The steps are
 in [Try Forge](#try-forge); [SETUP.md](SETUP.md) owns the full setup.
 
 `bin/install` links the command into `~/.local/bin` (on Windows, `forge.cmd` and a Git Bash
