@@ -50,6 +50,9 @@ suite(async () => {
     assert.strictEqual(d.visibility, "private");
     assert.deepStrictEqual(d.versions.map((v) => v.n), [1]);
     assert.strictEqual(d.source, core.toSourceKey(file));
+    // The fingerprint: the stamped page with empty export metadata.
+    const stamped = pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(file, "utf8")), null), null);
+    assert.strictEqual(d.versions[0].sha256, require("node:crypto").createHash("sha256").update(stamped).digest("hex"));
     const stable = fs.readFileSync(priv(ws, r.slug, "index.html"), "utf8");
     assert.strictEqual(stable, fs.readFileSync(priv(ws, r.slug, "v1", "index.html"), "utf8"));
     assert.ok(stable.includes("one"));
