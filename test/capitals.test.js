@@ -1,4 +1,3 @@
-// Runnable test: node test/capitals.test.js
 // A file name whose capitals change between two publishes (Logo.png, then
 // logo.png) is committed as it is now spelled. Where a folder ignores case
 // (macOS and Windows, by default) git keeps the spelling it has on record
@@ -12,7 +11,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, manifest, treeState, GIT_ENV } = require("./helpers.js");
+const { check, suite, run, git, tmp, makeSrc, manifest, treeState, GIT_ENV } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 const lib = require("../lib/git.js");
 
@@ -29,7 +28,7 @@ function respell(dir, from, to) {
   fs.renameSync(path.join(dir, from + ".tmp"), path.join(dir, to));
 }
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
@@ -166,7 +165,6 @@ function respell(dir, from, to) {
   });
 
   host.stop();
-  done();
 
   if (process.platform !== "linux" || IGNORES_CASE) return;
   const at = tmp("casefold");
@@ -178,7 +176,4 @@ function respell(dir, from, to) {
   process.stdout.write(r.stdout);
   process.stderr.write(r.stderr);
   if (r.status !== 0) process.exitCode = 1;
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

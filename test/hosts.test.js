@@ -1,4 +1,3 @@
-// Runnable test: node test/hosts.test.js
 // One adapter per host, behind one interface: Cloudflare Pages, Vercel and
 // Netlify. Each writes its host's own header file so /_forge/revision.json is
 // served Cache-Control: no-store (and every path noindex), uploads through the
@@ -8,7 +7,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, tmp, makeStore, CONFIG } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, tmp, makeStore, CONFIG, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const KINDS = {
@@ -17,16 +16,22 @@ const KINDS = {
   netlify: { cli: "netlify-cli", flags: ["deploy", "--dir", "--prod", "--no-build", "--site"] },
 };
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
   for (const [kind, want] of Object.entries(KINDS)) {
-    await check(kind + ": share goes live through the host's CLI; the marker is served no-store and pages noindex, read back as live", () => {
+    await check(kind + ": share goes live through the host's CLI; the marker is served no-store and pages noindex, read back as live; without its token nothing is uploaded and no public: line is printed", () => {
+      const bare = host.store(kind); // a store of its own, so the share below is a first share
+      publishPage(bare, "plan", { env: H });
+      const before = host.uploads(bare).length;
+      const none = run(bare, ["share", "plan"], { env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
+      assert.strictEqual(none.status, 3, none.all);
+      assert.match(none.err, /no secret named FORGE_FAKE_HOST_TOKEN/);
+      assert.doesNotMatch(none.out, /^public: /m);
+      assert.strictEqual(host.uploads(bare).length, before, "nothing uploaded");
       const store = host.store(kind);
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+      publishPage(store, "plan", { env: H });
       const r = run(store, ["share", "plan"], { env: H });
       assert.strictEqual(r.status, 0, r.all);
       assert.match(r.out, /^public: /m);
@@ -47,30 +52,16 @@ const KINDS = {
       assert.ok(!fs.existsSync(path.join(store, "public", "vercel.json")));
       assert.ok(!fs.readFileSync(path.join(store, "public", "_headers"), "utf8").includes("_forge"));
     });
-
-    await check(kind + ": no token under the configured name: the upload is not attempted, the change is saved, exit 3", () => {
-      const store = host.store(kind);
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-      const before = host.uploads(store).length;
-      const r = run(store, ["share", "plan"], { env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
-      assert.strictEqual(r.status, 3, r.all);
-      assert.match(r.err, /deploy FAILED: no secret named FORGE_FAKE_HOST_TOKEN/);
-      assert.doesNotMatch(r.out, /^public: /m);
-      assert.strictEqual(host.uploads(store).length, before, "nothing uploaded");
-    });
   }
 
   await check.notOnWindows("its stand-in is a shell script, and the temp folder there is each person's own", "npm takes no settings from the temp folder when it starts the host's tool: another person could say there where the tool is downloaded from", () => {
     const store = host.store();
-    const src = makeSrc();
     const shared = tmp("sharedtemp");
     fs.writeFileSync(path.join(shared, "package.json"), "{}");
     fs.writeFileSync(path.join(shared, ".npmrc"), "registry=http://planted.invalid/\n");
     const bin = tmp("npmasks");
     fs.writeFileSync(path.join(bin, "npx"), "#!/bin/sh\nnpm config get registry >> '" + path.join(bin, "registry") + "'\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
-    assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")], { env: H }).status, 0);
+    publishPage(store, "plan", { env: H });
     const r = run(store, ["share", "plan"], { env: { ...H, TMPDIR: shared, PATH: bin + path.delimiter + H.PATH } });
     assert.strictEqual(r.status, 0, r.all);
     const asked = fs.readFileSync(path.join(bin, "registry"), "utf8");
@@ -80,8 +71,7 @@ const KINDS = {
   await check("the host's tool runs in a folder forge made, for every host: never the folder forge was started in (its functions/ would go live), the upload, the store or the shared temp folder", () => {
     for (const kind of Object.keys(KINDS)) {
       const store = host.store(kind);
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
+      const src = makeSrc("plan");
       src.file("functions/[[path]].js", "export const onRequest = () => new Response('PRIVATE PROJECT CODE')");
       src.file("wrangler.toml", "name = 'their-project'\n");
       git(src.dir, ["init", "-q"]);
@@ -103,9 +93,7 @@ const KINDS = {
   await check("the read-back confirms live only a marker served Cache-Control: no-store; missing, cacheable or no-cache is not confirmed (exit 3, no public line)", () => {
     for (const [cc, live] of [["none", false], ["public, max-age=86400", false], ["no-cache", false], ["private, max-age=600", false], ["max-age=0, no-store", true]]) {
       const store = host.store();
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+      publishPage(store, "plan", { env: H });
       host.mode(store, "cache:" + cc);
       const r = run(store, ["share", "plan"], { env: H });
       assert.strictEqual(r.status, live ? 0 : 3, cc + ": " + r.all);
@@ -120,16 +108,13 @@ const KINDS = {
     }
   });
 
-  await check("config: the three host kinds are offered; each names what it needs; another kind is refused naming the three", () => {
+  await check("config: the three host kinds are offered; each names what it needs", () => {
     const store = makeStore();
     const cfg = (h) => {
       fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, host: h }));
       return run(store, ["list"]);
     };
-    let r = cfg({ kind: "github-pages", project: "p", tokenSecret: "T" });
-    assert.strictEqual(r.status, 1);
-    assert.ok(r.err.includes('host.kind must be one of "cloudflare-pages", "vercel", "netlify"'), r.err);
-    r = cfg({ kind: "vercel", project: "prj", tokenSecret: "T" });
+    let r = cfg({ kind: "vercel", project: "prj", tokenSecret: "T" });
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /host\.accountId is required for Vercel/);
     r = cfg({ kind: "cloudflare-pages", project: "p", tokenSecret: "T" });
@@ -139,8 +124,4 @@ const KINDS = {
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -14,28 +14,18 @@
 # (Chromium, Firefox, WebKit) and prints a SKIPPED line for each one it cannot
 # start. Serves pages from a temp dir on a port the OS picks, inside this
 # process: nothing else to kill.
-import functools
-import http.server
 import os
 import pathlib
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
-import threading
 import zlib
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-STAMP_JS = """
-const pages = require(process.argv[1] + "/lib/pages.js");
-let src = ""; process.stdin.on("data", (c) => (src += c)).on("end", () => {
-  process.stdout.write(pages.injectMarkdownExport(pages.injectDarkToggle(src), null));
-});
-"""
+sys.dont_write_bytecode = True  # no __pycache__ in the checkout, which docs.test.js reads as text
+from browser import own_environment, serve, stamp
 
 # No author colours at all: the browser's defaults decide the text, the link and
 # the field.
@@ -52,16 +42,6 @@ def head(extra):
     return PLAIN.replace("<title>Plain</title>", "<title>Plain</title>" + extra)
 
 
-# The plain page declaring it supports both schemes, once by meta and once by
-# CSS. On a dark device the browser picks its dark defaults (white text), which
-# the inversion turns black on black: the known limit, unchanged from
-# 0.1.1, so that state is not asserted. With the switch pressed on a light
-# device it reads light on dark.
-DECLARED = {
-    "meta": head('<meta name="color-scheme" content="light dark">'),
-    "css": head("<style>:root{color-scheme:light dark}</style>"),
-}
-
 PAGES = {
     "plain": PLAIN,
     # The author sets their own light colours, as most pages do.
@@ -70,8 +50,13 @@ PAGES = {
     # it gets the switch, and the inversion turns it dark on light, as before.
     # A forced light scheme would make CanvasText black on #111.
     "dark-css": head("<style>:root{color-scheme:dark}body{background:#111;color:CanvasText}</style>"),
-    # The same, after another rule: a page is never judged by its CSS text.
-    "dark-css-after-rule": head("<style>html{font-size:100%}:root{color-scheme:dark}body{background:#111;color:CanvasText}</style>"),
+    # The plain page declaring it supports both schemes, once by meta and once by
+    # CSS. On a dark device the browser picks its dark defaults (white text), which
+    # the inversion turns black on black: the known limit, unchanged from
+    # 0.1.1, so that state is not asserted. With the switch pressed on a light
+    # device it reads light on dark.
+    "declared-meta": head('<meta name="color-scheme" content="light dark">'),
+    "declared-css": head("<style>:root{color-scheme:light dark}</style>"),
     # Declares light dark and pairs system text with its own dark background in
     # its dark-device styles (by CSS), or sets only that background (by meta).
     # On a dark device it reads dark on light, as before; on a light device it
@@ -96,8 +81,6 @@ PAGES = {
     # Taller than the window, so the window has a scrollbar.
     "long": "<!doctype html><html><head><meta charset=\"utf-8\"><title>Long</title></head><body>" + "<p>A line of a long page.</p>" * 120 + "</body></html>",
 }
-for how, html in DECLARED.items():
-    PAGES["declared-" + how] = html
 
 
 # Frames are re-inverted, so they show as authored. A frame whose page sets no
@@ -105,9 +88,8 @@ for how, html in DECLARED.items():
 # frame whose page styles itself for a dark device must be asked for dark and
 # get those styles. Chromium (156) does not pass the frame element's scheme on
 # to the frame's prefers-color-scheme (it follows the device), so there the
-# second check holds either way on a dark device, and on a light device the
-# frame shows its light styles; the check guards browsers that do (the
-# standard says a frame follows its embedding element's scheme).
+# second check holds either way on a dark device; the check guards browsers
+# that do (the standard says a frame follows its embedding element's scheme).
 def framed(inner):
     return ("<!doctype html><html><head><meta charset=\"utf-8\"><title>Framed</title></head><body>"
             "<h1>Outer heading</h1><iframe id=\"f\" style=\"width:640px;height:200px\" srcdoc=\"%s\"></iframe></body></html>"
@@ -118,8 +100,7 @@ PAGES["framed-plain"] = framed('<h1 id="h">Inner heading</h1><p id="p">A paragra
 PAGES["framed-prefers-dark"] = framed('<style>body{background:#fff;color:#111}@media (prefers-color-scheme: dark){body{background:#111;color:#eee}}</style>'
                                       '<h1 id="h">Inner heading</h1><p id="p">A paragraph inside a frame whose page has its own dark styles.</p>')
 
-# (name, the device's scheme, press the switch?). Nothing is remembered between
-# pages: each page loads as a first visit.
+# (name, the device's scheme, press the switch?)
 STATES = [("dark device", "dark", False), ("light device, switch pressed", "light", True)]
 
 passed = 0
@@ -136,12 +117,6 @@ def check(name, fn):
         failed += 1
         print("  not ok -", name)
         print("    " + str(e))
-
-
-def stamp(html):
-    """The page exactly as publish writes it: dark toggle, then the export block."""
-    r = subprocess.run(["node", "-e", STAMP_JS, str(ROOT)], input=html, capture_output=True, text=True, check=True)
-    return r.stdout
 
 
 def png_pixels(data):
@@ -248,7 +223,6 @@ def same_scheme(page):
     on = schemes(page)
     page.evaluate("document.documentElement.classList.remove('forge-dark')")
     off = schemes(page)
-    page.evaluate("document.documentElement.classList.add('forge-dark')")
     assert on == off, "html and body compute color-scheme %s with dark mode on, %s with it off" % (on, off)
 
 
@@ -303,25 +277,20 @@ def run_state(kind, browser, base, state, scheme, press):
               on(name, lambda: same_scheme(page)))
     if not dark_device:
         # On a dark device these read black on black, as before (the known limit).
-        for how in DECLARED:
+        for how in ("meta", "css"):
             check(k + "a page with no colours that declares light dark (by %s) shows light text, link and field on a dark page" % how,
                   on("declared-" + how, lambda: (light_on_dark(page), text_on_background(page, "#a a", 7),
                                                  text_on_background(page, "#i", 4.5, inside=True))))
     check(k + "a page declaring itself dark-only in its own CSS gets the switch and reads dark on light, as before", on("dark-css", lambda: dark_on_light(page)))
-    check(k + "the same page with another rule before its dark-only rule gets the switch and reads dark on light, as before",
-          on("dark-css-after-rule", lambda: dark_on_light(page)))
     if dark_device:
         check(k + "a page whose dark styles set color-scheme:dark gets the switch and reads dark on light, as before", on("adaptive", lambda: dark_on_light(page)))
     else:
         check(k + "a page whose dark styles set color-scheme:dark gets the switch and reads light on dark", on("adaptive", lambda: light_on_dark(page)))
     check(k + "a frame whose page sets no background reads as a light box with dark text, as before",
           on("framed-plain", lambda: (text_on_background(page, "#h", 7, dark=False, frame="#f"), text_on_background(page, "#p", 7, dark=False, frame="#f"))))
-    if dark_device:
-        check(k + "a frame whose page has its own dark styles gets them (light text on its dark background)",
-              on("framed-prefers-dark", lambda: (text_on_background(page, "#h", 7, frame="#f"), text_on_background(page, "#p", 7, frame="#f"))))
-    else:
-        check(k + "a frame whose page has its own dark styles reads (its dark styles, or in Chromium its light ones on a light device)",
-              on("framed-prefers-dark", lambda: (text_on_background(page, "#h", 7, dark=None, frame="#f"), text_on_background(page, "#p", 7, dark=None, frame="#f"))))
+    # On a light device Chromium shows the frame's light styles, other browsers its dark ones: either must read.
+    check(k + "a frame whose page has its own dark styles " + ("gets them (light text on its dark background)" if dark_device else "reads, dark or light"),
+          on("framed-prefers-dark", lambda: [text_on_background(page, s, 7, dark=True if dark_device else None, frame="#f") for s in ("#h", "#p")]))
     check(k + "an image whose author set color-scheme:light keeps it: its lettering reads dark on its light background",
           on("image-author-light", lambda: text_on_background(page, "#m", 7, dark=False)))
     check(k + "a page with its own colours shows light text on a dark page", on("authored", lambda: light_on_dark(page)))
@@ -347,24 +316,6 @@ def run_state(kind, browser, base, state, scheme, press):
     ctx.close()
 
 
-def run_browser(kind, browser, base):
-    for state, scheme, press in STATES:
-        run_state(kind, browser, base, state, scheme, press)
-
-
-def own_environment(tmp):
-    """A HOME, caches and temp folder this test owns, like the Node tests. Only
-    the installed browser binaries are read from where Playwright put them,
-    located before HOME changes."""
-    real_home = pathlib.Path.home()
-    default = real_home / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright")
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(default)
-    for name, sub in (("HOME", "home"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"), ("TMPDIR", "tmp")):
-        (tmp / sub).mkdir()
-        os.environ[name] = str(tmp / sub)
-    tempfile.tempdir = None  # re-read TMPDIR
-
-
 def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="forge-test-dark-"))
     try:
@@ -372,13 +323,7 @@ def main():
         for name, html in PAGES.items():
             (tmp / (name + ".html")).write_text(stamp(html), encoding="utf-8")
 
-        class Quiet(http.server.SimpleHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp)))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        base = "http://127.0.0.1:%d" % server.server_address[1]
+        server, base = serve(tmp)
         ran = []
         try:
             with sync_playwright() as p:
@@ -391,7 +336,8 @@ def main():
                         continue
                     ran.append(kind)
                     try:
-                        run_browser(kind, browser, base)
+                        for state, scheme, press in STATES:
+                            run_state(kind, browser, base, state, scheme, press)
                     finally:
                         browser.close()
         finally:

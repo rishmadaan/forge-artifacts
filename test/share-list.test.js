@@ -1,4 +1,3 @@
-// Runnable test: node test/share-list.test.js
 // What publish --live and forge list say about a page's earlier versions, and
 // when forge list may vouch, from an older read, for what the link site serves.
 // Through the real launch command against a fake link site (test/fakehost.js).
@@ -9,10 +8,10 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, runAsync, git, twoMachines } = require("./helpers.js");
+const { check, suite, run, runAsync, git, twoMachines } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, site, holding, isPrivate, isPublic, marks, lines } = sharedPages(host);
 
@@ -154,8 +153,4 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

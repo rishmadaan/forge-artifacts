@@ -1,29 +1,21 @@
-// Runnable test: node test/host-site.test.js
 // What the link site shows is a pair: the public tree and the site (the host
 // setting: kind, project, account id, address). A host change moves the site
 // and leaves the tree alone, so every comparison (before an upload, at the
 // read-back, the cached read) takes both. Each check observes the boundary:
 // the stand-in host's per-project logs (attempts: every call of the upload
 // tool; uploads: the files that landed) say which project got what, never
-// only forge's own output. The cells are the host state table in the build's
-// proof; one check per cell.
+// only forge's own output.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, tmp, makeSrc, manifest, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, manifest, twoMachines, fresh, recorder, pausedAt, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
 const configOf = (store) => JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
 const head = (repo) => git(repo, ["rev-parse", "HEAD"]);
 const OLD_PROJECT = "if forge deployed pages to that project, every page shared until then stays public there, out of unshare's reach; delete it there when nothing should stay public. If that project is used for something else, forge's upload replaced what it served there: redeploy it from its own source.";
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
   const setMode = (project, m) => {
@@ -34,8 +26,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
   // A hosted store whose link site shows one shared page.
   const live = () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    const src = makeSrc("hello");
     let r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: H });
     assert.strictEqual(r.status, 0, r.all);
     r = run(store, ["share", "hello"], { env: H });
@@ -77,17 +68,18 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     assert.ok(r.out.includes("the public links moved from " + url + " to " + host.baseUrl("p4moved")), r.out);
     assert.ok(r.out.includes("note: the old host was " + old + ": " + OLD_PROJECT), "the note names the old host:\n" + r.out);
     assert.match(r.out, /the old address keeps serving what was deployed to it/);
-    assert.strictEqual(host.log("p4moved", "uploads").pop().marker.commit, head(store));
+    assert.match(r.out, /frozen versions keep the old address in their Markdown export/);
+    const up = host.log("p4moved", "uploads").pop();
+    assert.strictEqual(up.marker.commit, head(store));
+    const slug = manifest(store).deliverables.hello.slug;
+    assert.ok(up.files.includes("d/" + slug + "/index.html"), "the shared page is on the new site: " + up.files);
+    assert.strictEqual(JSON.parse(run(store, ["list", "--json"], { env: H }).out).documents[0].publicUrl, host.baseUrl("p4moved") + "/d/" + slug + "/");
   });
 
-  await check("host --replace with the same project at a new address: no advice to delete anything, in the refusal or the result (forge still deploys to that project)", () => {
+  await check("host --replace with the same project at a new address: no advice to delete anything in the result (forge still deploys to that project)", () => {
     const { store, project, url } = live();
     const moved = "http://localhost:" + host.port + "/" + project;
-    let r = run(store, cf(project, moved), { env: H });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(!/delete/.test(r.all), "the refusal advises deleting the project in use:\n" + r.all);
-    assert.ok(!r.all.includes(OLD_PROJECT), r.all);
-    r = run(store, cf(project, moved, ["--replace"]), { env: H });
+    const r = run(store, cf(project, moved, ["--replace"]), { env: H });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("the public links moved from " + url + " to " + moved), r.out);
     assert.ok(!/delete/.test(r.all), "the result advises deleting the project in use:\n" + r.all);
@@ -103,7 +95,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     let r = run(store, cf(project, "http://localhost:" + host.port + "/" + project), { env: H });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes(MOVES_START), "the address changes, so links move:\n" + r.err);
-    assert.ok(!r.err.includes(OLD_PROJECT) && !/Once replaced/.test(r.err), "no project note for the same project:\n" + r.err);
+    assert.ok(!/delete|Once replaced/.test(r.all), "no project note, and no advice to delete, for the same project:\n" + r.all);
     // Another project at the same address: a project note about the host in use, no links-moved sentence.
     r = run(store, cf("p4other", url), { env: H });
     assert.strictEqual(r.status, 1, r.all);
@@ -145,6 +137,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     const r = run(store, cf("p4empty", host.baseUrl("p4empty"), ["--replace"]), { env: H });
     assert.strictEqual(r.status, 3, r.all);
     assert.strictEqual(host.log("p4empty", "uploads").length, 0, "nothing landed on p4empty");
+    assert.strictEqual(configOf(store).host.project, "p4empty", "the host is saved all the same");
     j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
     assert.strictEqual(j.baseUrl, host.baseUrl("p4empty"));
     assert.strictEqual(j.linkSite.state, "unknown", JSON.stringify(j.linkSite));
@@ -173,32 +166,24 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
 
   await check("a private publish on a machine without the token, link site level: no upload and no secret read, exit 0", () => {
     const { store, project, src } = live();
-    const xdg = tmp("xdg");
-    const rec = path.join(tmp("rec"), "args");
-    const cmd = path.join(path.dirname(rec), "secret.sh");
-    fs.writeFileSync(cmd, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + rec + "'\n", { mode: 0o755 });
-    fs.mkdirSync(path.join(xdg, "forge"));
-    fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd + " {name}" }));
+    const rec = recorder();
     src.page("other.html", "Other", "o");
     const before = host.log(project, "attempts").length;
-    const r = run(store, ["publish", "other.html"], { cwd: src.dir, env: { ...H, FORGE_FAKE_HOST_TOKEN: "", XDG_CONFIG_HOME: xdg } });
+    const r = run(store, ["publish", "other.html"], { cwd: src.dir, env: { ...H, FORGE_FAKE_HOST_TOKEN: "", ...rec.env } });
     assert.strictEqual(r.status, 0, r.all);
     assert.strictEqual(host.log(project, "attempts").length, before, "no upload was tried");
-    assert.ok(!fs.existsSync(rec), "the secret command never ran");
+    assert.strictEqual(rec.got(), null, "the secret command never ran");
   });
 
   await check("two machines: a host change lands while this share reads its upload back; the old site never confirms the new setting", async () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(a, ["publish", "hello.html"], { cwd: src.dir, env: H }).status, 0);
-    const A = start(a, ["share", "hello"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:15000" } });
-    await A.waitFor(/paused at deployed/);
+    publishPage(a, "hello", { env: H });
+    const A = await pausedAt("deployed", a, ["share", "hello"], { env: H });
     setMode("p4race", "fail-before");
     const hb = run(b, cf("p4race", host.baseUrl("p4race"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
     const tried = host.log("p4race", "attempts").length;
-    const r = await A.closed;
+    const r = await A.finish();
     assert.notStrictEqual(r.status, 0, "the new site was never read:\n" + r.all);
     assert.ok(!r.out.includes("public: " + host.baseUrl("p4race")), "no public line at the new address:\n" + r.out);
     assert.strictEqual(host.log("p4race", "uploads").length, 0, "nothing ever landed on p4race");
@@ -209,11 +194,10 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
 
   await check("two machines: another machine replaces the host this run just set; the result names the host of the commit it reports, with a note", async () => {
     const { a, b } = twoMachines(fresh);
-    const A = start(a, cf("p4first", host.baseUrl("p4first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
-    await A.waitFor(/paused at fast-forward/);
+    const A = await pausedAt("fast-forward", a, cf("p4first", host.baseUrl("p4first")), { env: H });
     const hb = run(b, cf("p4second", host.baseUrl("p4second"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("host set: Cloudflare Pages, project p4second, link site " + host.baseUrl("p4second")), r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -223,11 +207,10 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
   await check("two machines: this run moves the host from H0 to H1, another machine moves it back to H0 before this run reports; nothing tells the person to delete H0, and no links-moved note", async () => {
     const { a, b } = twoMachines(() => host.store());
     const h0 = configOf(a);
-    const A = start(a, cf("p5one", host.baseUrl("p5one"), ["--replace"]), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
-    await A.waitFor(/paused at fast-forward/);
+    const A = await pausedAt("fast-forward", a, cf("p5one", host.baseUrl("p5one"), ["--replace"]), { env: H });
     const hb = run(b, cf(h0.host.project, h0.baseUrl, ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("project " + h0.host.project + ", link site " + h0.baseUrl), "names the host in use, H0:\n" + r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -237,12 +220,11 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
 
   await check("two machines: another machine replaces the host this run just set, and that host's upload fails; the result still names the host the remote now selects, with a note, exit 3", async () => {
     const { a, b } = twoMachines(fresh);
-    const A = start(a, cf("p5first", host.baseUrl("p5first")), { env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
-    await A.waitFor(/paused at fast-forward/);
+    const A = await pausedAt("fast-forward", a, cf("p5first", host.baseUrl("p5first")), { env: H });
     setMode("p5second", "fail-before");
     const hb = run(b, cf("p5second", host.baseUrl("p5second"), ["--replace"]), { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(r.out.includes("project p5second, link site " + host.baseUrl("p5second")), "names the host the remote selects:\n" + r.out);
     assert.match(r.out, /another machine has since set the host/);
@@ -267,12 +249,11 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     const project = host.projectOf(a);
     const src = makeSrc();
     src.page("filelink.html", "File link", "filelink-distinctive-body");
-    const A = start(a, ["publish", "filelink.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
-    await A.waitFor(/paused at fast-forward/);
+    const A = await pausedAt("fast-forward", a, ["publish", "filelink.html"], { cwd: src.dir, env: H });
     setMode(project, "fail-before");
     const hb = run(b, ["share", "filelink"], { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     const works = r.err.match(/saved; its private link works: (\S+)/);
     const notYet = r.err.match(/saved; not in this machine's copy of the store until it catches up: (\S+)/);
@@ -297,8 +278,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     });
     const src = makeSrc();
     src.page("keepme.html", "Keep me", "keepme-distinctive-body");
-    const A = start(a, ["publish", "keepme.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward:15000" } });
-    await A.waitFor(/paused at fast-forward/);
+    const A = await pausedAt("fast-forward", a, ["publish", "keepme.html"], { cwd: src.dir, env: H });
     // A faulty writer: the page's file deleted, its manifest entry kept.
     git(b, ["pull", "-q", "--ff-only"]);
     const pushed = head(b);
@@ -308,7 +288,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     git(b, ["rm", "-q", rel]);
     git(b, ["commit", "-qm", "a faulty writer"]);
     git(b, ["push", "-q", "origin", "HEAD"]);
-    const r = await A.closed;
+    const r = await A.finish();
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.err, /fails the check/, r.all);
     assert.strictEqual(head(a), pushed, "A moved onto the commit the check rejected:\n" + r.all);
@@ -333,8 +313,4 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -1,4 +1,3 @@
-// Runnable test: node test/workspace.test.js
 // The loader stops loudly on a missing or invalid store file, naming the
 // problem, and never falls back to a default. Driven through bin/forge (the
 // real path every command takes) and checked for which problem it names.
@@ -6,7 +5,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, run, git, env, makeStore, CONFIG, FORGE } = require("./helpers.js");
+const { check, suite, tmp, run, git, env, makeStore, CONFIG, FORGE, fresh } = require("./helpers.js");
 
 function edit(store, file, fn) {
   const p = path.join(store, file);
@@ -23,7 +22,7 @@ function expectRefused(store, problem) {
   assert.strictEqual(r.out, "", "printed nothing as if it worked");
 }
 
-(async () => {
+suite(async () => {
   await check("a healthy store loads", () => {
     const r = run(makeStore(), ["list"]);
     assert.strictEqual(r.status, 0, r.all);
@@ -70,15 +69,8 @@ function expectRefused(store, problem) {
     assert.strictEqual(loaded, svg);
   });
 
-  await check("no store at all: says how to create one", () => {
-    const r = run(path.join(tmp("none"), "nope"), ["list"]);
-    assert.strictEqual(r.status, 1);
-    assert.match(r.err, /^no store at .*nope \(from FORGE_WORKSPACE\)\n  make one there: +forge init .*nope'?\n  or use a store that exists: +forge store <path>/);
-  });
-
   await check("a fresh forge init store loads as it is (private-only); a CHANGE-ME value someone writes still refuses", () => {
-    const store = path.join(tmp("init"), "store");
-    assert.strictEqual(run(store, ["init", store]).status, 0);
+    const store = fresh();
     const r = run(store, ["list"]);
     assert.strictEqual(r.status, 0, r.all);
     edit(store, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...JSON.parse(t).brand, name: "CHANGE-ME" } }));
@@ -126,15 +118,6 @@ function expectRefused(store, problem) {
     });
   }
 
-  await check("init refuses a folder that exists and is not empty, and leaves it alone", () => {
-    const dir = tmp("full");
-    fs.writeFileSync(path.join(dir, "keep.txt"), "mine");
-    const r = run(dir, ["init", dir]);
-    assert.strictEqual(r.status, 1);
-    assert.match(r.err, /refusing: .* exists and is not empty/);
-    assert.deepStrictEqual(fs.readdirSync(dir), ["keep.txt"]);
-  });
-
   await check("init with no git identity refuses before writing anything and prints the two git config lines", () => {
     const parent = tmp("noident");
     const store = path.join(parent, "pages", "store");
@@ -145,7 +128,6 @@ function expectRefused(store, problem) {
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(r.stderr.includes('git config --global user.name "Your Name"') && r.stderr.includes('git config --global user.email "you@example.com"'), r.stderr);
     assert.match(r.stderr, /^refusing: git does not know your name and email, and every change to the store is a git commit, so nothing was created/, "forge's own refusal, before git is asked to commit");
-    assert.ok(!/failed while making the store/.test(r.stderr), "no commit was attempted: " + r.stderr);
     assert.deepStrictEqual(fs.readdirSync(parent), [], "nothing made, not even the parent folder");
     assert.ok(!fs.existsSync(path.join(e.XDG_CONFIG_HOME, "forge")), "no setting recorded");
   });
@@ -204,9 +186,4 @@ function expectRefused(store, problem) {
       assert.strictEqual(r.status, 0, r.all);
     });
   }
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

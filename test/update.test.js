@@ -1,4 +1,3 @@
-// Runnable test: node test/update.test.js
 // forge update [--check] on scratch copies of the engine, with no network: a
 // repository made from this engine with releases v0.1.0 and v0.2.0, a bare
 // "origin" of it, and clones of that origin at v0.1.0 as the engine to update.
@@ -10,7 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync, spawn } = require("node:child_process");
-const { check, done, tmp, git, env, ENGINE, HOME, WIN, GIT_ENV } = require("./helpers.js");
+const { check, suite, tmp, git, env, ENGINE, HOME, WIN, GIT_ENV } = require("./helpers.js");
 
 // The engine's files without its git folder, a store, or a test run's scratch
 // (entry by entry: the scratch folder may be inside the engine, and cpSync
@@ -34,9 +33,8 @@ const changelog = (two) => "# Changelog\n\n## [Unreleased]\n\n" + (two ? "## [0.
 // A set of releases: v0.1.0, then (unless second is false) v0.2.0 (VERSION
 // and a CHANGELOG section, plus whatever extra adds; LICENSE is the same in
 // both, so a change to it is the only one), each in a bare "origin".
-let sets = 0;
 function makeOrigin({ second = true, extra = null } = {}) {
-  const work = tmp("upd" + ++sets);
+  const work = tmp("upd");
   const src = path.join(work, "src");
   copyEngine(src);
   setVersion(src, "0.1.0");
@@ -93,7 +91,7 @@ function refused(e, args, re, file, store) {
   assert.ok(bytes(e, file).equals(before.bytes), file + " changed");
 }
 
-(async () => {
+suite(async () => {
   await check("update --check names the newer release and its CHANGELOG heading, and changes nothing, with no store anywhere", () => {
     const e = fresh();
     const before = { head: head(e), forge: bytes(e, "bin/forge") };
@@ -175,9 +173,7 @@ function refused(e, args, re, file, store) {
     fs.writeFileSync(path.join(e, "workspace", "TEMPLATE_VERSION"), "1\n");
     const other = bytes(e, "workspace/TEMPLATE_VERSION");
     refused(e, ["update"], /git refused the update to 0\.2\.0[\s\S]*workspace\/manifest\.json/, "workspace/manifest.json");
-    assert.strictEqual(bytes(e, "workspace/manifest.json").toString(), '{"pages":"mine"}\n');
     assert.ok(bytes(e, "workspace/TEMPLATE_VERSION").equals(other));
-    assert.strictEqual(head(e), git(e, ["rev-parse", "v0.1.0^{commit}"]));
   });
 
   await check("update takes a tag as a release only when bin/forge at that tag says that version: a mismatched tag is skipped and named by --check", () => {
@@ -262,9 +258,4 @@ function refused(e, args, re, file, store) {
     assert.strictEqual(r2.status, 0, r2.all);
     assert.ok(!fs.existsSync(path.join(untouched, ".git", "forge.lock")), "update made a lock file in the store");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

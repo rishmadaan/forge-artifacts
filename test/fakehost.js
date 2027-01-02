@@ -167,7 +167,7 @@ async function startFakeHost() {
     server.once("exit", (c) => bad(new Error("fake host server exited " + c)));
   });
   const stop = () => { try { server.kill("SIGKILL"); } catch { /* already gone */ } };
-  process.on("exit", stop);
+  process.prependListener("exit", stop); // before the folder it serves is removed
   const dirOf = (project) => path.join(root, project);
   const host = {
     root, port, stop,

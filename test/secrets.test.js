@@ -1,4 +1,3 @@
-// Runnable test: node test/secrets.test.js
 // The deploy token is read by NAME: from the environment, then, only when the
 // user setting secretCommand is set (for example "fnox get {name}"), from that
 // command's stdout. No built-in vault call. The value is never printed.
@@ -6,7 +5,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, tmp, makeSrc } = require("./helpers.js");
+const { check, suite, run, tmp, makeSrc } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("its stand-in secret commands are shell scripts; windows.test.js checks the secret command on Windows");
 const { startFakeHost } = require("./fakehost.js");
 
@@ -15,8 +14,7 @@ const VALUE = "s3cr3t-VALUE-never-printed";
 // A scratch setting folder, and a fake secret program that logs each call.
 function setup(host) {
   const cfg = tmp("cfg");
-  const bin = path.join(tmp("bin"), "b");
-  fs.mkdirSync(bin);
+  const bin = tmp("bin");
   const log = path.join(cfg, "calls");
   const prog = (name, body) => {
     const p = path.join(bin, name);
@@ -29,14 +27,13 @@ function setup(host) {
     fs.writeFileSync(path.join(cfg, "forge", "settings.json"), JSON.stringify(obj));
   };
   const store = host.store();
-  const src = makeSrc();
-  src.page("plan.html", "Plan", "p");
+  const src = makeSrc("plan");
   const env = (extra = {}) => ({ ...host.env(), FORGE_FAKE_HOST_TOKEN: "", FORGE_FNOX: "" /* the earlier engine's vault override, left empty so a run against it calls the vault on PATH */, XDG_CONFIG_HOME: cfg, PATH: bin + path.delimiter + host.env().PATH, ...extra });
   assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: env({ FORGE_FAKE_HOST_TOKEN: "x" }) }).status, 0);
   return { store, env, prog, setting, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : []) };
 }
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   await check("the environment comes first: the secret command is not run", () => {
@@ -94,8 +91,4 @@ function setup(host) {
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

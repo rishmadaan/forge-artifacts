@@ -1,4 +1,3 @@
-// Runnable test: node test/line-endings.test.js
 // Git for Windows turns LF into CRLF on checkout and CRLF into LF on commit by
 // default (core.autocrlf true). Under that setting, set here in the test's own
 // git configuration on every OS, a store made by forge init keeps every
@@ -15,7 +14,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, runAsync, git, tmp, makeSrc, manifest, treeState, CONFIG, GIT_ENV } = require("./helpers.js");
+const { check, suite, run, runAsync, git, tmp, makeSrc, manifest, treeState, CONFIG, GIT_ENV } = require("./helpers.js");
 
 // Pinned on Linux: the version's sha256 (the stamped page with blank version
 // metadata) and the plain hash of the source index.html. A change to what
@@ -33,7 +32,7 @@ const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" 
 // To other capitals, in two steps: where case is ignored, one rename alone can do nothing.
 const respell = (dir, from, to) => { fs.renameSync(path.join(dir, from), path.join(dir, "tmp")); fs.renameSync(path.join(dir, "tmp"), path.join(dir, to)); };
 
-(async () => {
+suite(async () => {
   await check("under core.autocrlf true, a folder page's files keep their bytes: committed, in this machine's copy, and as in the source; the recorded hashes are the pinned ones; a republish is unchanged", () => {
     assert.strictEqual(spawnSync("git", ["config", "core.autocrlf"], { env: { ...process.env, ...GIT_ENV, ...AUTOCRLF }, encoding: "utf8" }).stdout.trim(), "true", "the setting is in force for git");
     const store = path.join(tmp("store"), "store");
@@ -158,9 +157,4 @@ const respell = (dir, from, to) => { fs.renameSync(path.join(dir, from), path.jo
     assert.strictEqual(stamp(crlf), stamp(pages), "the stamped page differs between a CRLF and an LF checkout");
     assert.ok(!stamp(crlf).includes("\r"), "no CR byte in the stamped page");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

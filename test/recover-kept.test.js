@@ -1,4 +1,3 @@
-// Runnable test: node test/recover-kept.test.js
 // forge recover keeps a temporary copy of the store whose change it cannot
 // check (the store's remote cannot be reached), and its later sweep of
 // temporary folders git no longer lists never takes that kept one for a stray
@@ -10,7 +9,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, start, git, twoMachines, makeSrc, tmp, tempEnv, treeState, GIT_ENV } = require("./helpers.js");
+const { check, suite, run, git, twoMachines, makeSrc, tmp, tempEnv, treeState, GIT_ENV, pausedAt } = require("./helpers.js");
 
 // lib/git.js read in this process, with git's settings as the children get them (no global config).
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: GIT_ENV.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" });
@@ -19,18 +18,16 @@ process.env.FORGE_INVOKED_AS = "forge"; // the command's name in what closing() 
 const closing = require("../lib/recover.js");
 const { PS } = require("../lib/command.js");
 
-const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
+const tempCopies = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
 
-(async () => {
+suite(async () => {
   await check("an interrupted change recover cannot check is kept, folder and all, through the stray sweep; once the remote answers, recover removes it", async () => {
     const { a, bare } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit:8000" } });
-    await p.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("plan");
+    const p = await pausedAt("after-commit", a, ["publish", "plan.html"], { cwd: src.dir });
     process.kill(p.holder(), "SIGKILL");
-    await p.closed;
-    const left = worktrees(a);
+    await p.finish();
+    const left = tempCopies(a);
     assert.strictEqual(left.length, 1, "one temporary copy left");
     const folder = path.dirname(left[0]);
     assert.ok(fs.existsSync(folder), folder);
@@ -41,7 +38,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     assert.match(r.out, /^kept a temporary copy of the store from an interrupted forge command \(commit [0-9a-f]{12}: publish: plan v1 \(private\)\)/m, r.all);
     assert.ok(!/removed a temporary folder/.test(r.out), "the kept folder was swept as a stray:\n" + r.out);
     assert.ok(fs.existsSync(path.join(folder, "store", "manifest.json")), "the kept copy is still there, whole");
-    assert.deepStrictEqual(worktrees(a).length, 1, "git still lists it");
+    assert.deepStrictEqual(tempCopies(a).length, 1, "git still lists it");
     fs.renameSync(away, bare);
     r = run(a, ["recover"]);
     assert.strictEqual(r.status, 0, r.all);
@@ -54,12 +51,10 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const temp = path.join(tmp("temp"), "Zo\u00eb tmp");
     fs.mkdirSync(temp);
     const where = tempEnv(temp);
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...where, FORGE_TEST_PAUSE: "after-commit:8000" } });
-    await p.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("plan");
+    const p = await pausedAt("after-commit", a, ["publish", "plan.html"], { cwd: src.dir, env: where });
     process.kill(p.holder(), "SIGKILL");
-    await p.closed;
+    await p.finish();
     const left = g.leftoverWorktrees(a);
     assert.strictEqual(left.length, 1, JSON.stringify(left));
     const folder = path.dirname(left[0].path);
@@ -109,9 +104,4 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       ["no upstream branch", { base: { kind: "diverged", message: "the error's words" } }, { code: 1, out: [], err: "the error's words" }],
     ]) assert.deepStrictEqual(closing({ ...fine, ...state }), want, what);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

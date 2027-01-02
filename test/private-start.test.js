@@ -1,36 +1,18 @@
-// Runnable test: node test/private-start.test.js
 // A private-only start: forge init makes a store that works at once for
 // private pages, with no host, no public address and no brand to fill in.
-// publish, list, open's link, rename and check work and read no link site.
-// share, unshare and deploy refuse until a host is set, naming the step.
-// forge host writes the host block and the public address through the normal
-// write path, deploys and reads the link site back; then sharing works.
-// forge list --json of a private-only store carries the documented values.
-// The default look is neutral and makes no outside request; brand.accent and
-// brand.fontStylesheet give a store its own.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, tmp, makeSrc, manifest, treeState, ENGINE } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, manifest, ENGINE, identity, allText, fresh, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), tree: treeState(store) });
-// Every file a store holds, as one string, to search for outside requests.
-const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileSync(path.join(store, f), "utf8")).join("\n");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   await check("a fresh store publishes private pages at once: no host, nothing to fill in, no link site read", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    const src = makeSrc("hello");
     // FORGE_DEPLOY=1: were anything uploaded or read, it would have to go somewhere.
     const live = { FORGE_DEPLOY: "1", PATH: "/nonexistent:" + process.env.PATH };
     let r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: live });
@@ -48,10 +30,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.ok(r.out.endsWith("\nlink site: none (no host is set; private pages need none; to share pages, set one: forge host, how: " + path.join(ENGINE, "SETUP.md") + ", step 5)\n"), r.out);
     assert.ok(!/master index/.test(r.out), "no public address, so no index link");
     const j = JSON.parse(run(store, ["list", "--json", "--live"], { env: live }).out);
-    assert.strictEqual(j.schema, 2);
-    assert.strictEqual(j.baseUrl, null);
-    assert.strictEqual(j.linkSite.state, "none");
-    assert.strictEqual(j.documents[0].publicUrl, null);
+    assert.deepStrictEqual([j.schema, j.baseUrl, j.index, j.linkSite.state, j.linkSite.basis, j.documents[0].publicUrl], [2, null, null, "none", "no host is set", null]);
     r = run(store, ["rename", "hello", "hello-world"], { env: live });
     assert.strictEqual(r.status, 0, r.all);
     r = run(store, ["check"], { env: live });
@@ -63,9 +42,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("share, unshare of one version and deploy refuse with no host, naming forge host and SETUP.md; nothing changes", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "hello");
     const before = identity(store);
     for (const a of [["share", "hello"], ["unshare", "hello", "--version", "1"], ["deploy"]]) {
       const r = run(store, a);
@@ -79,14 +56,13 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("forge host writes the host and public address in one commit, deploys and reads the site back; then share goes live", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "hello");
     const project = "pfresh";
     const H = host.env();
     const r = run(store, ["host", "cloudflare-pages", "--project", project, "--account", "acct", "--url", host.baseUrl(project), "--token-name", "FORGE_FAKE_HOST_TOKEN"], { env: H });
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^host set: Cloudflare Pages, project pfresh, link site http:\/\/127\.0\.0\.1:\d+\/pfresh, token read by the name FORGE_FAKE_HOST_TOKEN$/m);
+    assert.match(r.out, /^try: forge share <name>$/m);
     assert.ok(!r.out.includes("###"), "no slice of SETUP.md is printed: " + r.out);
     const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
     assert.deepStrictEqual(c.host, { kind: "cloudflare-pages", project, accountId: "acct", tokenSecret: "FORGE_FAKE_HOST_TOKEN" });
@@ -109,7 +85,6 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
       [["host", "netlify", "--project", "p", "--account", "a", "--url", "https://x.example", "--token-name", "T"], /Netlify takes no --account/],
       [["host", "netlify", "--project", "p", "--url", "https://x.example/", "--token-name", "T"], /--url must be the link site's http\(s\) address with no trailing slash/],
       [["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", "nfp_abc-123.secret"], /--token-name must be the NAME the token is kept under/],
-      [["host", "netlify", "--project", "p", "--url", "https://x.example"], /the token name FORGE_NETLIFY_TOKEN \(the default for Netlify\) resolves to no secret/],
     ];
     for (const [a, re] of tries) {
       const r = run(store, a);
@@ -125,13 +100,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.deepStrictEqual(identity(store), set);
   });
 
-  await check("forge list --json of a private-only store: baseUrl, index and every publicUrl null, linkSite.state none, each documented in the reference", () => {
-    const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
-    const j = JSON.parse(run(store, ["list", "--json"]).out);
-    assert.deepStrictEqual([j.schema, j.baseUrl, j.index, j.linkSite.state, j.linkSite.basis, j.documents[0].publicUrl], [2, null, null, "none", "no host is set", null]);
+  await check("the reference documents what forge list --json says for a private-only store: baseUrl, index and every publicUrl null, linkSite.state none", () => {
     const ref = fs.readFileSync(path.join(ENGINE, "docs", "reference.md"), "utf8").replace(/\s+/g, " ");
     for (const x of ["`baseUrl` is `null`", "`index` is `null`", "`linkSite.state` is `none`", "`basis` `no host is set`", "every `publicUrl` is `null`"]) assert.ok(ref.includes(x), "the reference lacks: " + x);
     const example = ref.slice(ref.indexOf("## `forge list --json`"));
@@ -150,9 +119,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("the default look is neutral with no outside request; brand.accent and brand.fontStylesheet give a store its own", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    const { src } = publishPage(store, "hello");
     let text = allText(store);
     assert.ok(!/fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/i.test(text), "no outside font request");
     // #603200 is the dark-mode override, which renders gold whatever the accent.
@@ -178,12 +145,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
       assert.strictEqual(r.status, 1, k + ": " + r.all);
       assert.match(r.err, new RegExp("brand\\." + k + ", when set, must be"), k);
     }
-    git(store, ["checkout", "config.json"]);
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

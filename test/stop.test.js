@@ -1,4 +1,3 @@
-// Runnable test: node test/stop.test.js
 // macOS and Linux: a stopped command stops. There the process a person or a
 // tool starts launches the writer (a second process, which holds the store
 // lock: lib/lock.js) and waits for it. A stop signal sent to the started
@@ -9,29 +8,23 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { check, done, tmp, runAsync, git, makeStore, makeSrc, manifest, treeState, start, skipFile, CONFIG, GIT_ENV } = require("./helpers.js");
+const { check, suite, tmp, runAsync, git, makeStore, makeSrc, manifest, start, pausedAt, skipFile, identity, alive, CONFIG, GIT_ENV } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 if (process.platform === "win32") skipFile("on Windows no process launches the writer: stopping forge stops the writer itself");
 
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-
-(async () => {
+suite(async () => {
   await check("a stopped command stops: SIGTERM, SIGINT or SIGHUP to the process that was started, paused before the push, leaves the page private for good, and that process ends by the signal once the writer has ended", async () => {
     await Promise.all(["SIGTERM", "SIGINT", "SIGHUP"].map(async (sig) => {
       const store = makeStore();
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
+      const src = makeSrc("plan");
       assert.strictEqual((await runAsync(store, ["publish", "plan.html"], { cwd: src.dir })).status, 0);
       const before = identity(store);
-      const a = start(store, ["share", "plan"], { env: { FORGE_TEST_PAUSE: "after-commit:4000" } });
-      await a.waitFor(/forge-test: paused at after-commit/);
-      const t0 = Date.now();
+      const a = await pausedAt("after-commit", store, ["share", "plan"]);
       const holder = a.holder();
       a.c.kill(sig); // the started pid only, as a tool with a timeout does
       const ended = await new Promise((ok) => a.c.once("exit", (code, signal) => ok({ code, signal, writer: alive(holder) })));
       assert.deepStrictEqual(ended, { code: null, signal: sig, writer: false }, sig);
-      await new Promise((r) => setTimeout(r, Math.max(0, 6000 - (Date.now() - t0)))); // past the pause: what a writer left running would do by now
+      await a.finish(); // the pause let go: a writer left running would go on, and is waited for
       assert.deepStrictEqual(identity(store), before, sig + ": the store is as it was");
       assert.strictEqual(manifest(store).deliverables.plan.visibility, "private", sig);
       const r = await runAsync(store, ["recover"]);
@@ -43,8 +36,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 
   await check("a stopped command waits for its writer: however long that one takes to end, the process that was started ends after it, and passes on its exit code", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     // A stand-in for perl, the locked second process: told to stop, it takes a second to end.
     const dir = tmp("slowperl");
     const said = path.join(dir, "ended");
@@ -62,16 +54,18 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
   const host = await startFakeHost();
   const H = host.env();
   const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  // Each stand-in below holds forge at its point until the test lets it go (start's resume()), as FORGE_TEST_PAUSE does.
+  const held = "i=0; while [ ! -e \"$FORGE_TEST_RESUME\" ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i+1)); done";
   const slowGit = tmp("slowgit"); // stops between the two steps that remove the temporary copy
-  fs.writeFileSync(path.join(slowGit, "git"), "#!/bin/sh\n'" + realGit + "' \"$@\"; s=$?\n[ \"$1 $2\" = 'worktree remove' ] && { touch \"$COPY_REMOVED\"; sleep 3; }\nexit $s\n", { mode: 0o755 });
-  const slowNpx = tmp("slownpx"); // the stand-in upload tool, taking two seconds first
-  fs.writeFileSync(path.join(slowNpx, "npx"), "#!/bin/sh\necho 'npx: started' >&2\nsleep 2\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(slowGit, "git"), "#!/bin/sh\n'" + realGit + "' \"$@\"; s=$?\n[ \"$1 $2\" = 'worktree remove' ] && { touch \"$COPY_REMOVED\"; " + held + "; }\nexit $s\n", { mode: 0o755 });
+  const slowNpx = tmp("slownpx"); // the stand-in upload tool, started and not yet sending
+  fs.writeFileSync(path.join(slowNpx, "npx"), "#!/bin/sh\necho 'npx: started' >&2\n" + held + "\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
   const before = (dir) => ({ PATH: dir + path.delimiter + H.PATH });
   const STOPS = {
     "while the copy is removed": [before(slowGit), null], // forge reads git's output itself, so this one says it in a file
     "during the upload": [before(slowNpx), /npx: started/],
   };
-  const at = (point) => STOPS[point] || [{ FORGE_TEST_PAUSE: point + ":20000" }, new RegExp("paused at " + point)];
+  const at = (point) => STOPS[point] || [{ FORGE_TEST_PAUSE: point }, new RegExp("paused at " + point)];
   const SHAPES = { "no remote": { host: true }, "remote, no host": { remote: true }, "remote and host": { remote: true, host: true } };
   const ROWS = [
     ...["before", "after-commit", "pushed", "cleanup", "while the copy is removed", "fast-forward", "during the upload", "deployed", "lines"].flatMap((p) => [["remote and host", p, "share"], ["remote and host", p, "unshare"]]),
@@ -94,8 +88,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
   async function stopped([shape, point, command, more]) {
     const has = SHAPES[shape];
     const store = has.host ? host.store() : makeStore({ ...CONFIG, baseUrl: undefined, host: undefined });
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const env = has.host ? H : {};
     const go = async (...args) => { const r = await runAsync(store, args, { cwd: src.dir, env }); assert.strictEqual(r.status, 0, "forge " + args.join(" ") + ": " + r.all); return r; };
     const truth = has.remote ? path.join(tmp("bare"), "store.git") : store; // where "saved" is decided
@@ -111,9 +104,10 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     const [extra, sign] = at(point);
     const s = start(store, command === "publish" ? ["publish", "plan.html"] : [command, "plan"], { cwd: src.dir, env: { ...env, ...extra, COPY_REMOVED: path.join(src.dir, "removed") } });
     if (sign) await s.waitFor(sign);
-    else for (const t = Date.now(); !fs.existsSync(path.join(src.dir, "removed")); await new Promise((ok) => setTimeout(ok, 20))) if (Date.now() - t > 20000) throw new Error("the copy was never removed");
+    else for (const t = Date.now(); !fs.existsSync(path.join(src.dir, "removed")); await new Promise((ok) => setTimeout(ok, 20))) if (Date.now() - t > 60000) throw new Error("the copy was never removed");
     s.c.kill("SIGTERM");
     await new Promise((ok) => s.c.once("exit", ok));
+    s.resume();
     const saved = git(truth, ["log", "-1", "--format=%s", "HEAD"]).startsWith(command + ": plan");
     assert.strictEqual(saved, !["before", "after-commit"].includes(point), "saved or not, as the stop point says");
     const recover = () => runAsync(store, ["recover"], { env });
@@ -221,8 +215,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 
   await check("a stop signal that arrives while the writer is being started still reaches it", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const before = identity(store);
     // Loaded into forge first: the signal comes at the very moment perl has been started.
     const hook = path.join(tmp("hook"), "hook.js");
@@ -235,9 +228,4 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
     assert.ok(!alive(writer), "the writer ended first");
     assert.deepStrictEqual(identity(store), before);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

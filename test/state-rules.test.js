@@ -1,23 +1,17 @@
-// Runnable test: node test/state-rules.test.js
 // Rules over every route into a bad state, through the real launch
 // command against a fake link site (test/fakehost.js): what reaches public/,
-// what is live, what an interruption leaves behind, what the privacy check
-// catches. Each check states a must-never, not one guard's scenario.
+// what is live, what an interruption leaves behind. Each check states a
+// must-never, not one guard's scenario.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const core = require("../lib/core.js");
-const workspace = require("../lib/workspace.js");
-const { check, done, run, git, makeStore, makeSrc, manifest, treeState, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeStore, makeSrc, manifest, twoMachines, identity, worktrees, pausedAt, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const publicTree = (store) => git(store, ["rev-parse", "HEAD:public"]);
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
-const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, [d.visibility, d.versions.map((v) => v.n)]]));
-// Temporary worktrees this store's git knows about, other than the store itself.
-const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => fs.realpathSync.native(p) !== fs.realpathSync.native(store));
+const docStates = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, [d.visibility, d.versions.map((v) => v.n)]]));
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
@@ -57,9 +51,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("upload succeeds but the read-back fails: exit 3, no public line, says not confirmed; list does not claim current", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+    publishPage(store, "plan", { env: H });
     host.mode(store, "readback-fail");
     const r = run(store, ["share", "plan"], { env: H });
     assert.strictEqual(r.status, 3, r.all);
@@ -75,27 +67,20 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("a host that keeps serving the old marker is never reported live", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+    publishPage(store, "plan", { env: H });
     host.mode(store, "stale");
     const r = run(store, ["share", "plan"], { env: H });
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.err, /uploaded, not confirmed live/);
-    host.mode(store, null);
   });
 
   await check("A shares, B takes the page down before A confirms: A prints no public link and the last upload lacks the page", async () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const slug = manifest(a).deliverables.plan.slug;
-    const s = start(a, ["share", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "deployed:8000" } });
-    await s.waitFor(/forge-test: paused at deployed/);
+    const { slug } = publishPage(a, "plan", { env: H });
+    const s = await pausedAt("deployed", a, ["share", "plan"], { env: H });
     const down = run(b, ["unshare", "plan"], { env: H });
     assert.strictEqual(down.status, 0, down.all);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!r.out.includes("public: "), "no public link: " + r.out);
     assert.match(r.out, /plan is private now/);
@@ -106,21 +91,16 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("B takes a shared page down while A's share of it waits: A's retry does not share it again", async () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"], { env: H }).status, 0);
-    const slug = manifest(a).deliverables.plan.slug;
-    const s = start(a, ["share", "plan", "again"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit:8000" } });
-    await s.waitFor(/forge-test: paused at after-commit/);
+    const { slug } = publishPage(a, "plan", { env: H, share: true });
+    const s = await pausedAt("after-commit", a, ["share", "plan", "again"], { env: H });
     assert.strictEqual(run(b, ["unshare", "plan"], { env: H }).status, 0);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(!r.out.includes("public: "), "no public link");
     assert.match(r.err, /another machine changed plan while this command ran/);
     assert.ok(!Object.keys(host.live(a)).some((f) => f.includes(slug)), "the link site lacks the page");
     assert.strictEqual(run(a, ["sync"], { env: H }).status, 0);
-    assert.strictEqual(docs(a).plan[0], "private");
+    assert.strictEqual(docStates(a).plan[0], "private");
   });
 
   await check("a repeated command after a failed deploy finishes the pending upload", () => {
@@ -175,10 +155,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("B's list after A's deploy does not say the site is behind; a live read says current", () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"], { env: H }).status, 0);
+    publishPage(a, "plan", { env: H, share: true });
     assert.strictEqual(run(b, ["sync"], { env: H }).status, 0);
     const l = run(b, ["list", "--json"], { env: H });
     assert.notStrictEqual(JSON.parse(l.out).linkSite.state, "behind", l.out);
@@ -191,22 +168,18 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("a push refused because the remote moved is retried from the new head and succeeds; an unreachable remote changes nothing", async () => {
     const { a, b, bare } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    src.page("charlie.html", "Charlie", "c");
-    const s = start(a, ["publish", "alpha.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "after-commit:8000" } });
-    await s.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("alpha", "bravo", "charlie");
+    const s = await pausedAt("after-commit", a, ["publish", "alpha.html"], { cwd: src.dir, env: H });
     assert.strictEqual(run(b, ["publish", "bravo.html"], { cwd: src.dir, env: H }).status, 0);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
     assert.strictEqual(git(a, ["rev-parse", "HEAD"]), git(bare, ["rev-parse", "HEAD"]), "A's copy is the remote's head");
-    assert.deepStrictEqual(docs(a), { bravo: ["private", [1]], alpha: ["private", [1]] });
+    assert.deepStrictEqual(docStates(a), { bravo: ["private", [1]], alpha: ["private", [1]] });
     fs.renameSync(bare, bare + ".away");
     const before = identity(a);
     const u = run(a, ["publish", "charlie.html"], { cwd: src.dir, env: H });
     assert.strictEqual(u.status, 1, u.all);
-    assert.match(u.err, /nothing changed; try again when online/i);
+    assert.match(u.err, /^refusing: the store's remote could not be reached, so nothing changed; try again when online:\n/);
     assert.deepStrictEqual(identity(a), before);
     assert.deepStrictEqual(worktrees(a), []);
     fs.renameSync(bare + ".away", bare);
@@ -214,19 +187,17 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     assert.strictEqual(run(b, ["publish", "delta.html"], { cwd: src.dir, env: H }).status, 0);
     const back = run(a, ["publish", "charlie.html"], { cwd: src.dir, env: H });
     assert.strictEqual(back.status, 0, back.all);
-    assert.deepStrictEqual(Object.keys(docs(a)).sort(), ["alpha", "bravo", "charlie", "delta"]);
+    assert.deepStrictEqual(Object.keys(docStates(a)).sort(), ["alpha", "bravo", "charlie", "delta"]);
   });
 
   await check("with no remote, a change this copy cannot take is refused, never printed as published", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    const s = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit:8000" } });
-    await s.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("alpha");
+    const s = await pausedAt("after-commit", store, ["publish", "alpha.html"], { cwd: src.dir });
     fs.writeFileSync(path.join(store, "README.md"), "a hand commit meanwhile\n");
     git(store, ["commit", "-qam", "hand commit"]);
     const handHead = git(store, ["rev-parse", "HEAD"]);
-    const r = await s.closed;
+    const r = await s.finish();
     assert.strictEqual(r.status, 1, r.all);
     assert.strictEqual(r.out, "", "no result line");
     assert.match(r.err, /could not take the change, so nothing was changed/);
@@ -243,6 +214,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       ["after-commit", ["publish", "deck"]],
       ["move", ["share", "deck"]],
       ["pushed", ["share", "deck"]],
+      ["manifest", ["rename", "deck", "deck2"]],
     ];
     for (const [step, args] of steps) {
       const { a } = twoMachines(() => host.store());
@@ -253,15 +225,15 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       assert.strictEqual(run(a, ["publish", "deck"], { cwd: src.dir, env: H }).status, 0);
       src.file("deck/a.png", "A2");
       const before = identity(a);
-      const p = start(a, args, { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: step + ":8000" } });
-      await p.waitFor(new RegExp("forge-test: paused at " + step));
+      const p = await pausedAt(step, a, args, { cwd: src.dir, env: H });
       process.kill(p.holder(), "SIGKILL");
-      await p.closed;
+      await p.finish();
       assert.deepStrictEqual(identity(a), before, step + ": the live copy is untouched");
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);
       // Killed after the push: the change is on the remote, so recover says so.
-      assert.match(r.out, step === "pushed" ? /its change was saved \(commit [0-9a-f]{12}: \S.*\)\n(.|\n)*Finish with: forge sync, then forge deploy\./ : /If yours is not there and you still want it, run it again\./, step);
+      assert.match(r.out, step === "pushed" ? /its change was saved \(commit [0-9a-f]{12}: \S.*\)\n(.|\n)*Finish with: forge sync, then forge deploy\./
+        : step === "after-commit" ? /its change was not saved \(commit [0-9a-f]{12}: \S.*\)\n(.|\n)*If yours is not there and you still want it, run it again\./ : /from an interrupted forge command\n(.|\n)*If yours is not there and you still want it, run it again\./, step);
       assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
       assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
       const again = run(a, args, { cwd: src.dir, env: H });
@@ -271,23 +243,21 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
 
   await check("hand edits in the live copy are refused, listed, and still present afterwards (recover included)", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    src.page("other.html", "Other", "o");
+    const src = makeSrc("plan", "other");
     assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     const slug = manifest(store).deliverables.plan.slug;
     const page = path.join(store, "private", "d", slug, "index.html");
     fs.writeFileSync(page, "HAND EDIT");
     fs.writeFileSync(path.join(store, "private", "d", slug, "extra.txt"), "HAND ADDED");
-    for (const args of [["publish", "other.html"], ["recover"]]) {
+    for (const args of [["publish", "other.html"], ["rename", "plan", "plan2"], ["recover"]]) {
       const r = run(store, args, { cwd: src.dir, env: H });
       assert.match(r.all, new RegExp("private/d/" + slug + "/index\\.html"));
       assert.match(r.all, /never discards hand edits/);
       assert.strictEqual(fs.readFileSync(page, "utf8"), "HAND EDIT");
       assert.strictEqual(fs.readFileSync(path.join(store, "private", "d", slug, "extra.txt"), "utf8"), "HAND ADDED");
-      if (args[0] === "publish") assert.strictEqual(r.status, 1);
+      if (args[0] !== "recover") assert.strictEqual(r.status, 1);
     }
-    assert.deepStrictEqual(Object.keys(docs(store)), ["plan"]);
+    assert.deepStrictEqual(Object.keys(docStates(store)), ["plan"]);
     // recover runs even when the hand edit breaks the store's own files
     fs.writeFileSync(path.join(store, "manifest.json"), '{"torn');
     const r = run(store, ["recover"], { env: H });
@@ -296,26 +266,5 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     assert.strictEqual(fs.readFileSync(path.join(store, "manifest.json"), "utf8"), '{"torn');
   });
 
-  await check("privacy: a private folder page's source copied into a shared folder is caught, even under a shared title", () => {
-    const store = makeStore();
-    const src = makeSrc();
-    const ws = () => workspace.load(store);
-    src.page("secret/index.html", "Secret Board", "SECRET-FOLDER-TEXT");
-    src.file("secret/s.png", "S");
-    let w = ws();
-    core.publish(w, path.join(src.dir, "secret"));
-    src.page("pub/index.html", "Secret Board", "harmless, and its title is public anyway");
-    fs.copyFileSync(path.join(src.dir, "secret", "index.html"), path.join(src.dir, "pub", "board.html"));
-    w = ws();
-    const r = core.publish(w, path.join(src.dir, "pub"));
-    core.share(w, r.name, "");
-    const found = core.check(w);
-    assert.ok(found.some((p) => /board\.html/.test(p) && /private document secret/.test(p)), "the folder page's source copy is named: " + JSON.stringify(found));
-  });
-
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

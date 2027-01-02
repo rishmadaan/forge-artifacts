@@ -1,4 +1,3 @@
-// Runnable test: node test/unshare-wins.test.js
 // A take-down wins: forge unshare of a whole page is never refused because of
 // bytes that were public before it (a link to the page, its text or its title
 // on another shared page, in any version). Each route ends with the page
@@ -9,12 +8,12 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeSrc, manifest, git, runAsync, start, twoMachines, WIN } = require("./helpers.js");
+const { check, suite, makeSrc, manifest, git, runAsync, pausedAt, twoMachines, editConfig } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, each } = sharedPages(host);
 
@@ -157,9 +156,7 @@ const workspace = require("../lib/workspace.js");
     await s.good("publish", "hub.html");
     await s.good("share", "hub");
     const footer = (html) => {
-      const c = JSON.parse(fs.readFileSync(path.join(s.store, "config.json"), "utf8"));
-      c.brand.historyFooterHtml = html;
-      fs.writeFileSync(path.join(s.store, "config.json"), JSON.stringify(c, null, 2) + "\n");
+      editConfig(s.store, (c) => { c.brand.historyFooterHtml = html; });
       git(s.store, ["commit", "-qam", "store setting"]);
     };
     footer('<a href="' + s.link("plan") + '">plan</a>');
@@ -185,10 +182,9 @@ const workspace = require("../lib/workspace.js");
       await on(a, "publish", "hub.html");
       await on(a, "share", "hub");
       if (args.length > 1) { src.page("hub.html", "Hub", "no link now"); await on(a, "publish", "hub.html", "--live"); }
-      const s = start(a, ["unshare", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:" + (WIN ? 45000 : 15000) } });
-      await s.waitFor(/forge-test: paused at pushed/);
+      const s = await pausedAt("pushed", a, ["unshare", "plan"], { env: H });
       await on(b, "unshare", ...args);
-      const r = ok(await s.closed, what);
+      const r = ok(await s.finish(), what);
       assert.match(r.out, /^taken down: plan \(whole document\)/m, what);
       assert.ok(!/still shared/.test(r.out), what + ": " + r.out);
     });
@@ -283,8 +279,4 @@ const workspace = require("../lib/workspace.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

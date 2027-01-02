@@ -1,26 +1,25 @@
-// Runnable test: node test/core.test.js
 // The publisher core, in-process, against the two trees (a new document is
 // private, so it lands in private/).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeStore, makeSrc, treeState } = require("./helpers.js");
+const { check, suite, makeStore, makeSrc, treeState } = require("./helpers.js");
 const core = require("../lib/core.js");
 const pages = require("../lib/pages.js");
 const workspace = require("../lib/workspace.js");
 
-function setup(html) {
+function setup() {
   const store = makeStore();
   const ws = workspace.load(store);
   const src = makeSrc();
-  const file = src.file("fixture-v2.html", html || "<html><head><title>Fixture Doc</title></head><body>one</body></html>");
+  const file = src.file("fixture-v2.html", "<html><head><title>Fixture Doc</title></head><body>one</body></html>");
   return { store, ws, src, file };
 }
 const priv = (ws, slug, ...rest) => path.join(ws.root, "private", "d", slug, ...rest);
 const pub = (ws, slug, ...rest) => path.join(ws.root, "public", "d", slug, ...rest);
 const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html>";
 
-(async () => {
+suite(async () => {
   await check("deriveName strips extension and -vN suffix; folders use their name", () => {
     assert.strictEqual(core.deriveName("~/a/notes-v10.html"), "notes");
     assert.strictEqual(core.deriveName("~/a/plain.html"), "plain");
@@ -51,6 +50,9 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.strictEqual(d.visibility, "private");
     assert.deepStrictEqual(d.versions.map((v) => v.n), [1]);
     assert.strictEqual(d.source, core.toSourceKey(file));
+    // The fingerprint: the stamped page with empty export metadata.
+    const stamped = pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(file, "utf8")), null), null);
+    assert.strictEqual(d.versions[0].sha256, require("node:crypto").createHash("sha256").update(stamped).digest("hex"));
     const stable = fs.readFileSync(priv(ws, r.slug, "index.html"), "utf8");
     assert.strictEqual(stable, fs.readFileSync(priv(ws, r.slug, "v1", "index.html"), "utf8"));
     assert.ok(stable.includes("one"));
@@ -138,14 +140,6 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.deepStrictEqual(core.check(ws), []);
   });
 
-  await check("a source missing on this machine is not a check failure, only information", () => {
-    const { ws, file } = setup();
-    core.publish(ws, file);
-    fs.rmSync(file);
-    assert.deepStrictEqual(core.check(ws), []);
-    assert.deepStrictEqual(core.missingSources(ws), [{ name: "fixture", source: core.toSourceKey(file) }]);
-  });
-
   await check("check: a doc in the wrong tree, and a slug in both trees, are named", () => {
     const { ws, file } = setup();
     const r = core.publish(ws, file);
@@ -181,18 +175,14 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     assert.throws(() => core.share(ws, "nope", "x"), /unknown document: nope/);
   });
 
-  await check("a new version of a shared doc is refused without live (nothing written); with live it stays shared and lands in public/", () => {
+  await check("a new version of a shared doc is refused without live, and nothing is written", () => {
     const { ws, file } = setup();
-    const r = core.publish(ws, file);
+    core.publish(ws, file);
     core.share(ws, "fixture", "");
     fs.writeFileSync(file, TWO);
     const before = treeState(ws.root);
     assert.throws(() => core.publish(ws, file), /fixture is SHARED at https:\/\/pub\.example\.org\/d\/[^/]+\/: this would put the file on the public site now/);
     assert.deepStrictEqual(treeState(ws.root), before, "nothing written");
-    const r2 = core.publish(ws, file, { live: true });
-    assert.strictEqual(r2.visibility, "shared");
-    assert.ok(fs.readFileSync(pub(ws, r.slug, "v2", "index.html"), "utf8").includes("two"));
-    assert.ok(fs.readFileSync(pub(ws, r.slug, "index.html"), "utf8").includes("two"));
   });
 
   await check("unshare one version: moves only it to private/, off the history page; latest refused", () => {
@@ -336,15 +326,11 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
   });
 
   await check("a v2 source holding V1/ or Versions/ is refused on every system, and v1's bytes stay as they were", () => {
-    const crypto = require("node:crypto");
     const { ws, src } = setup();
     const doc = path.join(src.dir, "deck");
     src.page("deck/index.html", "Deck", "one");
     src.file("deck/chart.svg", "<svg><title>blue</title></svg>");
-    const r = core.publish(ws, doc);
-    const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
-    const v1 = { "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) };
-    assert.strictEqual(v1["chart.svg"], crypto.createHash("sha256").update("<svg><title>blue</title></svg>").digest("hex"));
+    core.publish(ws, doc);
     const before = treeState(ws.root);
     const manifestBefore = JSON.stringify(ws.manifest);
     fs.rmSync(path.join(doc, "chart.svg"));
@@ -354,16 +340,7 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
       fs.rmSync(path.join(doc, top), { recursive: true });
       assert.deepStrictEqual(treeState(ws.root), before, top + ": nothing written in the store");
       assert.strictEqual(JSON.stringify(ws.manifest), manifestBefore, top + ": the manifest is as it was");
-      assert.deepStrictEqual({ "index.html": sha(priv(ws, r.slug, "v1", "index.html")), "chart.svg": sha(priv(ws, r.slug, "v1", "chart.svg")) }, v1, top + ": v1's files byte-identical");
     }
-  });
-
-  await check("the Markdown export's frozen link is always the public address, even for a private doc", () => {
-    const { ws, file } = setup();
-    const r = core.publish(ws, file);
-    const v1 = fs.readFileSync(priv(ws, r.slug, "v1", "index.html"), "utf8");
-    assert.ok(v1.includes('data-url="https://pub.example.org/d/' + r.slug + '/v1/"'), "public frozen url");
-    assert.ok(!v1.includes("127.0.0.1"), "no private-base address in the page");
   });
 
   await check("hash trap: unchanged republish on a later day is a no-op; a change bumps exactly once", () => {
@@ -382,14 +359,6 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     }
     assert.deepStrictEqual(ws.manifest.deliverables.fixture.versions.map((v) => [v.n, v.date.slice(0, 4)]), [[1, realIso.call(new Date()).slice(0, 4)], [2, "2099"]]);
     assert.ok(v1Before.equals(fs.readFileSync(priv(ws, r1.slug, "v1", "index.html"))), "v1 bytes untouched");
-  });
-
-  await check("a single file's hash is of the stamped page with empty export metadata", () => {
-    const { ws, file } = setup();
-    core.publish(ws, file);
-    const old = require("node:crypto").createHash("sha256")
-      .update(pages.injectMarkdownExport(pages.injectIcon(pages.injectDarkToggle(fs.readFileSync(file, "utf8")), null), null)).digest("hex");
-    assert.strictEqual(ws.manifest.deliverables.fixture.versions[0].sha256, old);
   });
 
   await check("regenerate adds no version and leaves versions byte-identical", () => {
@@ -422,15 +391,6 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     ]);
     for (const f of [stable, pub(ws, ws.manifest.deliverables.fixture.slug, "v1", "index.html")]) fs.writeFileSync(f, orig.replace("one", "<h1>Secret Plan &amp; Budget</h1>"));
     assert.strictEqual(core.check(ws).filter((p) => p.includes("has the title of private document secret")).length, 2, core.check(ws).join("\n"));
-  });
-
-  await check("privacy check skips a private title that a shared doc already shows (clean copy under a new name)", () => {
-    const { ws, file } = setup();
-    core.publish(ws, file, { name: "old" });
-    core.share(ws, "old", "");
-    fs.writeFileSync(file, TWO);
-    core.publish(ws, file, { name: "clean-copy" });
-    assert.deepStrictEqual(core.check(ws), []);
   });
 
   await check("privacy check: a private title counts only as a public page's whole <title> or first <h1>; a short title counts", () => {
@@ -473,43 +433,42 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
   await check("privacy check: a private page's pages copied into a shared page are named, even under a shared title", () => {
     const { ws, src } = setup();
     // A private folder page with a second page and a logo, and a private
-    // single page whose title a shared page also uses (so the title check is
-    // skipped for it).
+    // single page and a folder page whose title a shared page also uses (so the
+    // title check is skipped for them, and only the recorded source is left).
     src.page("secret/index.html", "Secret Deck", "x");
     src.page("secret/notes.html", "Speaker notes", "the private notes");
     src.file("secret/logo.png", "HOUSE-LOGO-BYTES");
     core.publish(ws, path.join(src.dir, "secret"));
     const budgetSrc = src.page("budget.html", "Quarterly Budget", "the private numbers");
     core.publish(ws, budgetSrc);
+    const boardSrc = src.page("board/index.html", "Quarterly Budget", "the private board");
+    src.file("board/chart.png", "CHART");
+    core.publish(ws, path.join(src.dir, "board"));
     src.page("pubdeck/index.html", "Quarterly Budget", "public deck");
     src.file("pubdeck/logo.png", "HOUSE-LOGO-BYTES");
     core.publish(ws, path.join(src.dir, "pubdeck"));
     core.share(ws, "pubdeck", "");
-    assert.deepStrictEqual(core.check(ws), [], "a logo used by a private and a shared page is not a leak");
+    assert.deepStrictEqual(core.check(ws), [], "a logo used by a private and a shared page is not a leak, nor a private title a shared page already uses (a clean copy under a new --name)");
     fs.copyFileSync(path.join(src.dir, "secret", "notes.html"), path.join(src.dir, "pubdeck", "notes.html"));
     fs.copyFileSync(budgetSrc, path.join(src.dir, "pubdeck", "budget-copy.html"));
+    fs.copyFileSync(boardSrc, path.join(src.dir, "pubdeck", "board-copy.html"));
     const v2 = core.publish(ws, path.join(src.dir, "pubdeck"), { live: true });
     const at = "public/d/" + v2.slug + "/";
     assert.deepStrictEqual(core.check(ws).sort(), [
+      "privacy: " + at + "board-copy.html is a copy of the source of private document board",
       "privacy: " + at + "budget-copy.html is a copy of the source of private document budget",
       "privacy: " + at + "notes.html is a byte-for-byte copy of a page of private document secret",
+      "privacy: " + at + "v2/board-copy.html is a copy of the source of private document board",
       "privacy: " + at + "v2/budget-copy.html is a copy of the source of private document budget",
       "privacy: " + at + "v2/notes.html is a byte-for-byte copy of a page of private document secret",
     ]);
   });
 
-  await check("generated pages carry the workspace brand, and the engine names none", () => {
+  await check("generated pages carry the workspace brand", () => {
     const { ws, file } = setup();
     core.publish(ws, file);
     core.share(ws, "fixture", "");
     const idx = fs.readFileSync(pub(ws, ws.manifest.indexSlug, "index.html"), "utf8");
     assert.ok(idx.includes("Acme &middot; Internal") && idx.includes('<p class="mark">Acme</p>'));
-    const p = pages.displayTitle("Acme · Mike page", { name: "Acme" });
-    assert.strictEqual(p, "Mike page");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

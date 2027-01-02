@@ -1,4 +1,3 @@
-// Runnable test: node test/public-rule.test.js
 // One rule over every route into public/: after any command that succeeds,
 // every public file that names a private page was in public/ just before that
 // command, at the same path with the same bytes. So a take-down may leave such
@@ -10,7 +9,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeStore, makeSrc, manifest, git, runAsync, treeState } = require("./helpers.js");
+const { check, suite, makeStore, makeSrc, manifest, git, runAsync, treeState } = require("./helpers.js");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
 
@@ -144,7 +143,7 @@ const ROUTES = {
   },
 };
 
-(async () => {
+suite(async () => {
   await check("after any command that succeeds, every public file that names a private page was public just before it, at the same path with the same bytes: " + Object.keys(ROUTES).length + " routes", async () => {
     const failed = [];
     await Promise.all(Object.entries(ROUTES).map(async ([what, route]) => {
@@ -152,8 +151,4 @@ const ROUTES = {
     }));
     assert.ok(!failed.length, failed.length + " routes failed\n" + failed.join("\n"));
   });
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });
