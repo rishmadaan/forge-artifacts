@@ -3,7 +3,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, suite, tmp, run, runAsync, git, makeStore, makeSrc, manifest, treeState, start, twoMachines, identity, docs, allText, pausedAt, publishPage } = require("./helpers.js");
+const { check, suite, tmp, run, git, makeStore, makeSrc, manifest, treeState, start, twoMachines, identity, docs, allText, pausedAt, publishPage, WIN } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 suite(async () => {
@@ -287,12 +287,18 @@ suite(async () => {
   await check("lock: two publishes started together serialize; both documents land, each at v1", async () => {
     const store = makeStore();
     const src = makeSrc("alpha", "bravo");
-    const opts = { cwd: src.dir, env: { FORGE_TEST_DELAY_MS: "1500" } };
-    const [a, b] = await Promise.all([runAsync(store, ["publish", "alpha.html"], opts), runAsync(store, ["publish", "bravo.html"], opts)]);
+    // The first is held until the second says it waits.
+    const first = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
+    const second = start(store, ["publish", "bravo.html"], { cwd: src.dir });
+    try {
+      await second.waitFor(/forge: waiting for another forge command on this store to finish/);
+    } finally {
+      first.resume();
+    }
+    const [a, b] = [await first.closed, await second.closed];
     assert.strictEqual(a.status, 0, a.all);
     assert.strictEqual(b.status, 0, b.all);
-    assert.ok((a.err + b.err).includes("forge: waiting for another forge command on this store to finish"), "the second one waited");
-    if (process.platform === "win32") assert.ok(!/pid \d/.test(a.err + b.err), "Windows does not say who holds it, and nor does forge:\n" + a.err + b.err);
+    if (WIN) assert.ok(!/pid \d/.test(b.err), "Windows does not say who holds it, and nor does forge:\n" + b.err);
     const m = manifest(store);
     assert.deepStrictEqual(Object.keys(m.deliverables).sort(), ["alpha", "bravo"]);
     assert.deepStrictEqual([m.deliverables.alpha.versions.map((v) => v.n), m.deliverables.bravo.versions.map((v) => v.n)], [[1], [1]]);
