@@ -96,7 +96,7 @@ const respell = (dir, from, to) => { fs.renameSync(path.join(dir, from), path.jo
     assert.match(forge("publish", "deck").out, /^unchanged deck is already at v1/m, "after both");
   });
 
-  await check("an older store with no .gitattributes, under core.autocrlf input and true: no write command changes the recorded bytes of a file it did not write", async () => {
+  await check.notOnWindows("Forge refuses such a store there", "an older store with no .gitattributes, under core.autocrlf input and true: no write command changes the recorded bytes of a file it did not write", async () => {
     await Promise.all(["input", "true"].map(async (autocrlf) => {
       const store = path.join(tmp("older"), "store");
       const src = makeSrc();

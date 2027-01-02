@@ -104,6 +104,25 @@ function respell(dir, from, to) {
     s.good("publish", "other.html");
   });
 
+  // Made on Linux: a frozen version with two files, and two folders, that differ
+  // in capitals alone. A folder that ignores case shows one of each. (Forge on
+  // Windows refuses such a store.)
+  if (IGNORES_CASE && process.platform !== "win32") await check("a frozen version recorded with names that differ in capitals alone keeps every one of them when another page is published" + where, () => {
+    const s = setup();
+    s.src.page("site/index.html", "Site", "s, second");
+    s.good("publish", "site");
+    const at = "private/d/" + s.slug + "/v1/";
+    const blob = git(s.store, ["rev-parse", "HEAD:" + at + "Logo.png"]);
+    fs.copyFileSync(path.join(s.store, at, "Logo.png"), path.join(s.store, at, "Img", "b.png"));
+    for (const f of ["logo.png", "img/b.png"]) git(s.store, ["update-index", "--add", "--cacheinfo", "100644," + blob + "," + at + f]);
+    git(s.store, ["commit", "-qm", "as Linux recorded it"]);
+    const recorded = () => git(s.store, ["ls-tree", "-r", "HEAD:" + at]).split("\n");
+    const before = recorded();
+    assert.deepStrictEqual(before.map((l) => l.split("\t")[1]).sort(), ["Img/a.png", "Logo.png", "img/b.png", "index.html", "logo.png"]);
+    s.good("publish", "other.html");
+    assert.deepStrictEqual(recorded(), before);
+  });
+
   await check("a commit holds the paths it was given (additions, changes, deletions) and nothing else" + where, () => {
     const dir = tmp("paths");
     git(dir, ["init", "-q"]);
@@ -142,6 +161,8 @@ function respell(dir, from, to) {
     assert.deepStrictEqual(kept.map((f) => [f, after[f]]), kept.map((f) => [f, before[f]]), "same names, same bytes");
     // No disk here lists accents in another form than git records, so that is asked of the comparison itself.
     assert.deepStrictEqual(lib.respelled(["caf\u00e9", "\u00c9t\u00e9", "B"], ["cafe\u0301", "e\u0301te\u0301", "b"]), ["\u00c9t\u00e9", "B"]);
+    // Two names on record that differ in capitals alone, of files or folders: neither is taken off.
+    assert.deepStrictEqual(lib.respelled(["v1/Logo.png", "v1/logo.png", "v2/Logo.png", "v1/Img/a", "v1/img/b"], ["v1/Logo.png", "v2/logo.png", "v1/Img/a", "v1/Img/b"]), ["v2/Logo.png"]);
   });
 
   host.stop();

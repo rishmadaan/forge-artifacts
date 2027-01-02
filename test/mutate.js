@@ -246,10 +246,10 @@ const MUTANTS = [
   {
     id: "commit-unstages-everything",
     what: "every file is taken off git's record and added again, so in an older store core.autocrlf rewrites the frozen versions of other pages",
-    windows: true,
+    // Not in the Windows set: Forge refuses such a store there.
     file: "lib/git.js",
-    find: "return onRecord.filter((n) => !there.has(n.normalize(\"NFC\")));",
-    replace: "return onRecord;",
+    find: "return onRecord.filter((n) => !there.has(n.normalize(\"NFC\")) && ",
+    replace: "return onRecord.filter((n) => ",
     test: "line-endings.test.js",
     expect: /an older store with no \.gitattributes, under core\.autocrlf input and true/,
   },
@@ -258,10 +258,20 @@ const MUTANTS = [
     what: "accents listed in another form than git records count as a changed name",
     windows: true,
     file: "lib/git.js",
-    find: "return onRecord.filter((n) => !there.has(n.normalize(\"NFC\")));",
-    replace: "return onRecord.filter((n) => !there.has(n));",
+    find: "return onRecord.filter((n) => !there.has(n.normalize(\"NFC\")) && ",
+    replace: "return onRecord.filter((n) => !there.has(n) && ",
     test: "capitals.test.js",
     expect: /a commit takes off git's record only names that changed/,
+  },
+  {
+    id: "commit-capitals-twins",
+    what: "of two recorded names that differ in capitals alone, the one a case-ignoring folder hides is taken off the record, so an unrelated publish on a Mac drops it from a frozen version",
+    windows: true,
+    file: "lib/git.js",
+    find: ' && upTo(n).every((p) => spellings.get(p.toUpperCase()) === 1));',
+    replace: ");",
+    test: "capitals.test.js",
+    expect: /a commit takes off git's record only names that changed|a frozen version recorded with names that differ in capitals alone/,
   },
   {
     id: "commit-capitals-paths",
@@ -272,6 +282,7 @@ const MUTANTS = [
     replace: "[\"commit\", \"-q\", \"-m\", message, \"--\", ...paths]",
     test: "capitals.test.js",
     expect: /only the capitals of a page's file and folder names change/,
+    needs: /^SKIPPED: the same in a folder that really ignores case/m, // only such a folder shows the fault
   },
   {
     id: "commit-only-paths",
@@ -4186,12 +4197,16 @@ for (const m of list) {
   console.log("  " + m.file + ": " + JSON.stringify(m.find) + " -> " + JSON.stringify(m.replace));
   console.log("  ran test/" + m.test + ": exit " + r.status + ", failing check: " + (failed || "(none)"));
   for (const l of errLines) console.log("    " + l.trim().slice(0, 220));
-  if (r.status === 0 || !failed || !m.expect.test(failed)) {
+  // m.needs: what the test says when this machine cannot run the part that shows the fault.
+  if (r.status === 0 && m.needs && m.needs.test(out)) {
+    console.log("  SKIPPED: this machine cannot run the part of the test that shows it");
+    skipped++;
+  } else if (r.status === 0 || !failed || !m.expect.test(failed)) {
     console.log("  SURVIVED: the test did not fail on the expected check");
     survived++;
   } else console.log("  KILLED");
   remove(copy);
   copy = null;
 }
-console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only)" : ""));
+console.log(list.length + " mutants, " + (list.length - survived - skipped) + " killed, " + survived + " survived" + (skipped ? ", " + skipped + " skipped (another OS only, or not possible here)" : ""));
 process.exit(survived ? 1 : 0);
