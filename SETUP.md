@@ -257,8 +257,8 @@ host's terms first if the pages are for a business):
 - **Vercel:** its terms say "You shall only use the Services under a Hobby
   plan for your personal or non-commercial use" (Hobby is the free plan).
 - **Netlify:** on accounts made since 4 September 2025, 300 credits a month.
-  Each successful production deploy takes 15 (every Forge upload is one), and
-  visits use credits too. Once the credits are used up, "all of your web
+  Each successful production deploy takes 15 (a Forge upload that succeeds is
+  one), and visits use credits too. Once the credits are used up, "all of your web
   projects (sites/apps) are paused", and visitors find a "Site not available"
   page, until the next billing cycle or a paid plan. So do not use an account
   that holds a site they need. Older accounts are on a legacy plan, with
@@ -393,6 +393,10 @@ saved in `config.json`, committed and printed. Never put a token there.
 
 ### Try sharing
 
+Only when the person wants the sample public, and only after `forge list` shows
+that `hello` is the sample from step 4: its `source:` line names the file made
+there.
+
 `forge share hello` uploads to the host and prints a `public:` line once the
 link site was read back showing it. Sharing a private page puts up only its
 newest version, and the output says so: `hello` was published twice in step 4, so it reads
@@ -405,7 +409,8 @@ private: <the page's private link>
 ```
 
 `forge unshare hello` takes it down again. If it ends `NOT FINISHED`, the page
-may still be public until the step it prints after `finish with:` is done.
+may still be public: follow the message. If it says another machine shared the
+page again, ask them before repeating the take-down.
 Once a host is set, `forge list` also prints a `master index:` line: a page
 forge generates on the link site listing every shared page, never a private
 one (`docs/reference.md`, "Is the link site current?").

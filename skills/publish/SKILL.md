@@ -96,7 +96,9 @@ publish elsewhere meanwhile.
      then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
    `forge unshare <name> --version N` (one old version). If it ends `NOT
-   FINISHED`, it is not down until the step after `finish with:` is done. When `forge share`
+   FINISHED`, treat the page as possibly still public and follow the message. If
+   it says another machine shared the page again, ask the owner before repeating
+   the take-down. When `forge share`
    held that version back (`kept private:`), run this with 0.3.0 or newer: an
    older Forge says it is already done and records nothing, so a later
    `--all-versions` could put the version up.
@@ -152,7 +154,7 @@ reads before sending.
     copy of the store until it catches up`; then say so. A `public:` line
     means the link site was confirmed to show the page; without one, the
     public link is not confirmed until the step is done, and on a
-    take-down the public link STILL WORKS until then. Do the next step stderr names after `finish with:`; it is not always
+    take-down the page may still be public until then. Do the next step stderr names after `finish with:`; it is not always
     `forge deploy`. A take-down whose stderr says `is public: another machine
     has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; never report it taken down.
   - 4 not known whether the change was saved. When online, run forge sync,

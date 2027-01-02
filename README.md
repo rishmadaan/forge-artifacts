@@ -88,19 +88,19 @@ Your agent may ask for permission to download Forge or save files in your home f
    ```sh
    forge init &&
      sample_dir=$(mktemp -d) && cd "$sample_dir" &&
-     printf '<title>Report</title>\n<h1>Hello from Forge</h1>\n' > report.html &&
-     forge publish report.html &&
-     forge open report
+     printf '<title>Hello</title>\n<h1>Hello from Forge</h1>\n' > hello.html &&
+     forge publish hello.html &&
+     forge open hello
    ```
 
 The publish prints where the page was saved:
 
 ```text
-$ forge publish report.html
-published report v1 (private)
+$ forge publish hello.html
+published hello v1 (private)
 private: file:///home/you/.forge/private/d/k3Jq9xW2aB7c/index.html
   (a file on this computer: it opens here only, and is not a link to send)
-to share it: set a host first with forge host (how: /home/you/forge-artifacts/SETUP.md, step 5), then run forge share report
+to share it: set a host first with forge host (how: /home/you/forge-artifacts/SETUP.md, step 5), then run forge share hello
 ```
 
 Edit the sample and publish it again for v2: same place, with v1 kept.
@@ -131,11 +131,11 @@ afterwards. Stop when the host is set; if it says "host saved, not proven",
 show me the fix it prints and stop. Share nothing until I ask.
 ```
 
-Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself (it is written to an agent: "they" means you). Then share a page by its name: `report` if you made the sample yourself, `hello` if your agent did (`forge list` shows every name). After an edit and a second publish, so with two versions, the first share prints:
+Or follow [SETUP.md step 5](SETUP.md#5-pick-a-host-and-create-its-project-and-token-to-share-pages) yourself, up to "Try sharing" (it is written to an agent: "they" means you). Then share a page by its name. To try it with the sample, first check in `forge list` that `hello` is the sample: its `source:` line names the file. After an edit and a second publish, so with two versions, the first share prints:
 
 ```text
-$ forge share report
-shared report (latest v2)
+$ forge share hello
+shared hello (latest v2)
 kept private: v1 (only the newest version is shared)
 public: https://your-project.pages.dev/d/k3Jq9xW2aB7c/
 private: file:///home/you/.forge/public/d/k3Jq9xW2aB7c/index.html
@@ -145,8 +145,8 @@ private: file:///home/you/.forge/public/d/k3Jq9xW2aB7c/index.html
   holds 12 random characters, and search engines are told not to list it.
 - **The `private:` line is still the file on your computer.** Sharing moved it into your store's `public` folder.
 - **Sharing a private page puts up only its newest version**, unless you add `--all-versions`. Sharing a page that is already shared leaves its public versions as they are, and Forge lists them.
-- **To update a shared page**, publish it with `--live`: the same link then shows the new version. The old version stays public at its own link, and Forge prints the line that takes it down.
-- **`forge unshare report` takes it down** from your link site. If it ends `NOT FINISHED`, the page may still be public until you do the step it prints.
+- **To update a shared page**, publish it with `--live`. Once Forge confirms the upload, the same link shows the new version. Versions shared before stay public at their own links, and Forge prints the line that takes one down.
+- **`forge unshare hello` takes it down** from your link site. If it ends `NOT FINISHED`, the page may still be public: follow the message. If it says another machine shared the page again, ask whoever shared it before you repeat the take-down.
 - **Forge has no delete.** Saved versions stay in your store and its git
   history, so do not save what you may need to erase completely.
 - **No host yet?** A page that is one file, with no separate images, can go as an email attachment.
@@ -207,11 +207,11 @@ Forge is a private-by-default page publisher any AI agent can use.
 | `forge update [--check]` | Update Forge to its newest release, or only check for one. |
 | `forge check`, `deploy`, `sync`, `recover`, `regenerate`, `import` | Check the store, bring the link site level, catch up, clean up after an interrupted command, rebuild generated pages, move an existing site in. |
 
-A folder you publish needs an `index.html`, with its images beside it.
+A folder you publish needs an `index.html` at its top, with its images beside it. Every file in the folder and its subfolders is published with it, except names starting with a dot, and sharing the page puts them all online: take out drafts and private files first.
 
 Every command that writes the store ends with one exit code: 0 finished; 1
-refused, nothing changed; 3 saved, but the link site is not confirmed (do the
-step after `finish with:`); 4 not known whether the change was saved; 75 the
+refused, nothing changed; 3 saved, but unfinished (the message says what
+is left); 4 not known whether the change was saved; 75 the
 store was busy. `forge update` changes Forge itself, not the store, and has
 its own exit codes (in the reference): its exit 1 does not always mean nothing
 changed. Each command in full, the safety rules, and what a tool built on forge
