@@ -223,7 +223,7 @@ a page you need in a minute with nothing set up.
 | `forge publish <file.html \| folder> [--name <name>] [--live]` | Publish a page, or a new version of one. A new page is private. A shared page is updated only with `--live`. Unchanged content is a no-op. |
 | `forge open <name>` | Open a page's private link in your browser. |
 | `forge list [--json] [--live]` | Every page with its links; `--live` reads the link site now. |
-| `forge share <name> [note]` | Put a page on the link site; prints its `public:` link once the site is read back showing it. |
+| `forge share <name> [--all-versions] [note]` | Put a page's newest version on the link site (with `--all-versions`, earlier ones too); prints its `public:` link once the site is read back showing it. |
 | `forge unshare <name> [--version N]` | Take a page, or one old version, off the link site. Nothing is deleted. |
 | `forge rename <old> <new>` | Change a page's name only; links, versions and visibility stay. Refused when `<new>` is taken or breaks the name rule (below). |
 | `forge host <kind> ...` | Set the link site's host, so pages can be shared (see [Hosts](#hosts)). |
@@ -252,11 +252,11 @@ can rely on are in [docs/reference.md](docs/reference.md).
   there is the link itself: 12 random characters, `noindex`, no login. Sending
   a link shares the page; `forge unshare` takes it down again. The master
   index that lists your shared pages has an unguessable link of its own.
-- **Earlier versions**: sharing a page shares its earlier versions too; its
-  history page lists them for anyone with the link. To keep one off the link
-  site, run `forge unshare <name> --version N` before sharing (it needs a host
-  set; after sharing it takes the version down, but it was public until then),
-  or publish a clean copy under a new `--name`.
+- **Earlier versions**: `forge share <name>` shares the newest version only and prints the ones it kept private.
+  To share those too, add `--all-versions` while the page is private (on a shared page, `forge unshare <name>` first).
+  It never brings back a version you took down by name (`--version N`). Updating with `--live` leaves earlier
+  public versions public, each at its own link, until you take them down, and says which. Forge before 0.3.0
+  shares every version.
 
 ## Page names
 

@@ -248,6 +248,10 @@ prefer; Cloudflare Pages is the one tested for real, Vercel and Netlify are
 supported but so far tested only against a stand-in host. All three have free
 plans that are enough for this.
 
+**Create a new, empty project used only for Forge. Never use a project that
+already serves a site: Forge's upload replaces what it serves.** This holds for
+all three hosts.
+
 Do it in this order: the project and the token first, then the token stored
 under a name and checked, then `forge host`, then a first share. `forge host`
 deploys to the new link site and reads it back, so it proves the project, the
@@ -257,7 +261,7 @@ are not secrets; the token is).
 
 ### Cloudflare Pages
 
-1. Create a Pages project for direct upload (no Git connection), named for
+1. Create a new, empty Pages project for direct upload (no Git connection), named for
    example `pages-<something>`, with production branch `main`:
    https://developers.cloudflare.com/pages/get-started/direct-upload/
 2. Find the account ID (shown in the Cloudflare dashboard for the account).
@@ -267,8 +271,7 @@ are not secrets; the token is).
 
 ### Vercel
 
-1. Create a project (an empty one is fine; Forge uploads a plain folder with
-   no build). Find its **Project ID** (`prj_...`) in the project's settings and
+1. Create a new, empty project (Forge uploads a plain folder with no build). Find its **Project ID** (`prj_...`) in the project's settings and
    the **Team ID** of the team that owns it in the team's settings.
 2. Create a token: https://vercel.com/account/tokens. forge looks for it under
    the name `FORGE_VERCEL_TOKEN`.
@@ -277,7 +280,7 @@ are not secrets; the token is).
 
 ### Netlify
 
-1. Create a site (Netlify calls it a project) to deploy manually, and find its
+1. Create a new, empty site (Netlify calls it a project) to deploy manually, and find its
    **Project ID** in the project's configuration.
 2. Create a personal access token: Applications, Personal access tokens, New
    access token (https://app.netlify.com/user/applications#personal-access-tokens).
@@ -367,7 +370,17 @@ saved in `config.json`, committed and printed. Never put a token there.
 ### Try sharing
 
 `forge share hello` uploads to the host and prints a `public:` line once the
-link site was read back showing it. `forge unshare hello` takes it down again.
+link site was read back showing it. Only the newest version is shared, and the
+output says so: `hello` was published twice in step 4, so it reads
+
+```text
+shared hello (latest v2)
+kept private: v1 (only the newest version is shared)
+public: https://<their link site>/d/<12 characters>/
+private: <the page's private link>
+```
+
+`forge unshare hello` takes it down again.
 Once a host is set, `forge list` also prints a `master index:` line: a page
 forge generates on the link site listing every shared page, never a private
 one (`docs/reference.md`, "Is the link site current?").

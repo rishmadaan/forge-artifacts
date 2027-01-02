@@ -10,11 +10,11 @@ short version; `SETUP.md` is the setup guide.
 | Command | What it does |
 |---|---|
 | `forge publish <file.html \| folder> [--name <name>] [--live]` | Publish or update a page. A new page is private. An update keeps the page's visibility. A new version of a **shared** page is refused unless the command carries `--live`, however the name was chosen (derived, `--name`, a `-vN` sibling, the same file with new content): with `--live` it goes to the link site at once. The refusal names the page, its public link, and the two ways on (`--live`, or a new `--name` to keep it private); it writes nothing. Ask the owner first: "<name> is public at <link>; update the public page now?" Skip the question only if the owner's own request already named that public page or its link (for example "update the public <name>", or the link pasted): then the request is the yes. Never infer it from "update" alone. Naming the page without calling it the public or sent one (for example "update the plan") is not a yes: ask. On yes, add --live. On no, or if you cannot ask, keep it private with --name '<new-name>' and say a new private page was made. If the shared page was made from a different file (for example `--name` onto it from another file that is not a `-vN` sibling), the refusal asks the replace question described below instead, since naming the page is not a yes to replacing it with a different file. Unchanged content (the same source bytes as the last version: the file, or every file of a folder) is a no-op, even after an engine update changes what forge stamps into pages. `--name` onto an existing private page fed by a different file is allowed, and the output says on its own line which source the page followed before and which it follows now. With no `--name`, a source that already feeds one link republishes there; one that feeds several is refused until you pick with `--name`. Otherwise the name comes from the filename (`.html` and any `-vN` dropped); if that name already belongs to a page fed by a different file, it is refused (the message names both files: usually this is a new page, published with `--name '<new-name>'`, and the owner is told a new private page was made, not an update of that page; only if the owner wants this file to replace that page, the owner is asked first, even if the request named that page, since that is not a yes to replacing it with a different file, and the message prints the command that does it) unless the two are `-vN` siblings in the same folder (`plan.html`, `plan-v2.html`). |
-| `forge share <name> [note]` | Put a private page on the link site and record the share (date, note, which version was latest). On a page already shared, it only records the share. Either way it makes sure the link site shows the page. |
+| `forge share <name> [--all-versions] [note]` | Put a private page's newest version on the link site and record the share (date, note, which version was latest). Every earlier version is held back: it stays in `private/` and off the public history page, and the output names it (`kept private: v1 (only the newest version is shared)`). A kept version is not deleted: it stays in the store at `private/d/<slug>/vN/`. While the page is shared, its history page lists only the public versions. That also holds when a page is shared again after `forge unshare`, for versions that were public before. `--all-versions` puts up the earlier versions too, those share held back before included, but never one taken down by name (`forge unshare <name> --version N`). It works only while the page is private: on a shared page it is refused, naming what is public and the way on. On a page already shared, a plain share only records the share and takes nothing away; it says which earlier versions are public (`also public:`). Either way it makes sure the link site shows the page. A word starting with a dash (a hyphen or a long dash) that is not `--all-versions` is refused, so a note cannot hold one; a dash inside a word or a quoted note is fine. |
 | `forge unshare <name>` | Take the whole page off the link site: it moves back to private and its public link returns not found. On a page that is already private it changes nothing and makes sure the link site does not serve it (`plan was already private; the link site is confirmed not to serve it`), so a take-down that was interrupted after it was saved is finished by running it again. |
-| `forge unshare <name> --version N` | Take one old version off the link site and off its public history page. The latest version is refused (the stable link shows it): publish a new version first, or unshare the whole page. A version already taken down changes nothing and the link site is checked, as above. On a page that is not shared yet (the store needs a host set), it marks the version instead (`v1 will stay off the link site when report is shared`), so a later `forge share` keeps that version in `private/` and off the public history page; the latest version is refused there too. |
+| `forge unshare <name> --version N` | Take one old version off the link site and off its public history page. The latest version is refused (the stable link shows it): publish a new version first, or unshare the whole page. A version already taken down changes nothing and the link site is checked, as above. A version `forge share` held back becomes one taken down by name: no file moves, the take-down is recorded, and `--all-versions` no longer puts it up. On a page that is not shared yet (the store needs a host set), it marks the version instead (`v1 will stay off the link site when report is shared`), so a later `forge share` keeps that version in `private/` and off the public history page; the latest version is refused there too. |
 | `forge rename <old> <new>` | Change a page's name (the word `forge share`, `unshare` and `publish --name` take) and nothing else: its slug, so every private and public link, its versions, visibility, shares, take-downs and sources stay exactly as they are, and it keeps its place in `forge list`. The generated pages are rebuilt: a page with no `<title>` shows its name on its history page, and the master index carries shared pages' names for its search, so renaming a shared page updates the link site (no `--live`: no new version of the page is published); when no generated file names the page, only `manifest.json` changes and nothing is deployed (unless the 404 page and placeholder still lack the tab icon, the one upload described under the tab icon above). Refused, changing nothing (exit 1): `<old>` is not a page; `<new>` is empty; `<new>` is already a page; `<old>` and `<new>` are the same. The stamped Markdown export inside the page's existing versions keeps the old name as its download file name (frozen versions are never rewritten); the next publish stamps the new one. |
-| `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
+| `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, which earlier versions of a shared page are `also shared:` and which are `not shared:` (on a private page, `taken down:` names those taken down by name), as this copy of the store has them, followed by `(not confirmed: see the link site line)` when this machine's last read does not show the link site level with the store, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
 | `forge check [--sources]` | Verify this machine's copy of the store; one line per problem and exit 1, or `forge check OK`. Before `OK` it reads the link site now and adds a `note:` when it is behind or cannot be read. `--sources` also lists sources that are not on this machine, as information. |
 | `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
 | `forge deploy` | Make the link site show the store's remote head (this copy's head when there is no remote): check that commit, upload its `public/` with the marker, and read the marker back. Uploads nothing when the link site already shows it. Never reads this machine's working folder. The way to finish after `NOT FINISHED`. |
@@ -22,15 +22,31 @@ short version; `SETUP.md` is the setup guide.
 | `forge recover [--set-aside]` | After an interrupted command. For each temporary copy of the store (a git worktree in the OS temp folder) an interrupted command left, it says what that command was (its commit and the commit's subject, for example `unshare: plan (whole document)`) and whether its change was saved (its commit is on the store's remote: `the change was saved (commit X: <subject>); run forge deploy to finish`) or not (`nothing was committed in it, so nothing was saved; run the interrupted command again`), then removes it. It also removes this store's temporary folders that a failed cleanup left behind. When the remote cannot be read, it keeps that copy and exits 4: run `forge recover` again when online. forge's changes only ever happen in those temporary copies, so there is nothing to put back. A copy of the store left half-updated by an interrupted fast-forward, and hand edits, are reported and never touched (exit 1). With `--set-aside`, only when the owner asks, it keeps them instead and clears the copy (see "Setting changes aside" below). Runs even when the store no longer loads. |
 | `forge import <old-site-dir> <old-manifest.json> --source-root <dir>` | Fill an empty store from a site already published in this layout: a folder holding the published `public/` files (pages at `d/<slug>/`, frozen versions at `d/<slug>/vN/`) and the manifest that lists them, whose page sources are paths relative to one folder (`--source-root`). Every page comes in as shared, with its links unchanged; `public/` comes out byte-identical to the old folder. A one-time move, for example from another copy of Forge; it refuses a store that already has pages. An imported page has no recorded source hashes, so its next republish is compared on the page as Forge stamps it: an unchanged source makes one new version only when that differs from the imported page (for example after an engine update changed what Forge adds to pages); after that an unchanged republish is a no-op. |
 | `forge host <kind> --project <p> [--account <id>] --url <https://...> [--token-name <NAME>] [--replace]` | Set the link site's host (`cloudflare-pages`, `vercel` or `netlify`), so pages can be shared. It deploys the link site and reads it back (exit 3 when not proven); a host already set needs `--replace` (see [forge host](#forge-host) below for its rules). |
-| `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty. |
+| `forge init [<path>]` | Create a new store from the template, at `~/.forge` by default; it works at once for private pages (no host, neutral look). Checks git's name and email first; builds the store in a temporary folder beside the target and renames it onto the target, so a failure leaves no half-made store; a failure removes that temporary folder and nothing else (an empty parent folder it made may stay; a killed init can leave its `.<name>.forge-init-*` folder, which holds nothing else); a target that something else filled meanwhile is refused, naming it, and left as it is; branch `main`. A path that is not the default is recorded in your setting file (unless `FORGE_WORKSPACE` is set, which comes first); when that write fails after the store was made, exit 3 says the store exists and how to use it (`forge store <path>`). Refuses a folder that exists and is not empty, and a word that starts with a dash (for such a folder, put `./` in front of it). |
 | `forge store [<path>]` | Print the store in use and where that came from (`FORGE_WORKSPACE`, the setting file, or the default). With a path: use that store from now on (recorded in your setting file); the folder must hold a store. |
 | `forge open <name>` | Print a page's private link and open it in the default browser (`open` on macOS, `xdg-open` on Linux, Windows' own `rundll32 url.dll,FileProtocolHandler` on Windows and inside WSL, where the page opens in the Windows browser; that one answers once Windows has the link; inside a WSL whose PATH leaves out the Windows folders, `xdg-open`), waiting up to 5 seconds for that opener's answer. Exit 1 when the opener cannot be started or reports a failure; the link is printed to open by hand. Exit 0 when it reports success, or is still running after 5 seconds (some openers wait for the browser to close): then stderr says it is not known whether a browser opened. |
 | `forge update [--check]` | Update this copy of Forge to the latest release, when it is a git checkout (the folder `bin/forge` lives in). Needs no store: it never loads, locks or changes one; when it finds one, it only looks whether another forge command holds that store's lock. It fetches the tags of the remote it was cloned from (`git remote origin`) and takes the highest `vX.Y.Z` whose `bin/forge` at that tag says that version (a tag that says another is not a release: it is skipped, and `--check` names it on its own line); when none is newer than this copy, it says `Forge <version> is the latest release`. `--check` says `Forge <new> is available (you have <old>); update with: forge update` and lists the newer CHANGELOG headings, changing nothing. Without it, forge fast-forwards the checkout to the release tag, asks the updated `forge --version` for its version, and only when it prints the new one says `updated Forge <old> -> <new>` and the newer CHANGELOG sections (otherwise it says what it found and the `git reset --keep` line that goes back, exit 1), then what the installer's check (`node "<clone>/bin/install" --check`) says (the command, and skill links made by `bin/install`, are links into this folder, so they update with it; a skill installed through a plugin store updates only through that store: `claude plugin update forge-artifacts@forge-artifacts`, `gemini extensions update forge-artifacts`, or `npx skills update`). Refused, changing nothing (exit 1): this copy is not its own git checkout (clone it again, or download a release); the remote it was cloned from (`git remote origin`) cannot be reached (the message ends with git's own first line, after `git said: `); a tracked file has an uncommitted change; this checkout has commits the release lacks; another forge command holds the store lock (run `forge update` again when it finishes). A command started in the second the files change may still load a mix of the two versions, so run `forge update` when no forge command is running. Exit codes: 0 up to date, checked or updated; 1 refused, the remote not reachable, or the updated copy not answering with its new version (above). |
 | `forge feedback` | Print one block for whoever helps when something goes wrong, and hand it to a clipboard tool. Every line is a fixed phrase, a version, a count or a yes/no fact, never a name, path, token, config value or error text: Forge's version and its clone's commit; the command's name (`forge`, `forgee` or `other`); whether this terminal finds the command by its own PATH (`yes, this Forge`, `yes, but another program`, or `no`: a terminal opened before the install, or not installed); the system by a fixed name (Windows 10, 11 or Server and its year, macOS, Linux, or `other`; never the Windows edition, the Linux distribution or a custom label) with its version's numbers, and WSL; the shell when the environment tells it (else `unknown`); the node, git and (on macOS and Linux) perl versions, as numbers only; whether the setting file is there and readable (or what is wrong with it, in fixed words); where the store comes from (`FORGE_WORKSPACE`, the setting file or the default), whether it is present, absent or incomplete (naming the missing files), and yes/no facts about its path (in the home folder, spaces, letters outside ASCII, OneDrive); how many problems `forge check` finds, without reading the link site; the host kind (or none); whether the token is in the environment (the secret command is never run, since it may ask to unlock a password manager or use the network); the number of pages; and `node "<clone>/bin/install" --check`'s exit code with its lines counted by kind. A helper who needs more asks for a screenshot of `forge check`, which the person reads before sending. The clipboard tool is `clip.exe` on Windows and inside WSL (then, as on Linux, `wl-copy`, `xclip` or `xsel`), `pbcopy` on macOS, started with no shell; it says `copied` only once one exits 0, else to select and copy the block. It writes nothing, takes no lock and contacts no link site (reading a store on a network share uses the network); each thing it cannot find out is a line saying so in fixed words, and it exits 0 (1 only when given arguments). |
+| `forge help <command>` | Print one command's part of `forge --help`. So does `--help` or `-h` anywhere on a command line: it is then a question, and the command does nothing, for every command, with or without a store. The one exception is a line that also holds `--token-name`: the check for a pasted token comes first, so such a line can be refused instead. |
 | `forge --version` | Print `Forge <version>`; how `bin/install` tells this tool from another program named `forge`. Not how an agent learns the command's name (see "The command's name" below). |
 
+A single file must end in `.html` or `.htm` (any letter case), and a file or a
+folder's `index.html` that holds a zero byte (as most pictures and PDFs, and
+pages saved as UTF-16, do) is refused: nothing else about the content is
+judged, and a folder's other files are not checked. A page an older Forge saved
+from such a file stays as it is, but it cannot be published again from that
+file, even unchanged. To update it, publish an HTML file with
+`--name <the page's name>` (and `--live` if it is shared), which keeps its
+link; renaming the file alone does not update the page (usually it makes a
+new one).
+`share`, `init`, `deploy`, `sync` and `regenerate` refuse a word starting with
+a dash that they do not know.
+
 A folder page needs `index.html` at its top. Its regular files are copied
-recursively; dot-files and dot-folders are skipped. Refused: a symlink anywhere
+recursively; dot-files and dot-folders are skipped. Every file copied is part
+of the page's newest version, so sharing the folder publishes them all: an old
+draft left in it goes public with it, whatever `kept private:` says of the
+earlier versions. Refused: a symlink anywhere
 inside, a file over 25 MiB (the host's per-file limit), more than 1,000 files,
 and a top-level entry named `versions` or `v<number>` (they would collide with
 the store's version folders). Only `index.html` gets the dark-mode switch and
@@ -77,17 +93,25 @@ machine's copy catch up). The exit code and the words come from that record.
 Result lines are built last, from the manifest at the final commit, so
 when another machine changed the same page meanwhile they say so in plain
 words (for example `shared plan, but another machine has since taken it down:
-plan is private now, so there is no public link`). Output of `publish`, in
+plan is private now, so there is no public link`; while the link site is not
+confirmed, `its public link may still work until forge deploy succeeds`). Output of `publish`, in
 order: the result line (`published <name> vN (private)`, `(shared)`, or
-`unchanged ...`), `private: <link>`, `public: <link>` when shared and the link
-site was confirmed to show it, and for a private page `share it with: forge share
+`unchanged ...`), `public: <link>` when shared and the link
+site was confirmed to show it, `private: <link>`, for a shared page with
+earlier versions that are public `still public: v1, v2 (to take one down for
+good: ...)`, and for a private page `share it with: forge share
 <name>` (on a store with no host yet: `to share it: set a host first with forge
 host (SETUP.md step 5), then run forge share <name>`). A name taken from the
 file name is fitted to the name rule (`My Plan.html` becomes `my-plan`) and a
 `note:` line says so. Warnings may follow: a diagram without a text description, or a single
 file that points at files beside it (publish the folder instead); they are
 worked out before anything is saved, from the bytes forge read. `share` prints
-the result line, `private:`, and `public:` once confirmed. `rename` prints
+the result line, `also public:` and `kept private:` for the page's earlier
+versions when it has them, `public:` once confirmed, and `private:`. These
+lines state what the link site shows, so while it is not confirmed they read
+`held back: v1, but it may still be public until forge deploy succeeds` and
+`also shared: v1, public once forge deploy succeeds, if not already` (the
+second also in place of `still public:`). `rename` prints
 `renamed <old> to <new>`, `private: <link>`, `public: <link>` for a shared page
 once the link site is confirmed, and a note that notes or scripts
 that name `<old>` must be updated by hand.
@@ -291,7 +315,7 @@ changes Forge itself and has its own codes, in its row of the command table.
 | 0 | Finished: saved, and the link site confirmed to show it (for a command that changed nothing public: the link site read and level). On a store with no host, exit 0 reads no link site: there is none, so saved is all it says. The result lines are on stdout. |
 | 1 | Refused or failed before anything was saved, and nothing was changed (a refusal about the store, a bad argument, a change that fails the check, an unreachable remote, a push the remote refused, read back from the remote as not taken). Never once the remote has the change, or may have it: then a failure is 3 or 4. For `forge check`: problems found. For `forge recover`: hand edits or a half-updated copy are present (listed, untouched). |
 | 3 | NOT FINISHED: the change is saved (and pushed when the store has a remote), but the link site is not confirmed to show it, or a step after saving failed. The result lines are still on stdout (`private:` always, `public:` only once confirmed). stderr names the step that finishes it after `finish with:` (usually `forge deploy`; the next write command also finishes a pending deploy). Also exit 3: a take-down after which another machine shared the page again (`<name> is public: another machine has since shared it; if the owner still wants it down, run: forge unshare <name>`): tell the owner first. |
-| 4 | NOT KNOWN whether the change was saved: the push got no answer and the store's remote could not be read afterwards. When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again. From `forge recover`: whether an interrupted change was saved is not known yet; run it again when online. |
+| 4 | NOT KNOWN whether the change was saved: the push got no answer and the store's remote could not be read afterwards. When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again. After a `forge unshare`, run forge sync, then the same command again instead: a take-down is safe to repeat, and forge list does not always show whether this one was saved. From `forge recover`: whether an interrupted change was saved is not known yet; run it again when online. |
 | 75 | Another forge command held the store lock too long; nothing was changed; run the same command again. From `forge sync`: the store was busy; its pages can still be read, possibly slightly behind. |
 
 ## Safety rules every writing command follows
@@ -579,7 +603,7 @@ network only with `--live`. Stable; `schema` changes if the shape ever does
 page. On a private-only store (no host yet), and these values are part of
 schema 2, so a tool reading it must accept them: `baseUrl` is `null`, `index`
 is `null`, `linkSite.state` is `none` with `basis` `no host is set` (its read
-fields `null`), and every `publicUrl` is `null`. `takenDown` lists the version numbers kept off the link site (taken down, or marked before the page was shared). `source`
+fields `null`), and every `publicUrl` is `null`. `takenDown` lists the version numbers kept off the link site (taken down, marked before the page was shared, or held back by `forge share`). `source`
 writes the home folder as `~`. A reader that is not under the store lock can
 meet the instant git replaces `manifest.json` during a fast-forward; on a load
 error, retry once.
@@ -595,11 +619,14 @@ error, retry once.
   has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; 4 not known
   whether the change was saved. When online, run forge sync, then forge list: if
   the change is there, run forge deploy to finish; if it is not, run the same
-  command again. 75 the store was busy, nothing changed.
+  command again. After a `forge unshare`, run forge sync, then the same command
+  again instead: a take-down is safe to repeat. 75 the store was busy, nothing changed.
 - On exit 0 and exit 3 the results are on stdout: read the `private:` line
   there (it is always printed once the change is saved). A `public:` line
   means the link site was confirmed to show the page, whatever the exit
-  code. On exit 1 and 4, stdout is empty.
+  code. Find both by their label, not their place. Show the person every
+  `kept private:`, `held back:`, `also public:`, `also shared:` and
+  `still public:` line too: they say which earlier versions are public. On exit 1 and 4, stdout is empty.
 - A tool that keeps page names (a list, a bookmark) re-reads `forge list --json`
   after a `forge rename`: the old name is no page any more, while the slug and
   both links are unchanged, so anything keyed by slug or link keeps working.
@@ -633,7 +660,7 @@ error, retry once.
   pages except a master index at its own secret slug, which lists shared pages
   only. Anyone holding a link can open it, with no login; treat sending a link as
   sharing the page. A page's history page (`/d/<slug>/versions/`) is public to
-  anyone holding the page's link and lists every version that is not taken down.
+  anyone holding the page's link and lists every version that is not kept off the link site.
 - `forge check` reads every file under `public/` and fails if any:
   carries a private page's slug; is an HTML page byte-for-byte equal to a page
   from one of a private page's versions (its main page or a secondary page), or
@@ -656,14 +683,23 @@ error, retry once.
 ## Taking something down
 
 - The whole page: `forge unshare <name>`. One old version:
-  `forge unshare <name> --version N`. Before sharing (the store needs a host
-  set), it marks the version, and sharing keeps it private; after sharing it
-  takes the version down, but it was public until then.
+  `forge unshare <name> --version N` (the store needs a host set), before or
+  after sharing. No later share puts that version up, `--all-versions`
+  included. A version `forge share` held back can go up again with
+  `--all-versions`: taking it down by name makes the hold permanent. A version that is public stays
+  public until the take-down is confirmed.
+- `forge publish --live` replaces only the newest version: a mistake in a
+  version that was public stays public at that version's own link until you
+  take it down. The output lists them (`still public:`).
 - Nothing is deleted: the page moves to `private/`, and the store's git history
   keeps every byte. Anyone who already opened or saved the page keeps their copy.
-- If a newer version removed something private and the link has not been sent
-  yet, publish the clean version under a new `--name` (a fresh link whose history
-  starts clean) and send that one.
+- If a newer version removed something private and the page is not shared yet,
+  share it: only the newest version goes up. If the older version is public,
+  take it down and see it confirmed (`now returns not found`; after
+  `NOT FINISHED`, do the step it names). After that, and never in its place,
+  you can also publish the clean version under a new `--name` (a fresh link
+  whose history starts clean): on its own, a new page leaves the old version
+  public at its old address.
 
 ## Leaving
 
@@ -695,7 +731,12 @@ Watch, then Custom, tick Releases, and apply.
 When several machines use one store, update every one of them before writing
 from any: an older copy rebuilds the store's generated pages in its own style
 on its next write, and the link site then serves that until a newer copy
-writes again (`forge regenerate` puts them back).
+writes again (`forge regenerate` puts them back). An older copy also keeps its
+older rules: before 0.3.0, `forge share` there puts up every version not
+already kept off the link site, and `forge unshare <name> --version N` there
+on a version share held back records nothing, so `--all-versions` could still
+put it up. It does keep held versions private. Afterwards `forge list` on an
+updated machine shows what is shared (`also shared:`).
 
 ## Tests
 

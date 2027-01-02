@@ -68,25 +68,25 @@ function identity(store) {
     assert.match(r.out, /^unchanged deck is already at v2 \(private\), nothing published\n/);
     r = run(store, ["share", "deck", "sent to the team"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.strictEqual(r.out, "shared deck (latest v2)\nprivate: http://127.0.0.1:8080/forge/d/" + slug + "/\ndry run (FORGE_DEPLOY=0): nothing was uploaded and the link site was not read\n", "stdout is the result only, printed after the deploy");
+    assert.strictEqual(r.out, "shared deck (latest v2)\nheld back: v1, but it may still be public until forge deploy succeeds\nprivate: http://127.0.0.1:8080/forge/d/" + slug + "/\ndry run (FORGE_DEPLOY=0): nothing was uploaded and the link site was not read\n", "stdout is the result only, printed after the deploy");
     assert.match(r.err, /deploy dry run \(FORGE_DEPLOY=0\): would upload \d+ files/);
-    assert.deepStrictEqual(fs.readdirSync(path.join(store, "public", "d", slug)).sort(), ["img", "index.html", "v1", "v2", "versions"]);
+    assert.deepStrictEqual(fs.readdirSync(path.join(store, "public", "d", slug)).sort(), ["img", "index.html", "v2", "versions"], "the newest version only");
     src.file("deck/img/a.png", "PNG-3");
     r = run(store, ["publish", "deck"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, "a shared page is not updated without --live");
     r = run(store, ["publish", "deck", "--live"], { cwd: src.dir });
-    assert.deepStrictEqual(r.out.split("\n").slice(0, 3), ["published deck v3 (shared)", "private: http://127.0.0.1:8080/forge/d/" + slug + "/", "dry run (FORGE_DEPLOY=0): nothing was uploaded and the link site was not read"], "a dry run prints no public: line");
+    assert.deepStrictEqual(r.out.split("\n").slice(0, 4), ["published deck v3 (shared)", "private: http://127.0.0.1:8080/forge/d/" + slug + "/", "also shared: v2, public once forge deploy succeeds, if not already (to take one down for good: forge unshare deck --version N)", "dry run (FORGE_DEPLOY=0): nothing was uploaded and the link site was not read"], "a dry run prints no public: line");
     r = run(store, ["unshare", "deck", "--version", "3"]);
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /v3 is the latest version of deck/);
-    r = run(store, ["unshare", "deck", "--version", "1"]);
+    r = run(store, ["unshare", "deck", "--version", "2"]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.deepStrictEqual(fs.readdirSync(path.join(store, "private", "d", slug)), ["v1"]);
+    assert.deepStrictEqual(fs.readdirSync(path.join(store, "private", "d", slug)).sort(), ["v1", "v2"]);
     let j = JSON.parse(run(store, ["list", "--json"]).out);
     assert.deepStrictEqual(Object.keys(j), ["schema", "workspace", "baseUrl", "privateBaseUrl", "index", "linkSite", "documents"]);
     assert.deepStrictEqual([j.schema, j.linkSite.state, j.linkSite.basis, j.linkSite.storeCommit], [2, "unknown", "no live read on this machine", git(store, ["rev-parse", "HEAD"])], "a dry run never reads the link site, so nothing is claimed about it");
     assert.deepStrictEqual(j.documents.map((d) => [d.name, d.visibility, d.latest.n, d.versions, d.takenDown, d.publicUrl, d.title]), [
-      ["deck", "shared", 3, 3, [1], "https://pub.example.org/d/" + slug + "/", "Deck"],
+      ["deck", "shared", 3, 3, [1, 2], "https://pub.example.org/d/" + slug + "/", "Deck"],
     ]);
     r = run(store, ["unshare", "deck"]);
     assert.strictEqual(r.status, 0, r.all);
@@ -95,7 +95,7 @@ function identity(store) {
     assert.deepStrictEqual([j.documents[0].visibility, j.documents[0].publicUrl], ["private", null]);
     assert.strictEqual(run(store, ["check"]).out, "dry run (FORGE_DEPLOY=0): the link site was not read\nforge check OK\n");
     assert.deepStrictEqual(git(store, ["log", "--format=%s"]).split("\n").slice(0, 7), [
-      "unshare: deck (whole document)", "unshare: deck v1", "publish: deck v3 (shared)", "share: deck (latest v2)",
+      "unshare: deck (whole document)", "unshare: deck v2", "publish: deck v3 (shared)", "share: deck (latest v2)",
       "publish: deck v2 (private)", "publish: deck v1 (private)", "configure",
     ]);
   });
@@ -195,6 +195,64 @@ function identity(store) {
     assert.deepStrictEqual(identity(store), before);
   });
 
+  await check("refused: a file that is not a web page (another ending, a picture, a UTF-16 page), alone or as a folder's index.html; nothing is saved", () => {
+    const store = makeStore();
+    const src = makeSrc();
+    const before = identity(store);
+    const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("<title>Wide</title>", "utf16le")]);
+    src.page("plan.md", "Plan", "a page's text under another ending");
+    src.page("plain", "Plan", "no ending");
+    src.page("html", "Plan", "only the letters, no dot");
+    src.file("photo.png", PNG);
+    src.file("photo.html", PNG);
+    src.file("wide.html", utf16);
+    src.file("deck/index.html", PNG);
+    const text = (name) => "refusing: " + name + " does not hold text Forge can read (a picture, or a page saved in another encoding), so nothing was saved. If it is a web page, save it as UTF-8 and try again.\n";
+    const ending = (name) => "refusing: " + name + " is not an HTML file, so nothing was saved. Forge takes a file ending in .html or .htm, or a folder with index.html at its top.\n" +
+      "For Markdown or other text: ask your AI to turn it into an HTML page, then publish that file.\n";
+    const readme = path.join(__dirname, "..", "README.md");
+    for (const [arg, want] of [["plan.md", ending], ["plain", ending], ["html", ending], ["photo.png", ending], [readme, ending], ["photo.html", text], ["wide.html", text], ["deck", () => text(path.join("deck", "index.html"))]]) {
+      const r = run(store, ["publish", arg], { cwd: src.dir });
+      assert.deepStrictEqual([r.status, r.out, r.err], [1, "", want(arg)], arg);
+      assert.deepStrictEqual(identity(store), before, arg + ": nothing saved");
+    }
+    // Any letter case, an older Western encoding, and a folder's other files all pass.
+    src.page("LOUD.HTML", "Loud", "x");
+    src.page("short.Htm", "Short", "x");
+    src.file("old.html", Buffer.from("<title>Caf\u00e9</title>", "latin1"));
+    src.page("album/index.html", "Album", '<img src="p.png">');
+    src.file("album/p.png", PNG);
+    for (const arg of ["LOUD.HTML", "short.Htm", "old.html", "album"]) assert.strictEqual(run(store, ["publish", arg], { cwd: src.dir }).status, 0, arg);
+  });
+
+  await check("a page saved earlier from a file with another ending keeps working, but cannot be published again from that file, even unchanged; the refusal's --name updates it on the same link", () => {
+    const store = makeStore();
+    const src = makeSrc();
+    const file = src.page("plan.html", "Plan", "p1");
+    assert.strictEqual(run(store, ["publish", "plan.html", "--name", "plan.md"], { cwd: src.dir }).status, 0);
+    // As an older Forge saved it: the source is plan.md, and so is the page's name.
+    fs.renameSync(file, path.join(src.dir, "plan.md"));
+    const mf = path.join(store, "manifest.json");
+    fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").split("plan.html").join("plan.md"));
+    git(store, ["commit", "-qam", "as an older Forge saved it"]);
+    for (const a of [["check"], ["list"], ["share", "plan.md"], ["rename", "plan.md", "offer"], ["unshare", "offer"]]) { const r = run(store, a); assert.strictEqual(r.status, 0, a.join(" ") + ": " + r.all); }
+    const before = identity(store);
+    // Named by its page, whatever name was typed.
+    for (const extra of [[], ["--name", "offer"], ["--name", "another"]]) {
+      const r = run(store, ["publish", "plan.md", ...extra], { cwd: src.dir });
+      assert.deepStrictEqual([r.status, r.out], [1, ""], r.all);
+      assert.ok(r.err.startsWith("refusing: plan.md is not an HTML file"), r.err);
+      assert.ok(r.err.endsWith("\nFor Markdown or other text: ask your AI to turn it into an HTML page, then publish that file with --name offer, to update the page offer on the same link.\n"), r.err);
+      assert.deepStrictEqual(identity(store), before);
+    }
+    const slug = manifest(store).deliverables.offer.slug;
+    src.page("plan.html", "Plan", "p2");
+    const r = run(store, ["publish", "plan.html", "--name", "offer"], { cwd: src.dir });
+    assert.match(r.out, /^published offer v2 \(private\)\n/, r.all);
+    assert.deepStrictEqual(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.slug, d.versions.length]), [["offer", slug, 2]], "the same page and link, no second page");
+  });
+
   await check("refused: a file over 25 MiB, alone or in a folder; the store is untouched", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -203,8 +261,7 @@ function identity(store) {
     fs.writeFileSync(big, "");
     fs.truncateSync(big, 25 * 1024 * 1024 + 1);
     const lone = path.join(src.dir, "lone.html");
-    fs.writeFileSync(lone, "");
-    fs.truncateSync(lone, 25 * 1024 * 1024 + 1);
+    fs.writeFileSync(lone, Buffer.alloc(25 * 1024 * 1024 + 1, " ")); // text: a zero byte is refused on its own
     const before = identity(store);
     let r = run(store, ["publish", "big"], { cwd: src.dir });
     assert.strictEqual(r.status, 1);

@@ -64,22 +64,38 @@ publish elsewhere meanwhile.
    the public or sent one (for example "update the plan") is not a yes: ask.
    On yes, add --live. On no, or if you cannot ask, keep it private with --name '<new-name>' and say a new
    private page was made.
+   After an update with `--live`, pass on to the owner any `still public:` or
+   `also shared:` line, with the take-down command it gives: older versions
+   keep their own public links.
    "The link pasted" means the page's public link: a pasted private link only
    names the page, so ask.
 2. **Hand over the private link.** A new page is private. Give the owner the
    `private:` line `forge` prints (see exit 3 below for when it is not on this
    machine's copy yet). Republishing unchanged content is a no-op.
-3. **Share only when the owner says so** ("share it", "send it to X"):
-   `forge share <name> [note]`, then give the `public:` line. Sharing puts the
-   page on the public link site; it is the one outward step. Sharing a page
-   shares its earlier versions too; its history page lists them for anyone
-   with the link. Before sharing a page with more than one version, tell the
-   owner its earlier versions go public too, and offer to keep one off
-   (`forge unshare <name> --version N` before sharing, which needs a host
-   set; after sharing it takes the version down, but it was public until
-   then) or to publish a clean copy under a new `--name`.
+3. **Share only when the owner says so** ("share it", "send it to X"). Sharing
+   puts the page on the public link site; it is the one outward step. Sharing
+   a folder publishes every file in it, so an old draft left in the folder
+   goes public with it. Whether earlier versions go up too depends on which
+   Forge this is, so first run `<command> --version`, with
+   the command's name you found above in place of `<command>`.
+   - **0.3.0 or newer:** `forge share <name> [note]` shares the newest version
+     only. Give the `public:` line, and pass on to the owner every
+     `kept private:`, `held back:`, `also public:` and `also shared:` line,
+     with the take-down command when it gives one. Add `--all-versions` only when
+     the owner asks for earlier versions to be public too. No word of a note
+     may start with a dash.
+   - **Older than 0.3.0:** `forge share <name> [note]`, then give the
+     `public:` line. It shares the page's earlier versions too; its history
+     page lists them for anyone with the link. Before sharing a page with more than one version, tell the
+     owner its earlier versions go public too, and offer to keep one off
+     (`forge unshare <name> --version N` before sharing, which needs a host
+     set; after sharing it takes the version down, but it was public until
+     then) or to publish a clean copy under a new `--name`.
 4. **Take something down:** `forge unshare <name>` (whole page) or
-   `forge unshare <name> --version N` (one old version).
+   `forge unshare <name> --version N` (one old version). When `forge share`
+   held that version back (`kept private:`), run this with 0.3.0 or newer: an
+   older Forge says it is already done and records nothing, so a later
+   `--all-versions` could put the version up.
 5. **Rename:** `forge rename <old> <new>` changes only the page's name; its
    links, versions and visibility stay the same, so it needs no owner ask, for a
    private or a shared page (no new version goes public). Tell the owner the old
@@ -87,7 +103,8 @@ publish elsewhere meanwhile.
 6. **Never** use a vendor's own artifact or publish feature (for example
    Claude's Artifact tool) unless the owner asks for that vendor's by name.
 
-Other commands: `forge list` (every page and its links), `forge check`.
+Other commands: `forge list` (every page and its links), `forge check`. What a
+command takes: `forge help <command>`, in that order.
 When a forge command fails and the owner wants to report it, run
 `forge feedback` and give them the block it prints (only versions, counts,
 yes/no facts and fixed words Forge chose, such as the host's kind and the
@@ -136,7 +153,10 @@ reads before sending.
     has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; never report it taken down.
   - 4 not known whether the change was saved. When online, run forge sync,
     then forge list: if the change is there, run forge deploy to finish; if it
-    is not, run the same command again. Do not tell the owner it is done
+    is not, run the same command again. After a `forge unshare`, run forge
+    sync, then the same command again instead: a take-down is safe to repeat,
+    and forge list does not always show whether this one was saved.
+    Do not tell the owner it is done
     before that last step exits 0.
   - 75 busy, nothing changed: run it again. From `forge sync`: the store was
     busy; its pages can still be read, possibly slightly behind.

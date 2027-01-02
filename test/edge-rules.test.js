@@ -405,10 +405,10 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     assert.match(r.err, /^NOT KNOWN whether the change was saved: /);
     assert.ok(r.err.includes(EXIT4), r.err);
     once(r.err, "report()");
-    // The top handler's exit 4 has no test hook (pushRev itself would have to throw): its line is the header plus EXIT4.
+    // The top handler's exit 4 has no test hook (pushRev itself would have to throw): its line is the header plus the command's own step.
     const handler = (forgeSrc.match(/^ {4}console\.error\("NOT KNOWN whether the change was saved: ".*$/m) || [])[0] || "";
-    assert.match(handler, /\+ "\\n" \+ EXIT4\);$/, "the handler ends with EXIT4: " + handler);
-    once(handler.replace("EXIT4", JSON.stringify(EXIT4)), "the handler");
+    assert.match(handler, /\+ "\\n" \+ exit4Step\(afterPush\.message\)\);$/, "the handler ends with the command's own step: " + handler);
+    once(handler.replace("exit4Step(afterPush.message)", JSON.stringify(EXIT4)), "the handler");
     const readme = fs.readFileSync(path.join(require("./helpers.js").ENGINE, "docs", "reference.md"), "utf8");
     once(readme.split("\n").find((l) => l.startsWith("| 4 |")) || "", "README exit table");
     once(readme.split("## For a tool built on forge")[1].split("\n## ")[0], "README tools section");

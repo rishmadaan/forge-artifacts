@@ -13,20 +13,22 @@ const { startFakeHost } = require("./fakehost.js");
 const NOTHING_CHANGED = /nothing (was )?changed/i;
 // The two sentences every surface carries word for word (README, USAGE, skill).
 const EXIT4 = "When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again.";
+// A take-down's own next step: forge list may look the same whether it was saved or not.
+const EXIT4_UNSHARE = "When online, run forge sync, then run the same command again: a take-down is safe to repeat, and forge list does not always show whether this one was saved.";
 // The rule: ask unless the owner's own request named the public page or its link.
 const askLive = (name, link) => 'Ask the owner first: "' + name + " is public at " + link + '; update the public page now?" Skip the question only if the owner\'s own request already named that public page or its link (for example "update the public ' + name + '", or the link pasted): then the request is the yes. Never infer it from "update" alone. Naming the page without calling it the public or sent one (for example "update the plan") is not a yes: ask. On yes, add --live. On no, or if you cannot ask, keep it private with --name \'<new-name>\' and say a new private page was made.';
 const flat = (s) => s.replace(/\s+/g, " ");
 
 // A git that runs the real one, except: at a push it can make forge's temporary
 // folders unremovable (WRAP_LOCK_WT) and lose the push's answer
-// (WRAP_LOSE_ANSWER); after that push, fetch can fail (WRAP_FETCH_FAIL).
+// (WRAP_LOSE_ANSWER), or never send it (WRAP_NO_PUSH); after that push, fetch can fail (WRAP_FETCH_FAIL).
 // (Not on Windows, where the checks that use it are skipped and sh may not be on PATH.)
 const realGit = process.platform === "win32" ? "" : execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 const wrapDir = tmp("gitwrap");
 fs.writeFileSync(path.join(wrapDir, "git"), [
   "#!/bin/sh",
   'if [ "$1" = push ]; then',
-  '  "$REAL_GIT" "$@"; s=$?',
+  '  if [ -n "$WRAP_NO_PUSH" ]; then s=1; else "$REAL_GIT" "$@"; s=$?; fi',
   '  touch "$WRAP_FLAG"',
   '  if [ -n "$WRAP_LOCK_WT" ]; then for d in "$TMPDIR"/forge-wt-*; do chmod 555 "$d"; done; fi',
   '  if [ -n "$WRAP_LOSE_ANSWER" ]; then echo "fatal: the remote end hung up unexpectedly" >&2; exit 1; fi',
@@ -262,23 +264,41 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     for (const x of [r, d]) assert.ok(!/owner said/.test(x.all), x.all);
   });
 
-  await check.notOnWindows("its git stand-in is a shell script", "a take-down whose answer was lost (exit 4) is finished by the printed next step (forge sync, forge list, forge deploy): exit 0, the last upload lacks the page, one take-down commit", () => {
-    const { a, bare } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"], { env: H }).status, 0);
-    const slug = manifest(a).deliverables.plan.slug;
-    const lost = run(a, ["unshare", "plan"], { env: { ...H, ...wrapped({ PATH: wrapDir + path.delimiter + H.PATH, WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) } });
-    assert.strictEqual(lost.status, 4, lost.all);
-    assert.ok(flat(lost.err).includes(EXIT4), lost.err);
-    // The printed next step: forge sync, then forge list; the change is there, so forge deploy.
-    assert.strictEqual(run(a, ["sync"], { env: H }).status, 0);
-    assert.strictEqual(JSON.parse(run(a, ["list", "--json"], { env: H }).out).documents.find((x) => x.name === "plan").visibility, "private");
-    const again = run(a, ["deploy"], { env: H });
-    assert.strictEqual(again.status, 0, again.all);
-    assert.ok(!host.uploads(a).pop().files.some((f) => f.includes(slug)), "the last upload lacks the page");
-    assert.strictEqual(git(bare, ["log", "--format=%s"]).split("\n").filter((l) => l.startsWith("unshare: plan")).length, 1, "one take-down commit");
+  await check.notOnWindows("its git stand-in is a shell script", "a take-down whose answer was lost (exit 4) is finished by the printed next step (forge sync, the same command again), saved or not: exit 0, one take-down commit; v1, held by share and then taken down by name, stays private through share --all-versions", () => {
+    const printed = [];
+    for (const args of [["unshare", "plan"], ["unshare", "plan", "--version", "1"]]) {
+      for (const landed of [true, false]) {
+        const what = args.join(" ") + (landed ? ", saved" : ", not saved");
+        const { a, bare } = twoMachines(() => host.store());
+        const src = makeSrc();
+        const go = (...x) => { const r = run(a, x, { cwd: src.dir, env: H }); assert.strictEqual(r.status, 0, what + ": " + x.join(" ") + ": " + r.all); return r; };
+        for (const n of [1, 2]) { src.page("plan.html", "Plan", "TEXT-OF-V" + n); go("publish", "plan.html"); }
+        go("share", "plan"); // holds v1
+        const slug = manifest(a).deliverables.plan.slug;
+        const v1 = path.join("d", slug, "v1", "index.html");
+        const bytes = fs.readFileSync(path.join(a, "private", v1));
+        const lost = run(a, args, { env: { ...H, ...wrapped({ PATH: wrapDir + path.delimiter + H.PATH, WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1", ...(landed ? {} : { WRAP_NO_PUSH: "1" }) }) } });
+        assert.strictEqual(lost.status, 4, what + ": " + lost.all);
+        // The printed line, followed as it reads.
+        const line = lost.err.trim().split("\n").pop();
+        go("sync");
+        if (/then forge list: if the change is there/.test(line)) {
+          const doc = JSON.parse(run(a, ["list", "--json"], { env: H }).out).documents[0];
+          go(...((args.length > 2 ? doc.takenDown.includes(1) : doc.visibility === "private") ? ["deploy"] : args));
+        } else go(...args);
+        const subject = "unshare: plan" + (args.length > 2 ? " v1" : " (whole document)");
+        const site = path.join(host.root, host.projectOf(a), "site");
+        if (args.length > 2) {
+          go("unshare", "plan");
+          go("share", "plan", "--all-versions");
+          assert.ok(!fs.existsSync(path.join(site, v1)), what + ": v1 is on the link site after --all-versions");
+          assert.deepStrictEqual(fs.readFileSync(path.join(a, "private", v1)), bytes, what + ": v1 waits in private/, byte for byte");
+        } else assert.ok(!fs.existsSync(path.join(site, "d", slug)), what + ": the link site lacks the page");
+        assert.strictEqual(git(bare, ["log", "--format=%s"]).split("\n").filter((l) => l === subject).length, 1, what + ": one take-down commit");
+        printed.push(line);
+      }
+    }
+    assert.deepStrictEqual(printed, Array(4).fill(EXIT4_UNSHARE), "what each printed");
   });
 
   await check("README's section for tools built on forge, USAGE and the skill carry the exit 4 step and the --live question word for word", () => {
@@ -290,6 +310,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.ok(table.includes(askLive("<name>", "<link>")), "README command table has the --live question");
     for (const [where, text] of [["README tools section", tools], ["USAGE", usage], ["skill", skill]]) {
       assert.ok(text.includes(EXIT4), where + " has the exit 4 step");
+      assert.match(text, /After an? `?(forge )?unshare`?( that ended 4)?, run forge sync, then the same command again instead: a take-down is safe to repeat/, where + " has a take-down's own step");
       assert.ok(text.includes(askLive("<name>", "<link>")), where + " has the --live question");
       assert.ok(!/do not repeat (the command )?blindly|do not retry|do not run it again/i.test(text), where + " has no contrary exit 4 advice");
     }

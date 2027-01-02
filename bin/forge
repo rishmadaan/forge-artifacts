@@ -22,7 +22,8 @@
 //   4   not known whether the change was saved: the push got no answer and
 //       the store's remote could not be read afterwards. When online, run
 //       forge sync, then forge list: if the change is there, run forge deploy
-//       to finish; if it is not, run the same command again.
+//       to finish; if it is not, run the same command again. For unshare:
+//       run forge sync, then the same command again (a repeat is safe).
 //   75  another forge command held the store lock too long; nothing was changed
 //
 // The phase line is the push: before it, a failure is exit 1, nothing
@@ -76,6 +77,11 @@ const WIN = process.platform === "win32";
 const REVOKE = "If what you typed as --token-name was the token itself, it is now in your shell history (and in any chat or log it was typed into): revoke it and create a new one.";
 
 const EXIT4 = "When online, run " + CMD + " sync, then " + CMD + " list: if the change is there, run " + CMD + " deploy to finish; if it is not, run the same command again.";
+// A take-down has its own: turning a version share held back into one taken
+// down by name changes nothing forge list shows, so "is the change there?" has
+// no answer, and a repeat changes nothing when it was saved.
+const EXIT4_UNSHARE = "When online, run " + CMD + " sync, then run the same command again: a take-down is safe to repeat, and " + CMD + " list does not always show whether this one was saved.";
+const exit4Step = (message) => (message.startsWith("unshare: ") ? EXIT4_UNSHARE : EXIT4);
 
 const USAGE = `usage: ${CMD} <command> [args]
 
@@ -84,7 +90,8 @@ const USAGE = `usage: ${CMD} <command> [args]
                                                  publish or update a page (new pages are private);
                                                  updating a SHARED page needs --live (it goes public at once).
                                                  ${core.askLive("<name>", "<link>")}
-  share <name> [note]                            put a page on the public link site, record the share (needs a host)
+  share <name> [--all-versions] [note]           put a page's newest version on the link site and print its public link (needs a host)
+                                                 --all-versions   also share the earlier versions share would hold back
   unshare <name> [--version N]                   take a page (or one old version) off the link site
   rename <old> <new>                             change a page's name only; its links, versions and visibility stay as they are
   list [--json] [--live]                         every page with its links; --live reads the link site now
@@ -110,8 +117,35 @@ FORGE_DEPLOY=0 makes deploys a dry run.
 Exit codes of the commands that write the store: 0 finished; 1 refused, nothing changed; 3 saved,
 but the link site not confirmed or a later step failed (results still printed; do the step stderr
 names after finish with:); 4 not known whether the change was saved. ${EXIT4}
+After an unshare that ended 4, run ${CMD} sync, then the same command again instead: a take-down is safe to repeat.
 75 the store was busy, nothing changed.
 update has its own exit codes (docs/reference.md): its exit 1 can come after this copy of Forge moved.`;
+
+// One command's help, cut from USAGE so the two never differ: its entry is the
+// line whose first word is the command, and the deeper-indented lines after it.
+function helpFor(topic) {
+  const lines = USAGE.split("\n");
+  const at = lines.findIndex((l) => (/^ {2}(\S+)/.exec(l) || [])[1] === topic);
+  if (at === -1) die("unknown command: " + topic + "\n\n" + USAGE);
+  const [syntax, ...said] = lines[at].trim().split(/ {2,}(.*)/).filter(Boolean);
+  for (let i = at + 1; /^ {3}/.test(lines[i]); i++) said.push(lines[i].trim());
+  return ["usage: " + CMD + " " + syntax, ...said.map((l) => "  " + l), "more: " + CMD + " --help"].join("\n");
+}
+const isHelp = (a) => a === "--help" || a === "-h";
+
+// Commands that would otherwise swallow a word meant as an option (share as a
+// note, init as a folder; deploy, sync and regenerate take no words at all),
+// with the options each knows. Any other argument starting with a dash is
+// refused: the hyphen, or a long dash a pasted text can hold.
+const DASH = /^[-\u2010-\u2015\u2212]/;
+const OPTIONS = new Map([["share", ["--all-versions"]], ["init", []], ["deploy", []], ["sync", []], ["regenerate", []]]);
+function refuseDashWords(cmd, args) {
+  const known = OPTIONS.get(cmd);
+  const word = known && args.find((a) => DASH.test(a) && !known.includes(a));
+  if (word === undefined) return;
+  die("refusing: " + cmd + " does not know " + word + "; nothing was changed. " + (known.length ? "Its only option is " + known[0] + ".\nNo word in a note may start with a dash."
+    : "It takes no options." + (cmd === "init" ? " For a folder whose name starts with a dash, put ./ in front of it." : "")));
+}
 
 const PATHS = ["manifest.json", "public", "private"];
 const LOCKED = new Set(["publish", "share", "unshare", "rename", "regenerate", "import", "deploy", "sync", "recover", "host"]);
@@ -216,9 +250,10 @@ function refuseHandEdits(root) {
 function recordFile(root) {
   return path.join(root, ".git", "forge-linksite.json");
 }
-// want is the { tree, site } pair the read was compared with.
+// want is the { tree, site } pair the read was compared with, and the store
+// commit it was taken from.
 function remember(root, live, want) {
-  fs.writeFileSync(recordFile(root), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: live.commit, liveTree: live.tree, liveSite: live.site, storeTreeAtRead: want.tree, storeSiteAtRead: want.site }) + "\n");
+  fs.writeFileSync(recordFile(root), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: live.commit, liveTree: live.tree, liveSite: live.site, storeTreeAtRead: want.tree, storeSiteAtRead: want.site, storeCommitAtRead: want.commit }) + "\n");
 }
 // A marker that was read but belongs to another host setting (or records
 // none): what that means and the way on. behind (a read against this copy's
@@ -230,13 +265,23 @@ function otherSite(live, config, behind) {
     CMD + " host with the right values and --replace fixes the setting; " + CMD + " deploy uploads to it)";
 }
 const MAYBE_BEHIND = "If another machine changed the host, this copy may be behind: run " + CMD + " sync, then check again. ";
+// Has the store kept the same public files and host since a commit, in every
+// commit after it? The same files now are not enough: they can have changed
+// and changed back, with the link site left at a state between (a take-down
+// whose upload failed). No rev (an older Forge's record of a read has none),
+// or no answer from git, is a no.
+function unchangedSince(root, rev) {
+  if (!rev || !git.contains(root, rev, "HEAD")) return false;
+  const later = git.git(root, ["rev-list", "--full-history", "--max-count=1", rev + "..HEAD", "--", "public", "config.json"]);
+  return later.ok && !later.out;
+}
 function siteState(ws, fresh) {
   const root = ws.root;
   const storeCommit = git.head(root);
   const storeTree = git.publicTree(root, "HEAD");
   const none = { readAt: null, liveCommit: null, liveTree: null, storeCommit, storeTree, error: null };
   if (!ws.config.host) return { state: "none", basis: "no host is set", ...none };
-  const want = { tree: storeTree, site: siteOf(ws.config) };
+  const want = { tree: storeTree, site: siteOf(ws.config), commit: storeCommit };
   if (fresh) {
     const live = readLive(ws, 5000);
     if (!live.ok) return { state: "unknown", basis: "live read now", ...none, error: live.error };
@@ -250,11 +295,12 @@ function siteState(ws, fresh) {
     rec = JSON.parse(fs.readFileSync(recordFile(root), "utf8"));
   } catch { /* never read on this machine */ }
   if (!rec) return { state: "unknown", basis: "no live read on this machine", ...none };
+  // Current only when nothing public changed after the store commit it was checked against.
   // Behind only when a live read made against this same store state and site
   // showed an older state of that site; a read made against another state or
   // site, or a record without sites, says nothing now.
   const last = { tree: rec.liveTree, site: rec.liveSite };
-  const state = sameDeploy(last, want) ? "current" : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
+  const state = sameDeploy(last, want) ? (unchangedSince(root, rec.storeCommitAtRead) ? "current" : "unknown") : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
   return { state, basis: "last live read on this machine", ...none, readAt: rec.readAt, liveCommit: rec.liveCommit, liveTree: rec.liveTree };
 }
 function siteLine(s) {
@@ -301,7 +347,7 @@ function ensureLive(root, opts = {}) {
       const ws = { config: configAt(root, target) };
       // A private-only store has no link site: nothing to upload or read.
       if (!ws.config.host) return out({ site: "yes", noHost: true, commit: target });
-      const want = { tree, site: siteOf(ws.config) };
+      const want = { tree, site: siteOf(ws.config), commit: target };
       if (dry && !opts.changed && !opts.force) return out({ site: "yes", dry: true, commit: target });
       if (!dry) {
         const live = readLive(ws);
@@ -356,7 +402,7 @@ function ensureLive(root, opts = {}) {
             return out({ site: "unknown", uploaded, why: "uploaded, but the store's remote could not be read to confirm the link site shows its latest state" });
           }
           // The pair the remote's head asks for: its tree and its host setting.
-          const nowWant = { tree: git.publicTree(root, now), site: siteOf(configAt(root, now)) };
+          const nowWant = { tree: git.publicTree(root, now), site: siteOf(configAt(root, now)), commit: now };
           if (sameDeploy(last, nowWant)) {
             remember(root, last, nowWant);
             return out({ site: "yes", commit: now, uploaded });
@@ -557,7 +603,7 @@ function report(t, o, r) {
       "NOT KNOWN whether the change was saved: " + t.message,
       "  the push got no answer, and the store's remote could not be read afterwards:",
       indent(indent(t.why || "")),
-      EXIT4,
+      exit4Step(t.message),
     ].join("\n"), NOT_KNOWN);
   }
   const priv = r && r.priv !== undefined ? r.priv : t.priv;
@@ -589,6 +635,27 @@ function superseded(d, n) {
   return latest !== n ? ["note: another machine has since published v" + latest + "; the stable link shows v" + latest] : [];
 }
 
+// The line on a shared page's earlier versions that are not kept off the link
+// site, each public at its own address. Stated as public only when the link
+// site was confirmed, as the public: line is.
+function openLine(label, name, d, siteOk, down = "to take one down") {
+  const { open } = core.earlierVersions(d);
+  if (!open.length) return [];
+  return [(siteOk ? label + ": " + core.vList(open) : "also shared: " + core.vList(open) + ", public once " + CMD + " deploy succeeds, if not already") +
+    " (" + down + ": " + CMD + " unshare " + shq(name) + " --version N)"];
+}
+// The line on the versions kept off the link site. Private is a fact only when
+// the link site was confirmed: an older upload may still serve them.
+function keptLine(d, siteOk, allVersions) {
+  const { open, kept } = core.earlierVersions(d);
+  if (!kept.length) return [];
+  const one = kept.length === 1;
+  if (!siteOk) return ["held back: " + core.vList(kept) + ", but " + (one ? "it" : "they") + " may still be public until " + CMD + " deploy succeeds"];
+  const why = allVersions && !kept.some((v) => v.heldByShare) ? " (you took " + (one ? "it" : "them") + " down by name; --all-versions never brings " + (one ? "that" : "those") + " back)"
+    : open.length ? "" : " (only the newest version is shared)";
+  return ["kept private: " + core.vList(kept) + why];
+}
+
 function cmdPublish(root, args) {
   let name;
   let live = false;
@@ -612,35 +679,40 @@ function cmdPublish(root, args) {
     lines.push(...renamedNote(r.name, name));
     if (d.visibility !== r.visibility) lines.push("note: another machine has since made " + name + " " + d.visibility);
     lines.push(...superseded(d, r.version));
+    if (d.visibility === "shared" && siteOk) lines.push("public: " + u.pub);
     lines.push("private: " + u.priv);
     // From the config of the commit reported: with no host, share would refuse.
     if (d.visibility !== "shared") lines.push(config.host ? "share it with: " + CMD + " share " + shq(name) : "to share it: set a host first with " + CMD + " host (SETUP.md step 5), then run " + CMD + " share " + shq(name));
-    else if (siteOk) lines.push("public: " + u.pub);
+    // An update changes only the newest: a mistake in an older version stays public.
+    else lines.push(...openLine("still public", name, d, siteOk, "to take one down for good"));
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
     // Worked out before the commit (core.publish), never by reading the source again.
     lines.push(...r.warnings);
-    return { lines, priv: u.priv, pending: d.visibility === "shared" && !r.unchanged ? "the public link " + u.pub + " still shows the previous version until " + CMD + " deploy succeeds" : null };
+    return { lines, priv: u.priv, pending: d.visibility === "shared" && !r.unchanged ? "the public link " + u.pub + " may still show the previous version until " + CMD + " deploy succeeds" : null };
   });
 }
 
 function cmdShare(root, args) {
-  const [name, ...note] = args;
-  if (!name) die("usage: " + CMD + " share <name> [note]");
-  const t = transaction(root, (ws) => core.share(needHost(ws, "share"), name, note.join(" ")), (r) => "share: " + r.name + " (latest v" + r.latestAtShare + ")");
+  const allVersions = args.includes("--all-versions");
+  const [name, ...note] = args.filter((a) => a !== "--all-versions");
+  if (!name) die("usage: " + CMD + " share <name> [--all-versions] [note]");
+  const t = transaction(root, (ws) => core.share(needHost(ws, "share"), name, note.join(" "), { allVersions }), (r) => "share: " + r.name + " (latest v" + r.latestAtShare + ")");
   const r = t.result;
   finish(root, t, (m, siteOk, config) => {
     const { name: now, d } = bySlug(m, r.slug);
     const u = urls(config, d);
     if (d.visibility !== "shared") {
-      return { lines: ["shared " + name + ", but another machine has since taken it down: " + now + " is private now, so there is no public link", ...renamedNote(name, now), "private: " + u.priv], priv: u.priv };
+      return { lines: ["shared " + name + ", but another machine has since taken it down: " + (siteOk ? now + " is private now, so there is no public link" : "its public link may still work until " + CMD + " deploy succeeds"), ...renamedNote(name, now), "private: " + u.priv], priv: u.priv };
     }
     return {
       lines: [
         r.wasPrivate ? "shared " + name + " (latest v" + r.latestAtShare + ")" : "recorded: " + name + " shared again, latest at share was v" + r.latestAtShare,
         ...renamedNote(name, now),
         ...superseded(d, r.latestAtShare),
-        "private: " + u.priv,
+        ...openLine("also public", now, d, siteOk),
+        ...keptLine(d, siteOk, allVersions),
         ...(siteOk ? ["public: " + u.pub] : []),
+        "private: " + u.priv,
       ],
       priv: u.priv,
       pending: r.wasPrivate ? "the public link " + u.pub + " is not confirmed to work yet" : null,
@@ -660,7 +732,7 @@ function cmdUnshare(root, args) {
   }
   if (!name) die("usage: " + CMD + " unshare <name> [--version N]");
   const t = transaction(root, (ws) => core.unshare(needHost(ws, "unshare"), name, { version }),
-    (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already off the link site" : ""));
+    (r) => "unshare: " + r.name + (r.version ? " v" + r.version : " (whole document)") + (r.already ? ", already taken down" : ""));
   const r = t.result;
   let raced = null; // the take-down asked for is not what holds at the end
   finish(root, t, (m, siteOk, config) => {
@@ -692,7 +764,8 @@ function cmdUnshare(root, args) {
         "private: " + u.priv,
       ],
       priv: u.priv,
-      pending: "the public link " + link + " STILL WORKS until " + CMD + " deploy succeeds",
+      // A version share held back was off the link site already, unless an upload failed.
+      pending: "the public link " + link + (r.wasHeld ? " may STILL WORK" : " STILL WORKS") + " until " + CMD + " deploy succeeds",
     };
   });
   if (raced) die("NOT FINISHED: " + raced, NOT_FINISHED);
@@ -873,7 +946,15 @@ function cmdList(ws, args) {
   for (const x of docs) {
     console.log(x.name + "  (" + x.visibility + ")");
     console.log("  title:   " + x.title);
-    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" + (x.takenDown.length ? ", taken down: v" + x.takenDown.join(", v") : ""));
+    // What the store says, never what the link site serves: that is the dated
+    // link site line's alone, since a list may rest on an older read.
+    // On a private page no version is public, so only the ones taken down by
+    // name are told apart: a share holds back every other earlier one anyway.
+    const shared = x.visibility === "shared";
+    const { open, kept } = core.earlierVersions(ws.manifest.deliverables[x.name]);
+    const off = shared ? kept : kept.filter((v) => !v.heldByShare);
+    const said = (shared && open.length ? ", also shared: " + core.vList(open) : "") + (off.length ? (shared ? ", not shared: " : ", taken down: ") + core.vList(off) : "");
+    console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" + said + (said && site.state !== "current" ? " (not confirmed: see the link site line)" : ""));
     console.log("  private: " + x.privateUrl);
     if (x.publicUrl) console.log("  public:  " + x.publicUrl);
     console.log("  source:  " + x.source);
@@ -1464,14 +1545,23 @@ function cmdUpdate(args) {
 function main() {
   const argv = process.argv.slice(2);
   const [cmd, ...rest] = argv;
-  if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") return console.log(USAGE);
-  // Another program may own the name forge; this line is how to tell them apart.
-  if (cmd === "--version" || cmd === "version") return console.log("Forge " + VERSION);
   // A token pasted into this slot must not reach perl's argument list (the
   // store lock) or any output: refused before anything else, never repeated.
-  if (cmd !== "host" && rest.some((a) => a === "--token-name" || a.startsWith("--token-name="))) {
+  if (cmd !== "host" && argv.some((a) => a === "--token-name" || a.startsWith("--token-name="))) {
     die("refusing: --token-name belongs to " + CMD + " host only (share and deploy read the name it saved; to change it, run the same " + CMD + " host line with --replace); nothing was changed. " + REVOKE);
   }
+  // Help anywhere on the line is a question, never an act: decided here, before
+  // any command, store or lock. Only the pasted-token refusals come first
+  // (above, and host's own), so their advice to revoke the token is not lost.
+  const asksHelp = argv.some(isHelp);
+  if (asksHelp && cmd === "host" && rest.some((a) => a.startsWith("--token-name"))) hostArgs(rest);
+  if (!cmd || cmd === "help" || asksHelp) {
+    const topic = argv.find((a) => a !== "help" && !isHelp(a));
+    return console.log(topic === undefined ? USAGE : helpFor(topic === "version" ? "--version" : topic));
+  }
+  // Another program may own the name forge; this line is how to tell them apart.
+  if (cmd === "--version" || cmd === "version") return console.log("Forge " + VERSION);
+  refuseDashWords(cmd, rest);
   if (cmd === "init") return cmdInit(rest);
   if (cmd === "store") return cmdStore(rest);
   if (cmd === "update") return cmdUpdate(rest);
@@ -1535,7 +1625,7 @@ try {
       ].join("\n"));
       process.exit(NOT_FINISHED);
     }
-    console.error("NOT KNOWN whether the change was saved: " + afterPush.message + "\n  " + e.message + "\n" + EXIT4);
+    console.error("NOT KNOWN whether the change was saved: " + afterPush.message + "\n  " + e.message + "\n" + exit4Step(afterPush.message));
     process.exit(NOT_KNOWN);
   }
   console.error(e.message);

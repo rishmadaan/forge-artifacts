@@ -153,9 +153,9 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
   await check("a cached read and a live marker from an older forge (no site recorded) never match: the record reads unknown, deploy uploads once, then the live read is current", () => {
     const { store, project } = live();
     const tree = git(store, ["rev-parse", "HEAD:public"]);
-    fs.writeFileSync(path.join(store, ".git", "forge-linksite.json"), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: head(store), liveTree: tree, storeTreeAtRead: tree }) + "\n");
+    fs.writeFileSync(path.join(store, ".git", "forge-linksite.json"), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: head(store), liveTree: tree, storeTreeAtRead: tree, storeCommitAtRead: head(store) }) + "\n");
     let j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
-    assert.strictEqual(j.linkSite.state, "unknown", "an old record: " + JSON.stringify(j.linkSite));
+    assert.strictEqual(j.linkSite.state, "unknown", "a record with no site: " + JSON.stringify(j.linkSite));
     const mf = path.join(host.root, project, "site", "_forge", "revision.json");
     const m = JSON.parse(fs.readFileSync(mf, "utf8"));
     delete m.site;

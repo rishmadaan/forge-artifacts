@@ -32,9 +32,8 @@ of a date. Open an issue to suggest one, or to say which you need first.
   version on a store that has none yet.
 - [ ] **A sturdier release script.** Honour the repository's own commit
   signing and hooks in the release copy, read origin back when a push
-  answer is lost, push to every push address, bring the checked-out branch
-  up only when it is main, and say "kept off the link site" in `forge list`
-  for a version marked before sharing.
+  answer is lost, push to every push address, and bring the checked-out
+  branch up only when it is main.
 - [ ] **An unshare that a late upload cannot undo.** The store lock covers
   one machine. If a share or deploy is cut off on one machine while its
   upload is still running, and the page is unshared from another machine,
