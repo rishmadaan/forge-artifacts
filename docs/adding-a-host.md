@@ -29,7 +29,7 @@ that, do not add it.
      store's `_headers` file. Hosts that read `_headers` can call
      `appendMarkerRule(dir)` from `index.js`;
    - `command(dir, host, token)`: `{ pkg, args, env }`. The engine runs
-     `npx --yes <pkg>@latest <args>` with `env` added, in an empty folder made
+     `npx --yes <pkg>@latest <args>` with `env` added, in a folder made
      for that upload, so name `dir` by the full path you are given.
    Put each documentation link in a comment beside the fact it supports.
 3. Register it in `ADAPTERS` in `lib/hosts/index.js`.

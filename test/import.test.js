@@ -48,7 +48,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     const srcRoot = path.join(HOME, "some", "repo"); // the test-owned home bin/forge runs with; never created: import only resolves paths
     const r = run(store, ["import", old.site, old.man, "--source-root", srcRoot]);
     assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^imported 2 documents, 3 versions, 11 files; public\/ is byte-identical to /);
+    assert.match(r.out, /^imported 2 documents, 3 versions, 11 files; public\/ holds every file of .* as it was \(\.DS_Store files left out\)$/m);
     assert.deepStrictEqual(treeState(path.join(store, "public")), treeState(old.site), "public/ is the old site, byte for byte");
     assert.deepStrictEqual(treeState(old.dir), oldBefore, "the old site and manifest were only read");
     const m = manifest(store);
@@ -70,6 +70,8 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     const store = makeStore();
     const old = oldPublisher();
     for (const d of ["d/AAAAAAAAAAAA", "d/AAAAAAAAAAAA/v2"]) { fs.mkdirSync(path.join(old.site, d, "dist")); fs.writeFileSync(path.join(old.site, d, "dist", "app.js"), "app"); }
+    fs.mkdirSync(path.join(old.site, ".well-known"));
+    fs.writeFileSync(path.join(old.site, ".well-known", "security.txt"), "Contact: x");
     const want = Object.keys(treeState(old.site));
     for (const d of ["", "d", "d/AAAAAAAAAAAA", "d/AAAAAAAAAAAA/v2"]) fs.writeFileSync(path.join(old.site, d, ".DS_Store"), "names of files beside this one");
     const ignore = path.join(tmp("ignore"), "ignore");
@@ -79,6 +81,17 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     assert.strictEqual(r.status, 0, r.all);
     assert.deepStrictEqual(git(store, ["ls-tree", "-r", "--name-only", "HEAD:public"]).split("\n").sort(), want.sort());
     assert.strictEqual(manifest(store).deliverables.one.stableExtras, undefined, "nor recorded as a file of the page");
+  });
+
+  await check("import refuses names that start with a dot, naming them, and changes nothing: a secrets file or a git folder beside the old site never goes public", () => {
+    const store = makeStore();
+    const old = oldPublisher();
+    for (const f of [".env", ".git/config", ".git/HEAD", "d/AAAAAAAAAAAA/.cache/x"]) { fs.mkdirSync(path.dirname(path.join(old.site, f)), { recursive: true }); fs.writeFileSync(path.join(old.site, f), "SECRET"); }
+    const before = { head: git(store, ["rev-parse", "HEAD"]), tree: treeState(store) };
+    const r = run(store, ["import", old.site, old.man, "--source-root", HOME]);
+    assert.strictEqual(r.status, 1, r.all);
+    assert.ok(r.err.includes("names that start with a dot: .env, .git, d/AAAAAAAAAAAA/.cache. "), r.err);
+    assert.deepStrictEqual({ head: git(store, ["rev-parse", "HEAD"]), tree: treeState(store) }, before);
   });
 
   await check("after import, a republish of an unchanged source is a no-op (same hash rule)", () => {

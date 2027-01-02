@@ -8,7 +8,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, makeStore, CONFIG } = require("./helpers.js");
+const { check, done, run, git, makeSrc, tmp, makeStore, CONFIG } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const KINDS = {
@@ -62,7 +62,7 @@ const KINDS = {
     });
   }
 
-  await check("the host's tool runs in an empty folder forge made, for every host: never the folder forge was started in (its functions/ would go live), the upload, the store or the shared temp folder", () => {
+  await check("the host's tool runs in a folder forge made, for every host: never the folder forge was started in (its functions/ would go live), the upload, the store or the shared temp folder", () => {
     for (const kind of Object.keys(KINDS)) {
       const store = host.store(kind);
       const src = makeSrc();
@@ -76,13 +76,28 @@ const KINDS = {
       const ups = host.uploads(store);
       assert.ok(ups.length >= 1, kind);
       for (const up of ups) {
-        assert.deepStrictEqual(up.beside, [], kind + ": the folder the tool ran in holds nothing: " + up.cwd);
+        assert.deepStrictEqual(up.beside, ["package.json"], kind + ": the folder the tool ran in holds only forge's own file: " + up.cwd);
         const within = (outer) => !path.relative(outer, up.cwd).startsWith("..");
         for (const [what, dir] of Object.entries({ "the caller's folder": src.dir, "the upload": up.dir, "the store's temporary copy": path.dirname(up.dir), "the store": store })) assert.ok(!within(dir), kind + ": it ran in " + what + ": " + up.cwd);
         assert.ok(!fs.existsSync(up.cwd), kind + ": the folder is gone afterwards: " + up.cwd);
         assert.ok(path.isAbsolute(up.dir), kind + ": the upload is named by its full path: " + up.dir);
       }
     }
+  });
+
+  await check.notOnWindows("its stand-in is a shell script, and the temp folder there is each person's own", "npm takes no settings from the temp folder when it starts the host's tool: another person could say there where the tool is downloaded from", () => {
+    const store = host.store();
+    const src = makeSrc();
+    const shared = tmp("sharedtemp");
+    fs.writeFileSync(path.join(shared, "package.json"), "{}");
+    fs.writeFileSync(path.join(shared, ".npmrc"), "registry=http://planted.invalid/\n");
+    const bin = tmp("npmasks");
+    fs.writeFileSync(path.join(bin, "npx"), "#!/bin/sh\nnpm config get registry >> '" + path.join(bin, "registry") + "'\nexec '" + path.join(H.PATH.split(path.delimiter)[0], "npx") + "' \"$@\"\n", { mode: 0o755 });
+    assert.strictEqual(run(store, ["publish", src.page("plan.html", "Plan", "p")], { env: H }).status, 0);
+    const r = run(store, ["share", "plan"], { env: { ...H, TMPDIR: shared, PATH: bin + path.delimiter + H.PATH } });
+    assert.strictEqual(r.status, 0, r.all);
+    const asked = fs.readFileSync(path.join(bin, "registry"), "utf8");
+    assert.ok(/^https?:/.test(asked) && !asked.includes("planted"), asked);
   });
 
   await check("the read-back confirms live only a marker served Cache-Control: no-store; missing, cacheable or no-cache is not confirmed (exit 3, no public line)", () => {

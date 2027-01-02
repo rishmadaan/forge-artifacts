@@ -15,7 +15,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, runAsync, git, tmp, makeSrc, manifest, CONFIG, GIT_ENV } = require("./helpers.js");
+const { check, done, run, runAsync, git, tmp, makeSrc, manifest, treeState, CONFIG, GIT_ENV } = require("./helpers.js");
 
 // Pinned on Linux: the version's sha256 (the stamped page with blank version
 // metadata) and the plain hash of the source index.html. A change to what
@@ -68,13 +68,14 @@ const respell = (dir, from, to) => { fs.renameSync(path.join(dir, from), path.jo
 
   await check("a page's files that the person's own git settings ignore are all committed by publish, share and unshare, and a second identical publish is unchanged", () => {
     const dir = tmp("ignore");
-    fs.writeFileSync(path.join(dir, "ignore"), "dist/\n*.log\n");
+    fs.writeFileSync(path.join(dir, "ignore"), "dist/\n*.log\nconfig.json\n");
     fs.writeFileSync(path.join(dir, "config"), "[core]\n\texcludesFile = " + path.join(dir, "ignore").split(path.sep).join("/") + "\n");
     const env = { GIT_CONFIG_GLOBAL: path.join(dir, "config") };
     const store = path.join(tmp("ignorestore"), "store");
     const forge = (...args) => { const r = run(store, args, { cwd: src.dir, env }); assert.strictEqual(r.status, 0, args.join(" ") + ": " + r.all); return r; };
     const src = makeSrc();
     forge("init", store);
+    assert.deepStrictEqual(git(store, ["ls-tree", "-r", "--name-only", "HEAD"]).split("\n").sort(), Object.keys(treeState(store)).sort(), "a new store's first commit holds every file of it");
     fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
     git(store, ["commit", "-qam", "configure"]);
     fs.writeFileSync(path.join(store, ".git", "info", "exclude"), "*.dat\n");

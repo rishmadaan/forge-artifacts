@@ -867,7 +867,7 @@ function cmdImport(root, args) {
   if (pos.length !== 2 || !sourceRoot) die("usage: " + CMD + " import <old-site-dir> <old-manifest.json> --source-root <dir>");
   const [site, man] = pos.map((p) => path.resolve(p));
   const t = transaction(root, (ws) => core.importSite(ws, site, man, sourceRoot), (r) => "import: " + r.documents + " documents, " + r.versions + " versions, " + r.files + " files");
-  finish(root, t, () => ({ lines: ["imported " + t.result.documents + " documents, " + t.result.versions + " versions, " + t.result.files + " files; public/ is byte-identical to " + site] }));
+  finish(root, t, () => ({ lines: ["imported " + t.result.documents + " documents, " + t.result.versions + " versions, " + t.result.files + " files; public/ holds every file of " + site + " as it was (.DS_Store files left out)"] }));
 }
 
 // Deploy the remote's committed state (never this machine's working folder),
@@ -1250,7 +1250,7 @@ function cmdInit(args) {
     };
     run(["init", "-q"]);
     run(["symbolic-ref", "HEAD", "refs/heads/main"]); // whatever git's own default branch name
-    run(["add", "-A"]);
+    run(["-c", "core.excludesFile=", "add", "-A"]); // the person's own ignore rules could leave out config.json
     run(["commit", "-q", "-m", "init: store from template v" + workspace.SUPPORTED_TEMPLATE_VERSION]);
     core.testPause("init");
     const taken = "refusing: " + target + " exists and is not empty (something was put there while this ran); nothing was changed there";
