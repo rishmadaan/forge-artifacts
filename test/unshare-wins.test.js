@@ -109,7 +109,7 @@ const workspace = require("../lib/workspace.js");
         const front = path.join(s.store, "public", "index.html");
         fs.writeFileSync(front, '<!doctype html><html><head><title></title></head><body><a href="' + s.link("plan") + '">plan</a></body></html>'); // no tab icon: forge adds one on its next write
         git(s.store, ["commit", "-qam", "a front page"]);
-        return ["note: public/index.html, on the link site, has a link to plan; forge did not publish that file, so no forge command takes it down"];
+        return ["note: " + front + ", on the link site, has a link to plan; forge did not publish that file, so no forge command takes it down"];
       },
     }, async (what, route) => {
       const s = setup();

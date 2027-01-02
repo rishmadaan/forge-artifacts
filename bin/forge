@@ -764,7 +764,7 @@ function stillLines(m, now, still) {
     const [, slug, v] = /^d\/([^/]+)\/(?:v(\d+)\/)?/.exec(file) || [];
     const e = Object.entries(m.deliverables).find(([, x]) => x.slug === slug);
     if (!e) {
-      lines.set("public/" + file + kind, "note: public/" + file + ", on the link site, has " + HAS[kind] + "; forge did not publish that file, so no forge command takes it down");
+      lines.set("public/" + file + kind, "note: " + path.join(storeRoot, "public", ...file.split("/")) + ", on the link site, has " + HAS[kind] + "; forge did not publish that file, so no forge command takes it down");
       continue;
     }
     const [name, d] = e;
