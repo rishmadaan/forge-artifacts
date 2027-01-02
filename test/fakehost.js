@@ -27,6 +27,7 @@
 // Usage: const host = await startFakeHost(); host.store() makes a store wired
 // to it; host.env(store) is the env for bin/forge; host.stop() at the end
 // (also done on exit).
+const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
@@ -215,4 +216,49 @@ async function startFakeHost() {
   return host;
 }
 
-module.exports = { startFakeHost, NPX };
+// For the share-*.test.js files: a page with versions on a store of this fake
+// host, and whether one of its versions is private or public, by its bytes.
+function sharedPages(host) {
+  const H = host.env();
+  const ok = (r, what = "") => { assert.strictEqual(r.status, 0, what + ": " + r.all); return r; };
+  const forge = async (store, ...args) => ok(await h.runAsync(store, args, { env: H }), args.join(" "));
+  const fails = async (code, store, ...args) => { const r = await h.runAsync(store, args, { env: H }); assert.strictEqual(r.status, code, args.join(" ") + ": " + r.all); return r; };
+  const each = (routes, go) => Promise.all(Object.entries(routes).map(([what, route]) => go(what, route)));
+
+  // A page proposal with versions 1..n, each holding its own text; bytes[i]
+  // is version i as it was frozen.
+  async function page(store, n) {
+    const src = h.makeSrc();
+    const p = { store, src, bytes: {}, slug: null };
+    p.publish = async (i, ...flags) => {
+      src.page("proposal.html", "Proposal", "TEXT-OF-V" + i + ".");
+      const r = ok(await h.runAsync(store, ["publish", "proposal.html", ...flags], { cwd: src.dir, env: H }), "publish v" + i);
+      p.slug = p.slug || h.manifest(store).deliverables.proposal.slug;
+      const at = ["public", "private"].map((t) => path.join(store, t, "d", p.slug, "v" + i)).find((d) => fs.existsSync(d));
+      p.bytes[i] = h.treeState(at);
+      return r;
+    };
+    for (let i = 1; i <= n; i++) await p.publish(i);
+    return p;
+  }
+  const site = (store) => path.join(host.root, host.projectOf(store), "site");
+  const holding = (dir, text) => Object.keys(h.treeState(dir)).filter((f) => fs.readFileSync(path.join(dir, f), "latin1").includes(text));
+  // Version i is private: its frozen bytes are in private/, and neither they
+  // nor its text are under public/ or on the link site.
+  function isPrivate(p, i, what, store = p.store) {
+    what += ": v" + i;
+    assert.deepStrictEqual(h.treeState(path.join(store, "private", "d", p.slug, "v" + i)), p.bytes[i], what + " waits in private/, byte for byte");
+    assert.deepStrictEqual(holding(path.join(store, "public"), "TEXT-OF-V" + i + "."), [], what + "'s text is under public/");
+    assert.deepStrictEqual(holding(site(store), "TEXT-OF-V" + i + "."), [], what + "'s text is on the link site");
+    assert.ok(!fs.existsSync(path.join(site(store), "d", p.slug, "v" + i)), what + " has an address on the link site");
+  }
+  function isPublic(p, i, what, store = p.store) {
+    assert.deepStrictEqual(h.treeState(path.join(site(store), "d", p.slug, "v" + i)), p.bytes[i], what + ": v" + i + " is on the link site, byte for byte");
+  }
+  const doc = (store, slug) => Object.values(h.manifest(store).deliverables).find((d) => d.slug === slug);
+  const marks = (store, slug) => doc(store, slug).versions.map((v) => (v.heldByShare ? "held" : v.takenDown ? "down" : "open"));
+  const lines = (r) => r.out.trim().split("\n");
+  return { H, ok, forge, fails, each, page, site, holding, isPrivate, isPublic, doc, marks, lines };
+}
+
+module.exports = { startFakeHost, sharedPages, NPX };

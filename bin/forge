@@ -250,9 +250,10 @@ function refuseHandEdits(root) {
 function recordFile(root) {
   return path.join(root, ".git", "forge-linksite.json");
 }
-// want is the { tree, site } pair the read was compared with.
+// want is the { tree, site } pair the read was compared with, and the store
+// commit it was taken from.
 function remember(root, live, want) {
-  fs.writeFileSync(recordFile(root), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: live.commit, liveTree: live.tree, liveSite: live.site, storeTreeAtRead: want.tree, storeSiteAtRead: want.site }) + "\n");
+  fs.writeFileSync(recordFile(root), JSON.stringify({ readAt: new Date().toISOString(), liveCommit: live.commit, liveTree: live.tree, liveSite: live.site, storeTreeAtRead: want.tree, storeSiteAtRead: want.site, storeCommitAtRead: want.commit }) + "\n");
 }
 // A marker that was read but belongs to another host setting (or records
 // none): what that means and the way on. behind (a read against this copy's
@@ -267,10 +268,10 @@ const MAYBE_BEHIND = "If another machine changed the host, this copy may be behi
 // Has the store kept the same public files and host since a commit, in every
 // commit after it? The same files now are not enough: they can have changed
 // and changed back, with the link site left at a state between (a take-down
-// whose upload failed). rev is from a marker read off the network, so only a
-// full commit id reaches git. No answer from git is a no.
+// whose upload failed). No rev (an older Forge's record of a read has none),
+// or no answer from git, is a no.
 function unchangedSince(root, rev) {
-  if (!/^[0-9a-f]{40,64}$/.test(rev || "") || !git.contains(root, rev, "HEAD")) return false;
+  if (!rev || !git.contains(root, rev, "HEAD")) return false;
   const later = git.git(root, ["rev-list", "--full-history", "--max-count=1", rev + "..HEAD", "--", "public", "config.json"]);
   return later.ok && !later.out;
 }
@@ -280,7 +281,7 @@ function siteState(ws, fresh) {
   const storeTree = git.publicTree(root, "HEAD");
   const none = { readAt: null, liveCommit: null, liveTree: null, storeCommit, storeTree, error: null };
   if (!ws.config.host) return { state: "none", basis: "no host is set", ...none };
-  const want = { tree: storeTree, site: siteOf(ws.config) };
+  const want = { tree: storeTree, site: siteOf(ws.config), commit: storeCommit };
   if (fresh) {
     const live = readLive(ws, 5000);
     if (!live.ok) return { state: "unknown", basis: "live read now", ...none, error: live.error };
@@ -294,12 +295,12 @@ function siteState(ws, fresh) {
     rec = JSON.parse(fs.readFileSync(recordFile(root), "utf8"));
   } catch { /* never read on this machine */ }
   if (!rec) return { state: "unknown", basis: "no live read on this machine", ...none };
-  // Current only when nothing public changed after the commit it showed.
+  // Current only when nothing public changed after the store commit it was checked against.
   // Behind only when a live read made against this same store state and site
   // showed an older state of that site; a read made against another state or
   // site, or a record without sites, says nothing now.
   const last = { tree: rec.liveTree, site: rec.liveSite };
-  const state = sameDeploy(last, want) ? (unchangedSince(root, rec.liveCommit) ? "current" : "unknown") : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
+  const state = sameDeploy(last, want) ? (unchangedSince(root, rec.storeCommitAtRead) ? "current" : "unknown") : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
   return { state, basis: "last live read on this machine", ...none, readAt: rec.readAt, liveCommit: rec.liveCommit, liveTree: rec.liveTree };
 }
 function siteLine(s) {
@@ -346,7 +347,7 @@ function ensureLive(root, opts = {}) {
       const ws = { config: configAt(root, target) };
       // A private-only store has no link site: nothing to upload or read.
       if (!ws.config.host) return out({ site: "yes", noHost: true, commit: target });
-      const want = { tree, site: siteOf(ws.config) };
+      const want = { tree, site: siteOf(ws.config), commit: target };
       if (dry && !opts.changed && !opts.force) return out({ site: "yes", dry: true, commit: target });
       if (!dry) {
         const live = readLive(ws);
@@ -401,7 +402,7 @@ function ensureLive(root, opts = {}) {
             return out({ site: "unknown", uploaded, why: "uploaded, but the store's remote could not be read to confirm the link site shows its latest state" });
           }
           // The pair the remote's head asks for: its tree and its host setting.
-          const nowWant = { tree: git.publicTree(root, now), site: siteOf(configAt(root, now)) };
+          const nowWant = { tree: git.publicTree(root, now), site: siteOf(configAt(root, now)), commit: now };
           if (sameDeploy(last, nowWant)) {
             remember(root, last, nowWant);
             return out({ site: "yes", commit: now, uploaded });
