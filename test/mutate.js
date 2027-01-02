@@ -3195,7 +3195,7 @@ const MUTANTS = [
     find: "if (asksHelp && cmd === \"host\" &&",
     replace: "if (false &&",
     test: "stray-words.test.js",
-    expect: /a token pasted beside --help is still refused first/,
+    expect: /a token pasted beside --help, or as the first word, is still refused first/,
   },
   {
     id: "dash-words",
