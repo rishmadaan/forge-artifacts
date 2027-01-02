@@ -68,7 +68,7 @@ suite(async () => {
       for (const cmd of [["list"], ["publish", "x.html"], ["store"], ["recover"]]) {
         const r = x.forge(cmd, extra);
         assert.strictEqual(r.status, 1, cmd + ": " + r.all);
-        assert.ok(r.err.includes("forge init") && r.err.includes("forge store <path>"), cmd + ": " + r.err);
+        assert.ok(r.err.includes("forge init" + (extra.FORGE_WORKSPACE ? " " + require("../lib/command.js").shq(missing) : "") + "\n") && r.err.includes("forge store <path>"), cmd + ": " + r.err);
         assert.match(r.err, from, cmd + ": " + r.err);
         assert.match(r.err, /^no store at /, cmd + ": " + r.err); // the words the publish skill quotes
         assert.ok(r.err.includes(extra.FORGE_WORKSPACE || x.def), cmd + ": " + r.err);
