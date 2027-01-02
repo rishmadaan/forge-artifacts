@@ -3127,7 +3127,7 @@ const MUTANTS = [
   },
   {
     id: "list-kept-confirmed",
-    what: "forge list says which versions are public or kept off the link site as a fact when the link site was not confirmed",
+    what: "forge list says which versions are shared or not without a doubt when the link site was not confirmed",
     file: "bin/forge",
     find: '(said && site.state !== "current" ?',
     replace: "(false ?",
@@ -3136,12 +3136,12 @@ const MUTANTS = [
   },
   {
     id: "list-public-confirmed",
-    what: "forge list qualifies only the versions kept off the link site, and says 'also public' as a fact when the link site was not confirmed",
+    what: "forge list qualifies only the versions not shared, and says 'also shared' without a doubt when the link site was not confirmed",
     file: "bin/forge",
     find: '(said && site.state !== "current" ?',
     replace: '(off.length && site.state !== "current" ?',
     test: "share-list.test.js",
-    expect: /forge list says 'also public' as a fact only once the link site was confirmed/,
+    expect: /forge list says 'also shared' without a doubt only once the link site was confirmed/,
   },
   {
     id: "list-private-held",

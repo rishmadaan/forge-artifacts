@@ -946,12 +946,14 @@ function cmdList(ws, args) {
   for (const x of docs) {
     console.log(x.name + "  (" + x.visibility + ")");
     console.log("  title:   " + x.title);
+    // What the store says, never what the link site serves: that is the dated
+    // link site line's alone, since a list may rest on an older read.
     // On a private page no version is public, so only the ones taken down by
     // name are told apart: a share holds back every other earlier one anyway.
     const shared = x.visibility === "shared";
     const { open, kept } = core.earlierVersions(ws.manifest.deliverables[x.name]);
     const off = shared ? kept : kept.filter((v) => !v.heldByShare);
-    const said = (shared && open.length ? ", also public: " + core.vList(open) : "") + (off.length ? ", kept off the link site: " + core.vList(off) : "");
+    const said = (shared && open.length ? ", also shared: " + core.vList(open) : "") + (off.length ? (shared ? ", not shared: " : ", taken down: ") + core.vList(off) : "");
     console.log("  latest:  v" + x.latest.n + " (" + x.latest.date + "), " + x.versions + " version(s)" + said + (said && site.state !== "current" ? " (not confirmed: see the link site line)" : ""));
     console.log("  private: " + x.privateUrl);
     if (x.publicUrl) console.log("  public:  " + x.publicUrl);

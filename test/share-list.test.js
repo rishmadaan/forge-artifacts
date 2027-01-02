@@ -16,7 +16,7 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, site, holding, isPrivate, isPublic, marks, lines } = sharedPages(host);
 
-  await check("publish --live says which earlier versions are still public; forge list says the same, and which are kept off the link site", async () => {
+  await check("publish --live says which earlier versions are still public; forge list says the same, and which are not shared", async () => {
     const p = await page(host.store(), 2);
     await forge(p.store, "share", "proposal");
     let r = await p.publish(3, "--live");
@@ -27,26 +27,26 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     isPublic(p, 2, "after two updates");
     isPrivate(p, 1, "after two updates");
     let l = run(p.store, ["list"], { env: H }).out;
-    assert.match(l, /^ {2}latest: {2}v4 \(\d{4}-\d{2}-\d{2}\), 4 version\(s\), also public: v2, v3, kept off the link site: v1$/m);
+    assert.match(l, /^ {2}latest: {2}v4 \(\d{4}-\d{2}-\d{2}\), 4 version\(s\), also shared: v2, v3, not shared: v1$/m);
     const d = JSON.parse(run(p.store, ["list", "--json"], { env: H }).out).documents[0];
     assert.deepStrictEqual(Object.keys(d), ["name", "title", "visibility", "slug", "latest", "versions", "takenDown", "privateUrl", "publicUrl", "source", "shares"], "--json keeps its keys");
     assert.deepStrictEqual(d.takenDown, [1]);
     host.mode(p.store, "fail-before");
     assert.strictEqual(run(p.store, ["unshare", "proposal", "--version", "2"], { env: H }).status, 3);
     l = run(p.store, ["list"], { env: H }).out;
-    assert.match(l, /also public: v3, kept off the link site: v1, v2 \(not confirmed: see the link site line\)$/m, "v2 is still served: " + l);
+    assert.match(l, /also shared: v3, not shared: v1, v2 \(not confirmed: see the link site line\)$/m, "v2 is still served: " + l);
     host.mode(p.store, null);
   });
 
-  await check("forge list says 'also public' as a fact only once the link site was confirmed; on a private page it names only versions taken down by name", async () => {
+  await check("forge list says 'also shared' without a doubt only once the link site was confirmed; on a private page it names only versions taken down by name", async () => {
     const p = await page(host.store(), 2);
     const latest = () => /^ {2}latest: {2}(.*)$/m.exec(run(p.store, ["list"], { env: H }).out)[1].replace(/ \(\d{4}-\d{2}-\d{2}\)/, "");
     host.mode(p.store, "fail-before");
     await fails(3, p.store, "share", "proposal", "--all-versions");
-    assert.strictEqual(latest(), "v2, 2 version(s), also public: v1 (not confirmed: see the link site line)", "v1 never reached the link site");
+    assert.strictEqual(latest(), "v2, 2 version(s), also shared: v1 (not confirmed: see the link site line)", "v1 never reached the link site");
     host.mode(p.store, null);
     await forge(p.store, "deploy");
-    assert.strictEqual(latest(), "v2, 2 version(s), also public: v1");
+    assert.strictEqual(latest(), "v2, 2 version(s), also shared: v1");
     await forge(p.store, "unshare", "proposal");
     await forge(p.store, "share", "proposal");
     await p.publish(3, "--live");
@@ -54,16 +54,16 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     assert.deepStrictEqual(marks(p.store, p.slug), ["held", "open", "open"]);
     assert.strictEqual(latest(), "v3, 3 version(s)", "v1, held by share, is not set apart from v2 and v3: none of them is public");
     await forge(p.store, "unshare", "proposal", "--version", "2");
-    assert.strictEqual(latest(), "v3, 3 version(s), kept off the link site: v2");
+    assert.strictEqual(latest(), "v3, 3 version(s), taken down: v2");
   });
 
   // The rule: when forge list or --json calls the link site current, or the
-  // text names a version as kept off without saying it is not confirmed, the
+  // text names a version as not shared without saying it is not confirmed, the
   // link site does not serve that version. Returns what --json said.
   function listIsTrue(p, store, what) {
     const text = run(store, ["list"], { env: H }).out;
     const j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
-    const said = /kept off the link site: ([v\d, ]+\d)$/m.exec(text); // no tail after it
+    const said = /not shared: ([v\d, ]+\d)$/m.exec(text); // no tail after it
     const named = said ? said[1].split(", ").map((v) => Number(v.slice(1))) : [];
     const claimed = new Set([...named, ...(j.linkSite.state === "current" || /^link site: current/m.test(text) ? j.documents[0].takenDown : [])]);
     for (const n of claimed) {
@@ -139,14 +139,14 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     await forge(p.store, "share", "proposal");
     const file = path.join(p.store, ".git", "forge-linksite.json");
     const list = (...flags) => ok(run(p.store, ["list", ...flags], { env: H })).out;
-    const fact = /kept off the link site: v1$/m;
+    const fact = /not shared: v1$/m;
     const { storeCommitAtRead, ...older } = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.strictEqual(storeCommitAtRead, git(p.store, ["rev-parse", "HEAD"]));
     const child = git(p.store, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "not in the history"]);
     for (const rec of [{ ...older, storeCommitAtRead: child }, { ...older, storeCommitAtRead: "0".repeat(40) }, older]) {
       fs.writeFileSync(file, JSON.stringify(rec) + "\n");
       const text = list();
-      assert.match(text, /kept off the link site: v1 \(not confirmed: see the link site line\)$/m, JSON.stringify(rec));
+      assert.match(text, /not shared: v1 \(not confirmed: see the link site line\)$/m, JSON.stringify(rec));
       assert.match(text, /^link site: not known /m, JSON.stringify(rec));
       assert.match(list("--live"), fact);
       assert.match(list(), fact, "the live read is remembered");

@@ -14,7 +14,7 @@ short version; `SETUP.md` is the setup guide.
 | `forge unshare <name>` | Take the whole page off the link site: it moves back to private and its public link returns not found. On a page that is already private it changes nothing and makes sure the link site does not serve it (`plan was already private; the link site is confirmed not to serve it`), so a take-down that was interrupted after it was saved is finished by running it again. |
 | `forge unshare <name> --version N` | Take one old version off the link site and off its public history page. The latest version is refused (the stable link shows it): publish a new version first, or unshare the whole page. A version already taken down changes nothing and the link site is checked, as above. A version `forge share` held back becomes one taken down by name: no file moves, the take-down is recorded, and `--all-versions` no longer puts it up. On a page that is not shared yet (the store needs a host set), it marks the version instead (`v1 will stay off the link site when report is shared`), so a later `forge share` keeps that version in `private/` and off the public history page; the latest version is refused there too. |
 | `forge rename <old> <new>` | Change a page's name (the word `forge share`, `unshare` and `publish --name` take) and nothing else: its slug, so every private and public link, its versions, visibility, shares, take-downs and sources stay exactly as they are, and it keeps its place in `forge list`. The generated pages are rebuilt: a page with no `<title>` shows its name on its history page, and the master index carries shared pages' names for its search, so renaming a shared page updates the link site (no `--live`: no new version of the page is published); when no generated file names the page, only `manifest.json` changes and nothing is deployed (unless the 404 page and placeholder still lack the tab icon, the one upload described under the tab icon above). Refused, changing nothing (exit 1): `<old>` is not a page; `<new>` is empty; `<new>` is already a page; `<old>` and `<new>` are the same. The stamped Markdown export inside the page's existing versions keeps the old name as its download file name (frozen versions are never rewritten); the next publish stamps the new one. |
-| `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, which earlier versions are public too (`also public:`, on a shared page) and which are `kept off the link site:` (on a private page, only those taken down by name), followed by `(not confirmed: see the link site line)` when this machine's last read does not show the link site level with the store, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
+| `forge list [--json] [--live]` | Every page: name, title, visibility, latest version and date, which earlier versions of a shared page are `also shared:` and which are `not shared:` (on a private page, `taken down:` names those taken down by name), as this copy of the store has them, followed by `(not confirmed: see the link site line)` when this machine's last read does not show the link site level with the store, private link, public link when shared, source. The master index address, then a `link site:` line. Without `--live` it reads nothing over the network: the link-site line reports this machine's last live read, with its time. `--live` reads the link site now (short timeout; "not known" when unreachable). |
 | `forge check [--sources]` | Verify this machine's copy of the store; one line per problem and exit 1, or `forge check OK`. Before `OK` it reads the link site now and adds a `note:` when it is behind or cannot be read. `--sources` also lists sources that are not on this machine, as information. |
 | `forge regenerate` | Rebuild only the generated pages (history pages, master index), for example after a template change, and put the tab icon on the store's 404 page and root placeholder if they lack one. |
 | `forge deploy` | Make the link site show the store's remote head (this copy's head when there is no remote): check that commit, upload its `public/` with the marker, and read the marker back. Uploads nothing when the link site already shows it. Never reads this machine's working folder. The way to finish after `NOT FINISHED`. |
@@ -685,8 +685,8 @@ error, retry once.
 - The whole page: `forge unshare <name>`. One old version:
   `forge unshare <name> --version N` (the store needs a host set), before or
   after sharing. No later share puts that version up, `--all-versions`
-  included. A version `forge share` held back is off the link site already:
-  taking it down by name makes that permanent. A version that is public stays
+  included. A version `forge share` held back can go up again with
+  `--all-versions`: taking it down by name makes the hold permanent. A version that is public stays
   public until the take-down is confirmed.
 - `forge publish --live` replaces only the newest version: a mistake in a
   version that was public stays public at that version's own link until you
@@ -736,7 +736,7 @@ older rules: before 0.3.0, `forge share` there puts up every version not
 already kept off the link site, and `forge unshare <name> --version N` there
 on a version share held back records nothing, so `--all-versions` could still
 put it up. It does keep held versions private. Afterwards `forge list` on an
-updated machine shows what is public (`also public:`).
+updated machine shows what is shared (`also shared:`).
 
 ## Tests
 
