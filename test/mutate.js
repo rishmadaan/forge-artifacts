@@ -3216,6 +3216,15 @@ const MUTANTS = [
     expect: /exit 4 says once that it is not known whether the change was saved/,
   },
   {
+    id: "publish-may-still-show",
+    what: "a publish --live not confirmed says the public link still shows the previous version, when the upload may have landed",
+    file: "bin/forge",
+    find: " may still show the previous version until ",
+    replace: " still shows the previous version until ",
+    test: "share-rules.test.js",
+    expect: /with the link site not confirmed, no line says a version is private or public/,
+  },
+  {
     id: "still-public-line",
     what: "publish --live no longer says which earlier versions are still public",
     file: "bin/forge",

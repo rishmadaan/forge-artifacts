@@ -347,6 +347,8 @@ const lines = (r) => r.out.trim().split("\n");
         assert.strictEqual(r.status, mode === "dry run" ? 0 : 3, what + ", " + mode + ": " + r.all);
         assert.ok(!/kept private|also public|still public:|^public:/m.test(r.all), what + ", " + mode + ": states what was not confirmed:\n" + r.all);
         assert.match(r.out, want, what + ", " + mode);
+        // readback-fail: the upload landed, so the link may show the new version already.
+        if (args[0] === "publish" && mode !== "dry run") assert.match(r.err, /the public link \S+ may still show the previous version until forge deploy succeeds/, mode);
         host.mode(p.store, null);
       }
     });

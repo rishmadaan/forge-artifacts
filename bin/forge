@@ -687,7 +687,7 @@ function cmdPublish(root, args) {
     if (r.sourceChanged) lines.push("source: " + r.name + " followed " + r.sourceChanged.from + " until now; it now follows " + r.sourceChanged.to);
     // Worked out before the commit (core.publish), never by reading the source again.
     lines.push(...r.warnings);
-    return { lines, priv: u.priv, pending: d.visibility === "shared" && !r.unchanged ? "the public link " + u.pub + " still shows the previous version until " + CMD + " deploy succeeds" : null };
+    return { lines, priv: u.priv, pending: d.visibility === "shared" && !r.unchanged ? "the public link " + u.pub + " may still show the previous version until " + CMD + " deploy succeeds" : null };
   });
 }
 
