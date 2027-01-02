@@ -38,7 +38,7 @@ suite(async () => {
     const raw = read("README.md");
     // A landing page: pictures, badges, the comparison and the store install lines add markup, not reading; the detail stays in the reference.
     assert.ok(raw.split("\n").length < 320, "README is short: " + raw.split("\n").length + " lines");
-    assert.ok(raw.includes("$ forge publish report.html\npublished report v1 (private)\nprivate: "), "a short example of a publish and its result");
+    assert.ok(raw.includes("$ forge publish hello.html\npublished hello v1 (private)\nprivate: "), "a short example of a publish and its result");
     assert.ok(raw.includes("git clone https://github.com/rishmadaan/forge-artifacts"), "the clone address");
     const rows = raw.split("\n").filter((l) => l.startsWith("| `forge "));
     assert.ok(rows.length >= 8 && rows.every((l) => l.length < 300), "one short row per command");
@@ -307,11 +307,11 @@ suite(async () => {
 
   await check("earlier versions: README, the reference and the changelog give the rule (newest only, --all-versions, never one taken down by name); the skill asks the version first and keeps the old warning for an older Forge", () => {
     const readme = flat(read("README.md"));
-    for (const x of ["- **Earlier versions**: `forge share <name>` shares the newest version only and prints the ones it kept private. To share those too, add `--all-versions` while the page is private (on a shared page, `forge unshare <name>` first). It never brings back a version you took down by name (`--version N`).", "Forge before 0.3.0 shares every version."]) assert.ok(readme.includes(x), "README's bullet lacks: " + x);
+    for (const x of ["- **Earlier versions**: on a private page, `forge share <name>` shares the newest version only and prints the ones it kept private. To share those too, add `--all-versions` while the page is private (on a shared page, `forge unshare <name>` first). On a page already shared, it leaves the public versions as they are and lists them. It never brings back a version you took down by name (`--version N`).", "Forge before 0.3.0 shares every version."]) assert.ok(readme.includes(x), "README's bullet lacks: " + x);
     for (const f of ["README.md", "docs/reference.md"]) assert.ok(read(f).includes("| `forge share <name> [--all-versions] [note]` |"), f + ": the share row");
     assert.ok(flat(read("CHANGELOG.md")).includes("**Update every machine that uses the same store.**"), "the changelog says to update every machine");
     const skill = flat(read("skills/publish/SKILL.md"));
-    const at = ["first run `<command> --version`, with the command's name you found above", "**0.3.0 or newer:** `forge share <name> [note]` shares the newest version only.", "every `kept private:`, `held back:`, `also public:` and `also shared:` line",
+    const at = ["first run `<command> --version`, with the command's name you found above", "**0.3.0 or newer:** `forge share <name> [note]` on a private page shares the newest version only; on a page already shared it leaves its public versions as they are and lists them.", "every `kept private:`, `held back:`, `also public:` and `also shared:` line",
       "Add `--all-versions` only when the owner asks for earlier versions to be public too.", "**Older than 0.3.0:**",
       "Before sharing a page with more than one version, tell the owner its earlier versions go public too, and offer to keep one off (`forge unshare <name> --version N` before sharing, which needs a host set; after sharing it takes the version down, but it was public until then) or to publish a clean copy under a new `--name`."].map((x) => { assert.ok(skill.includes(x), "the skill's share step lacks: " + x); return skill.indexOf(x); });
     assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "in that order");
@@ -324,9 +324,11 @@ suite(async () => {
     assert.ok(!/<command> --help|forge \S+ (--help|-h)\b/.test(skill), "the skill never suggests a command with --help after it: an older Forge acts on it");
   });
 
-  await check("SETUP step 5 says to use a new, empty project before any host's steps, and in each host's; Try sharing shows the kept version", () => {
+  await check("SETUP step 5 says to use a new, empty project before any host's steps, and in each host's; Try sharing shows the kept version; what each free plan allows is said first", () => {
     const s = flat(read("SETUP.md"));
     const five = s.slice(s.indexOf("## 5. Pick a host"), s.indexOf("## 6. "));
+    const plans = five.slice(0, five.indexOf("### Cloudflare Pages"));
+    assert.ok(!/free plans that are enough/.test(plans) && plans.includes('"You shall only use the Services under a Hobby plan for your personal or non-commercial use"') && plans.includes("accounts made since 4 September 2025, 300 credits a month"), "what each free plan allows:\n" + plans);
     const warning = five.indexOf("Create a new, empty project used only for Forge. Never use a project that already serves a site: Forge's upload replaces what it serves.");
     assert.ok(warning > 0 && warning < five.indexOf("### Cloudflare Pages"), "before the project is chosen");
     for (const h of ["### Cloudflare Pages", "### Vercel", "### Netlify"]) assert.ok(/^### [A-Za-z ]+ 1\. Create a new, empty /.test(five.slice(five.indexOf(h))), h + ": its first step");
@@ -337,5 +339,26 @@ suite(async () => {
     assert.strictEqual(read("CLAUDE.md").trim(), "@AGENTS.md");
     const l = read("LICENSE");
     assert.ok(l.startsWith("MIT License") && l.includes("Permission is hereby granted, free of charge"));
+  });
+
+  // Last, so a part that is gone fails its own check above before the links to it do.
+  await check("a stranger's first screen: what Forge is, whether it is for them and what a link needs, before any install step; the sharing prompt keeps its promises; every link inside the documents resolves", () => {
+    const raw = read("README.md");
+    const first = flat(raw.slice(0, raw.indexOf("## Try Forge")));
+    for (const x of ["Forge saves the reports, plans and decks your AI writes as web pages", "### Is it for you?", "- **Yes**, if", "- **Not yet**, if", "- **To send a link** you also need three things from a host (Cloudflare Pages, Vercel or Netlify): an account, a new, empty project, and a token", "docs/assets/example-page.png"]) assert.ok(first.includes(x), "the first screen lacks: " + x);
+    assert.ok(!/forge-artifacts-2|forgee|perl|PATH/.test(first), "no setup detail before the install steps");
+    const prompt = flat((/```text\n(Set up sharing for Forge:[\s\S]*?)```/.exec(raw) || [])[1] || "");
+    for (const x of ["in a new, empty project: never one that already serves a site, because the upload replaces it.", "I sign in and create the token myself: never ask me to paste it into this chat.", "never run forge to guess", "Share nothing until I ask."]) assert.ok(prompt.includes(x), "the sharing prompt lacks: " + x);
+    // GitHub's own rule for a heading's link: lower case, punctuation gone, spaces to dashes.
+    const anchors = (f) => [...read(f).matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-")).concat([...read(f).matchAll(/<a id="([^"]+)"/g)].map((m) => m[1]));
+    for (const f of ["README.md", "SETUP.md", "docs/reference.md"]) {
+      for (const [, to] of read(f).matchAll(/(?:\]\(|href="|src(?:set)?=")(?!https?:)([^)"\s]+)/g)) {
+        const [file, hash] = to.split("#");
+        const target = file ? path.posix.join(path.posix.dirname(f), file) : f;
+        assert.ok(fs.existsSync(path.join(ENGINE, target)), f + " points at a missing file: " + to);
+        if (hash) assert.ok(anchors(target).includes(hash), f + " points at a missing part: " + to);
+      }
+    }
+    for (const old of ["try-forge", "quick-start", "private-until-you-share", "install", "forge-or-forgee", "hosts", "forge-and-chat-app-artifacts"]) assert.ok(anchors("README.md").includes(old), "an address others link to is gone: #" + old);
   });
 });

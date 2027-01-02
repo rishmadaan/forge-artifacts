@@ -3,7 +3,7 @@
 You are an AI agent helping a person set up Forge on their machine. Walk them
 through these steps in order. Do every step you can do yourself (running
 commands, editing files); stop and ask only for what only they can do (signing
-in to a host, creating a token, choosing names). Explain each step in one or
+in to a host, creating a project and a token, choosing names). Explain each step in one or
 two plain sentences before doing it. Never print a token, never write one into
 a file in a repository, and never paste one into the chat: the person types it
 into their own terminal or secret manager.
@@ -128,11 +128,13 @@ These commands work as written in bash, zsh and Windows PowerShell.
    (an earlier attempt, or Forge installed before), that is expected: leave
    it as it is and run nothing from it. Clone into the next free folder instead,
    `"$HOME/forge-artifacts-2"` (then `-3`, and so on), and use that folder
-   from then on ("The clone", at the top). The old folder is theirs to keep
-   or delete, unless the installer, in item 2, says Forge is already
+   from then on ("The clone", at the top). The old folder is theirs, unless the installer, in item 2, says Forge is already
    installed from it (on macOS and Linux, it names a link to that folder's
    `bin/forge`): then keep it where it is, under its name (the command runs
    from it), and the new clone is the one to delete.
+   Before they delete an old folder, run `forge store` (after item 2), which
+   says where their pages are, and look for a `workspace` folder inside the
+   old one: pages can be kept there. Delete it only when it holds none.
 2. Run `node "$HOME/forge-artifacts/bin/install"`, then
    `node "$HOME/forge-artifacts/bin/install" --check`.
    If the installer says Forge is already installed from another folder
@@ -227,7 +229,8 @@ If a command ends `NOT FINISHED` or `NOT KNOWN`, read its message to them and
 follow the step it names (`docs/reference.md`, "Exit codes").
 
 Optional: `privateBaseUrl` in the store's `config.json`, set only if something
-serves the store's `private/` and `public/` folders at one address; and the
+serves the store's `private/` and `public/` folders at one address, and only to people
+who may see every private page; and the
 store's own look in `brand` (`name`, an `accent` colour like `#3451b2`, a
 `fontStylesheet` address for its fonts, an `iconFile` SVG for the browser tab;
 `workspace-template/schema.md` in the Forge folder lists them).
@@ -245,8 +248,25 @@ message gives the commit line for `config.json`).
 Only when they want to share pages: a shared page goes on a public link site,
 a static site on a host account the person owns. Ask which host they use or
 prefer; Cloudflare Pages is the one tested for real, Vercel and Netlify are
-supported but so far tested only against a stand-in host. All three have free
-plans that are enough for this.
+supported but so far tested only against a stand-in host.
+
+Each has a free plan. Tell them its limits before they choose (read on the
+hosts' own sites on 2 January 2027; they change, so check again, and read the
+host's terms first if the pages are for a business):
+
+- **Cloudflare Pages:** up to 20,000 files on the site.
+- **Vercel:** its terms say "You shall only use the Services under a Hobby
+  plan for your personal or non-commercial use" (Hobby is the free plan).
+- **Netlify:** on accounts made since 4 September 2025, 300 credits a month.
+  Each successful production deploy takes 15 (a Forge upload that succeeds is
+  one), and visits use credits too. Once the credits are used up, "all of your web
+  projects (sites/apps) are paused", and visitors find a "Site not available"
+  page, until the next billing cycle or a paid plan. So do not use an account
+  that holds a site they need. Older accounts are on a legacy plan, with
+  limits of its own.
+
+Setting the host, sharing, updating a shared page and taking one down can each
+upload.
 
 **Create a new, empty project used only for Forge. Never use a project that
 already serves a site: Forge's upload replaces what it serves.** This holds for
@@ -256,7 +276,7 @@ Do it in this order: the project and the token first, then the token stored
 under a name and checked, then `forge host`, then a first share. `forge host`
 deploys to the new link site and reads it back, so it proves the project, the
 token and the address at the step where they were made. The person signs in
-and creates the token; you run the commands with the ids they read out (ids
+and creates the project and the token; you run the commands with the ids they read out (ids
 are not secrets; the token is).
 
 ### Cloudflare Pages
@@ -264,6 +284,11 @@ are not secrets; the token is).
 1. Create a new, empty Pages project for direct upload (no Git connection), named for
    example `pages-<something>`, with production branch `main`:
    https://developers.cloudflare.com/pages/get-started/direct-upload/
+   The dashboard asks for a zip file or a folder to start with: a folder
+   holding one small file will do, since Forge's first upload replaces it.
+   Note the address Cloudflare shows for the project: if the name was already
+   taken, it has a few more characters than the name. Use that address for
+   `--url`.
 2. Find the account ID (shown in the Cloudflare dashboard for the account).
 3. Create an API token with the permission **Account, Cloudflare Pages,
    Edit**: https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/
@@ -326,7 +351,7 @@ Run the line for their host (the `--url` may be their own domain once it
 points at the project). The values given to `--project` and `--account` are ids, not secrets: they are
 saved in `config.json`, committed and printed. Never put a token there.
 
-- `forge host cloudflare-pages --project <project name> --account <account id> --url https://<project name>.pages.dev`
+- `forge host cloudflare-pages --project <project name> --account <account id> --url https://<the address Cloudflare shows>`
 - `forge host vercel --project <project id> --account <team id> --url https://<project>.vercel.app`
 - `forge host netlify --project <project id> --url https://<site>.netlify.app`
 
@@ -369,9 +394,13 @@ saved in `config.json`, committed and printed. Never put a token there.
 
 ### Try sharing
 
+Only when the person wants the sample public, and only after `forge list` shows
+that `hello` is the sample from step 4: its `source:` line names the file made
+there.
+
 `forge share hello` uploads to the host and prints a `public:` line once the
-link site was read back showing it. Only the newest version is shared, and the
-output says so: `hello` was published twice in step 4, so it reads
+link site was read back showing it. Sharing a private page puts up only its
+newest version, and the output says so: `hello` was published twice in step 4, so it reads
 
 ```text
 shared hello (latest v2)
@@ -380,11 +409,17 @@ public: https://<their link site>/d/<12 characters>/
 private: <the page's private link>
 ```
 
-`forge unshare hello` takes it down again.
+`forge unshare hello` takes it down again. On Cloudflare the old link can still
+show a saved copy for up to a week (`docs/reference.md`, "Taking something
+down"). If it ends `NOT FINISHED`, the page
+may still be public: follow the message. If it says another machine shared the
+page again, ask them before repeating the take-down.
 Once a host is set, `forge list` also prints a `master index:` line: a page
 forge generates on the link site listing every shared page, never a private
 one (`docs/reference.md`, "Is the link site current?").
-`forge check` reads the link site too and says `forge check OK`.
+`forge check` checks the store and reads the link site too: `forge check OK` is
+about the store, and a `note:` before it says when the link site is behind or
+could not be read.
 
 ## 6. Make every agent use Forge
 
