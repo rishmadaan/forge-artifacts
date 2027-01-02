@@ -40,12 +40,13 @@ suite(async () => {
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
   });
 
-  // Every process under pid, from Windows' process list.
+  // Every process under pid, from Windows' process list. Each once: Windows hands
+  // a dead parent's pid out again, so two rows can each name the other as parent.
   const under = (pid) => {
     const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.Name }"], { encoding: "utf8" });
     const all = r.stdout.trim().split(/\r?\n/).map((l) => l.trim().split(" ")).map(([p, pp, ...n]) => ({ pid: Number(p), ppid: Number(pp), name: n.join(" ") }));
     const out = [];
-    const walk = (p) => { for (const c of all.filter((x) => x.ppid === p && x.pid !== p)) { out.push(c); walk(c.pid); } };
+    const walk = (p) => { for (const c of all.filter((x) => x.ppid === p && x.pid !== pid && !out.includes(x))) { out.push(c); walk(c.pid); } };
     walk(pid);
     return out;
   };
