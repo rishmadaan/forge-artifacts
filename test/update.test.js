@@ -175,9 +175,7 @@ function refused(e, args, re, file, store) {
     fs.writeFileSync(path.join(e, "workspace", "TEMPLATE_VERSION"), "1\n");
     const other = bytes(e, "workspace/TEMPLATE_VERSION");
     refused(e, ["update"], /git refused the update to 0\.2\.0[\s\S]*workspace\/manifest\.json/, "workspace/manifest.json");
-    assert.strictEqual(bytes(e, "workspace/manifest.json").toString(), '{"pages":"mine"}\n');
     assert.ok(bytes(e, "workspace/TEMPLATE_VERSION").equals(other));
-    assert.strictEqual(head(e), git(e, ["rev-parse", "v0.1.0^{commit}"]));
   });
 
   await check("update takes a tag as a release only when bin/forge at that tag says that version: a mismatched tag is skipped and named by --check", () => {

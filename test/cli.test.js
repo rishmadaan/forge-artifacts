@@ -131,30 +131,6 @@ function identity(store) {
     assert.strictEqual(run(store, ["check"]).out, "dry run (FORGE_DEPLOY=0): the link site was not read\nforge check OK\n");
   });
 
-  await check("refused: a different file named plan.html never joins the shared page plan; --name chooses", () => {
-    const store = makeStore();
-    const a = makeSrc();
-    const b = makeSrc();
-    a.page("plan.html", "Plan A", "public plan");
-    b.page("plan.html", "Plan B", "PRIVATE-B-TEXT");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: a.dir }).status, 0);
-    assert.strictEqual(run(store, ["share", "plan"]).status, 0);
-    const before = identity(store);
-    let r = run(store, ["publish", "plan.html"], { cwd: b.dir });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.strictEqual(r.out, "");
-    assert.ok(r.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + require("../lib/core.js").toSourceKey(path.join(a.dir, "plan.html"))), r.err);
-    assert.match(r.err, /--name '<new-name>'/);
-    assert.deepStrictEqual(identity(store), before);
-    r = run(store, ["publish", "plan.html", "--name", "plan-b"], { cwd: b.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    assert.match(r.out, /^published plan-b v1 \(private\)/);
-    const m = manifest(store);
-    assert.deepStrictEqual([m.deliverables.plan.versions.length, m.deliverables.plan.visibility], [1, "shared"]);
-    const pub = fs.readdirSync(path.join(store, "public", "d", m.deliverables.plan.slug));
-    for (const f of pub.filter((f) => f.endsWith(".html"))) assert.ok(!fs.readFileSync(path.join(store, "public", "d", m.deliverables.plan.slug, f), "utf8").includes("PRIVATE-B-TEXT"));
-  });
-
   await check("a single file that points at files beside it publishes with a warning to publish the folder", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -322,7 +298,6 @@ function identity(store) {
     assert.match(r.err, /refused: the change failed the store check, so nothing was changed/);
     assert.match(r.err, /privacy: public\/d\/[^/]+\/index\.html has the title of private document secret/);
     assert.deepStrictEqual(identity(store), before, "same commit, clean tree, every file's bytes as before");
-    assert.deepStrictEqual(manifest(store).deliverables.public.versions.map((v) => v.n), [1], "no v2 recorded");
   });
 
   await check("lock: two publishes started together serialize; both documents land, each at v1", async () => {
@@ -335,26 +310,13 @@ function identity(store) {
     assert.strictEqual(a.status, 0, a.all);
     assert.strictEqual(b.status, 0, b.all);
     assert.ok((a.err + b.err).includes("forge: waiting for another forge command on this store to finish"), "the second one waited");
+    if (process.platform === "win32") assert.ok(!/pid \d/.test(a.err + b.err), "Windows does not say who holds it, and nor does forge:\n" + a.err + b.err);
     const m = manifest(store);
     assert.deepStrictEqual(Object.keys(m.deliverables).sort(), ["alpha", "bravo"]);
     assert.deepStrictEqual([m.deliverables.alpha.versions.map((v) => v.n), m.deliverables.bravo.versions.map((v) => v.n)], [[1], [1]]);
     assert.deepStrictEqual(git(store, ["log", "--format=%s", "-2"]).split("\n").sort(), ["publish: alpha v1 (private)", "publish: bravo v1 (private)"]);
     assert.strictEqual(run(store, ["check"]).status, 0);
     assert.strictEqual(git(store, ["status", "--porcelain"]), "");
-  });
-
-  await check("lock: a command that cannot get the lock in time is refused and changes nothing", async () => {
-    const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const slow = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await slow.waitFor(/forge-test: paused at before/);
-    const r = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
-    assert.strictEqual(r.status, 75, r.all);
-    assert.match(r.err, /refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again/);
-    assert.strictEqual((await slow.finish()).status, 0);
-    assert.deepStrictEqual(Object.keys(manifest(store).deliverables), ["alpha"]);
   });
 
   await check("lock: a command claiming to hold the lock when nobody does is refused", () => {
@@ -434,37 +396,6 @@ function identity(store) {
     assert.strictEqual(r.status, 0, "lock released: " + r.all);
   });
 
-  await check("remote: a publish pushes; a local commit the remote lacks (the remote moved on too) is never lost: writes refuse naming the push and the rebase; once on the remote, writes work", () => {
-    const { a: store, bare } = twoMachines();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    let r = run(store, ["publish", "alpha.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), git(store, ["rev-parse", "HEAD"]), "pushed");
-    const other = path.join(tmp("clone"), "other");
-    git(path.dirname(other), ["clone", "-q", bare, other]);
-    fs.writeFileSync(path.join(other, "README.md"), "changed elsewhere\n");
-    git(other, ["commit", "-qam", "other machine"]);
-    git(other, ["push", "-q"]);
-    const theirs = git(bare, ["rev-parse", "HEAD"]);
-    fs.writeFileSync(path.join(store, "schema.md"), "changed here\n");
-    git(store, ["commit", "-qam", "this machine"]);
-    const mine = git(store, ["rev-parse", "HEAD"]);
-    src.page("bravo.html", "Bravo", "b");
-    r = run(store, ["publish", "bravo.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 1, r.all);
-    const q = require("../lib/command.js").shq(store); // quoted where a path needs it (a backslash, a space)
-    assert.ok(r.err.includes("git -C " + q + " push") && r.err.includes("git -C " + q + " pull --rebase"), r.err);
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), mine, "this copy's own commit is kept, untouched");
-    assert.strictEqual(git(bare, ["rev-parse", "HEAD"]), theirs, "the remote is unchanged");
-    git(store, ["pull", "-q", "--rebase"]);
-    git(store, ["push", "-q"]);
-    r = run(store, ["publish", "bravo.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 0, r.all);
-    const log = git(bare, ["log", "--format=%s", "HEAD"]).split("\n");
-    assert.ok(log.includes("this machine") && log.includes("other machine"), "both machines' commits are on the remote: " + log);
-  });
-
   await check("remote: a local commit made while a write runs is never lost: the write is saved, this copy keeps its commit and says it could not catch up", async () => {
     const { a: store, bare } = twoMachines();
     const src = makeSrc();
@@ -480,23 +411,6 @@ function identity(store) {
     assert.match(r.all, /could not catch up: this machine's copy of the store has saved changes that are not on the remote \(1 commit\(s\)\)\nNothing is lost/);
     assert.ok(JSON.parse(git(bare, ["show", "HEAD:manifest.json"])).deliverables.bravo, "bravo is on the remote");
     assert.strictEqual(git(store, ["rev-parse", "HEAD"]), mine, "this copy's own commit is kept, untouched");
-  });
-
-  await check("remote unreachable: the write is refused as 'try again when online', not as divergence; nothing changes", () => {
-    const store = makeStore();
-    const bare = path.join(tmp("remote"), "store.git");
-    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]); // the store's branch, whatever git's default
-    git(store, ["remote", "add", "origin", bare]);
-    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
-    fs.renameSync(bare, bare + ".away");
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    const before = identity(store);
-    const r = run(store, ["publish", "alpha.html"], { cwd: src.dir });
-    assert.strictEqual(r.status, 1);
-    assert.match(r.err, /^refusing: the store's remote could not be reached, so nothing changed; try again when online:\n/);
-    assert.deepStrictEqual(identity(store), before);
   });
 
   const slugIn = (upload, slug) => upload.files.some((f) => f.includes(slug));

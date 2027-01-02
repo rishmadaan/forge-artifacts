@@ -26,22 +26,9 @@ const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), config: 
 // digits), a 24-character mixed string (Vercel's shape), a 40-character mixed
 // string (Cloudflare's shape).
 const TOKENS = ["nfp_Xk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0GaK2eU", "aB3dE5gH7jK9mN1pQ3sT5vX7", "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBa9Zy8"];
-// A user setting file with a secretCommand that answers nothing for any name.
-// On Windows (no sh, no true) the stand-ins are node scripts: a secret
+// On Windows (no sh) the stand-ins are node scripts: a secret
 // command there must name a program, and node is one.
 const WIN = process.platform === "win32";
-const silentCommand = () => {
-  const xdg = tmp("xdg");
-  fs.mkdirSync(path.join(xdg, "forge"));
-  let cmd = "true {name}";
-  if (WIN) {
-    const js = path.join(tmp("silent"), "silent.js");
-    fs.writeFileSync(js, "");
-    cmd = "node " + js + " {name}";
-  }
-  fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd }));
-  return { XDG_CONFIG_HOME: xdg };
-};
 
 // A secretCommand that records every argument list it is started with, one
 // line per start, and prints `answer` (nothing by default). Returns the env
@@ -87,15 +74,15 @@ async function typedThenCommitted(host) {
   await check("a token pasted as --token-name never reaches the secret command: exit 1, nothing saved, the value in neither stream, and the refusal says to revoke it", () => {
     const store = fresh();
     const before = identity(store);
-    for (const v of TOKENS) {
+    for (const [v, name, kind, ...account] of [[TOKENS[0], "FORGE_NETLIFY_TOKEN", "netlify"], [TOKENS[1], "FORGE_VERCEL_TOKEN", "vercel", "--account", "team"], [TOKENS[2], "FORGE_CLOUDFLARE_TOKEN", "cloudflare-pages", "--account", "acct"]]) {
       const r0 = recorder();
-      const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", v], { env: r0.env });
+      const r = run(store, ["host", kind, "--project", "p", ...account, "--url", "https://x.example", "--token-name", v], { env: r0.env });
       assert.strictEqual(r.status, 1, r.all);
       assert.strictEqual(r0.got(), null, "the secret command was started with: " + JSON.stringify(r0.got()));
       assert.ok(!r.out.includes(v) && !r.err.includes(v), "the value is printed:\n" + r.all);
       assert.match(r.err, /looked up in the environment only/);
       assert.match(r.err, /[Ii]f what you typed as --token-name was the token itself, it is now in your shell history \(and in any chat or log it was typed into\): revoke it and create a new one/);
-      assert.ok(r.err.includes("FORGE_NETLIFY_TOKEN"), "names the default name to store it under:\n" + r.err);
+      assert.ok(r.err.includes(name), "names the default name to store it under:\n" + r.err);
       assert.deepStrictEqual(identity(store), before, "nothing saved");
     }
   });
@@ -130,23 +117,6 @@ async function typedThenCommitted(host) {
     }
   });
 
-  await check("a token pasted as --token-name is refused: exit 1, nothing saved, and the value is in neither stdout nor stderr", () => {
-    const store = fresh();
-    const before = identity(store);
-    for (const env of [{}, silentCommand()]) {
-      for (const v of TOKENS) {
-        for (const kind of [["netlify"], ["vercel", "--account", "team"], ["cloudflare-pages", "--account", "acct"]]) {
-          const r = run(store, ["host", kind[0], "--project", "p", ...kind.slice(1), "--url", "https://x.example", "--token-name", v], { env });
-          const what = kind[0] + " " + v.slice(0, 4) + "... " + JSON.stringify(env);
-          assert.strictEqual(r.status, 1, what + ": " + r.all);
-          assert.ok(!r.out.includes(v) && !r.err.includes(v), what + ": the value is printed:\n" + r.all);
-          assert.match(r.err, /is not set in the environment/, what);
-          assert.deepStrictEqual(identity(store), before, what + ": nothing saved");
-        }
-      }
-    }
-  });
-
   await check("a name that resolves is saved and printed; the token's value never is", () => {
     const store = fresh();
     const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", "MY_NETLIFY"], { env: { MY_NETLIFY: TOKENS[0] } });
@@ -157,12 +127,12 @@ async function typedThenCommitted(host) {
   });
 
   await check("each host has a default token name, so --token-name is optional; an unset default is refused, naming it", () => {
-    for (const [kind, extra, name] of [["netlify", [], "FORGE_NETLIFY_TOKEN"], ["vercel", ["--account", "team"], "FORGE_VERCEL_TOKEN"], ["cloudflare-pages", ["--account", "acct"], "FORGE_CLOUDFLARE_TOKEN"]]) {
+    for (const [kind, extra, name, host] of [["netlify", [], "FORGE_NETLIFY_TOKEN", "Netlify"], ["vercel", ["--account", "team"], "FORGE_VERCEL_TOKEN", "Vercel"], ["cloudflare-pages", ["--account", "acct"], "FORGE_CLOUDFLARE_TOKEN", "Cloudflare Pages"]]) {
       const store = fresh();
       const before = identity(store);
       let r = run(store, ["host", kind, "--project", "p", ...extra, "--url", "https://x.example"]);
       assert.strictEqual(r.status, 1, kind + ": " + r.all);
-      assert.ok(r.err.includes(name) && /resolves to no secret/.test(r.err), kind + ": " + r.err);
+      assert.ok(r.err.includes("the token name " + name + " (the default for " + host + ") resolves to no secret"), kind + ": " + r.err);
       assert.deepStrictEqual(identity(store), before);
       r = run(store, ["host", kind, "--project", "p", ...extra, "--url", "https://x.example"], { env: { [name]: TOKENS[1] } });
       assert.strictEqual(r.status, 0, kind + ": " + r.all);

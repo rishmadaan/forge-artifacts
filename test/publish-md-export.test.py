@@ -198,9 +198,7 @@ def run(tmp):
             want = FIXTURE_BODY.format(base=base)
             got = text[len(HEADER):]
             assert got == want, "fixture Markdown differs:\n--- got ---\n" + got + "\n--- want ---\n" + want
-            ok("(b) fixture converts to the exact expected Markdown (whole body; hidden panels and labels skipped; collapsed details kept)")
-            assert "Copy as Markdown" not in text and "Download .md" not in text and "Dark" not in text and "\u263e" not in text
-            ok("(b) the export toolbar and dark toggle are not in the export")
+            ok("(b) fixture converts to the exact expected Markdown (whole body; the export toolbar, the dark toggle, hidden panels and labels skipped; collapsed details kept)")
 
             # (c) Copy puts the same text on the clipboard; a blocked copy says so.
             assert click_status(page, "[data-md-copy]") == "Copied as Markdown."

@@ -72,7 +72,8 @@ const flat = (s) => s.replace(/\s+/g, " ");
       assert.ok(!s.includes("`forge --version` prints `Forge <version>` for this tool") && !s.includes("`forgee --version`") && !/To tell[^.]*`forge --version`/.test(s), f + " has an agent run forge --version to learn the name");
       assert.ok(s.includes("The command's name"), f + " points to the reference's rule");
     }
-    assert.ok(!skill.includes("forge --version"), "the skill never runs forge --version");
+    for (const f of ["skills/publish/SKILL.md", "SETUP.md"]) assert.ok(!/forgee? --version/.test(flat(read(f))), f + " never runs forge --version");
+    assert.ok(flat(read("SETUP.md")).includes("`command: <name>`"), "SETUP names the line bin/install --check prints");
   });
 
   await check("the skill sends an agent to SETUP.md when forge is not installed or has no store, and says printed commands already use the right name", () => {
@@ -150,7 +151,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const two = s.split("## 2. Install the command")[1].split("## 3.")[0];
     assert.ok(two.includes('`git clone https://github.com/rishmadaan/forge-artifacts "$HOME/forge-artifacts"`'), "the clone line");
     for (const x of ['`node "$HOME/forge-artifacts/bin/install"`', '`node "$HOME/forge-artifacts/bin/install" --check`', '`node "$HOME/forge-artifacts/bin/install" --no-skill`']) assert.ok(two.includes(x), "step 2 lacks " + x);
-    assert.ok(!/`~\/forge-artifacts\/bin\/install/.test(two), "no bare ~/... path PowerShell would hand to Windows");
     const win = s.split("### On Windows")[1].split("## 2.")[0];
     for (const x of ["no WSL", "Windows needs no perl", "user PATH", "open a new PowerShell window", 'bin/install" --uninstall']) assert.ok(s.includes(x), "SETUP lacks: " + x);
     assert.ok(win.includes("forge open") && win.includes("Windows browser"), "the note for Forge inside WSL");
@@ -193,12 +193,6 @@ const flat = (s) => s.replace(/\s+/g, " ");
     }
     assert.deepStrictEqual(hits, [], "the command's full path written as a line to run:\n" + hits.join("\n"));
     assert.ok(flat(read("SETUP.md")).includes("run forge by the full path the installer printed instead, on its line `full path:`"), "SETUP points at the installer's line");
-  });
-
-  await check("SETUP never has an agent run forge --version to learn the name (another program may own it): the installer's line or bin/install --check says it", () => {
-    const s = flat(read("SETUP.md"));
-    assert.ok(!s.includes("forge --version") && !s.includes("forgee --version"), "SETUP runs --version");
-    assert.ok(s.includes("`command: <name>`"), "names the line bin/install --check prints");
   });
 
   await check("SETUP step 6 branches on the installer's skipped: label, and the pasted paragraph names Forge's SKILL.md path when its skill was skipped", () => {

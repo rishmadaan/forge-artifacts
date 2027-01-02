@@ -320,8 +320,8 @@ const MUTANTS = [
     file: "lib/core.js",
     find: "if (other && !versionSibling(other.source, key)) {",
     replace: "if (false) {",
-    test: "cli.test.js",
-    expect: /a different file named plan\.html never joins the shared page plan/,
+    test: "core.test.js",
+    expect: /a -vN sibling in the same folder continues the page/,
   },
   {
     id: "retry-after-moved",
@@ -932,8 +932,8 @@ const MUTANTS = [
     file: "lib/core.js",
     find: "sha256: p.hash, sourceHashes: p.sourceHashes });",
     replace: "sha256: p.hash });",
-    test: "state-rules.test.js",
-    expect: /a private folder page's source copied into a shared folder is caught/,
+    test: "core.test.js",
+    expect: /a private page's pages copied into a shared page are named/,
   },
   {
     id: "recover-without-loader",
@@ -1185,8 +1185,8 @@ const MUTANTS = [
     file: "lib/git.js",
     find: "    if (users.pids.length) {",
     replace: "    if (false) {",
-    test: "finish-rules.test.js",
-    expect: /a half-updated copy names forge recover --set-aside/,
+    test: "lock-launcher.test.js",
+    expect: /recover --set-aside, refused over a process holding git's index lock/,
   },
   {
     id: "replace-command",
@@ -1240,7 +1240,7 @@ const MUTANTS = [
     find: "    return { failed: \"the process list in \" + proc + \" could not be read (\" + e.code + \")\" };",
     replace: "    entries = [];",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-git-unreadable",
@@ -1249,7 +1249,7 @@ const MUTANTS = [
     find: "if (e.code === \"EACCES\" && comm !== \"git\") continue;",
     replace: "if (e.code === \"EACCES\") continue;",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-overrefuse",
@@ -1258,7 +1258,7 @@ const MUTANTS = [
     find: "if (e.code === \"EACCES\" && comm !== \"git\") continue;",
     replace: "if (false) continue;",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when \/proc cannot be listed/,
+    expect: /an unreadable non-git process does not block set-aside/,
   },
   {
     id: "lock-inspect-hidden-fd",
@@ -1267,7 +1267,7 @@ const MUTANTS = [
     find: "catch (e) { if (e.code !== \"ENOENT\") hidden = e.code; return false; }",
     replace: "catch { return false; }",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when a git process's descriptor list is readable/,
+    expect: /a set-aside refusal over an unreadable git process/,
   },
   {
     id: "lock-inspect-hidden-overrefuse",
@@ -1276,7 +1276,7 @@ const MUTANTS = [
     find: "if (!(hidden === \"EACCES\" && comm !== \"git\")) return",
     replace: "if (true) return",
     test: "edge-rules.test.js",
-    expect: /set-aside refuses when a git process's descriptor list is readable/,
+    expect: /a non-git process whose descriptor list is readable/,
   },
   {
     id: "source-hash-raw",
@@ -2221,8 +2221,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "    const config = lines.some((l) => /(^|\\s)config\\.json$/.test(l));",
     replace: "    const config = false;",
-    test: "hand-commits.test.js",
-    expect: /an uncommitted config.json edit/,
+    test: "quoting.test.js",
+    expect: /config.json alone changed by hand/,
   },
   {
     id: "hand-edit-config-push",
@@ -2230,8 +2230,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "\" config.json\" + (git.hasRemote(root) ?",
     replace: "\" config.json\" + (false ?",
-    test: "hand-commits.test.js",
-    expect: /an uncommitted config.json edit/,
+    test: "quoting.test.js",
+    expect: /config.json alone changed by hand/,
   },
   {
     id: "check-dry-run-line",
@@ -2339,7 +2339,7 @@ const MUTANTS = [
     find: "(dest(ws.config) !== dest(mine) ?",
     replace: "(true ?",
     test: "host-site.test.js",
-    expect: /host --replace with the same project at a new address: no advice to delete/,
+    expect: /the refusal without --replace: the links-moved sentence only when the typed address differs/,
   },
   {
     id: "old-project-against-typed",
@@ -2872,7 +2872,7 @@ const MUTANTS = [
     find: '(cd "$copy" && node test/run.js) || refuse',
     replace: '(cd "$copy" && node test/run.js) || true || refuse',
     test: "release.test.js",
-    expect: /release refuses when the tests fail/,
+    expect: /release tests the release as it will be tagged/,
   },
   {
     id: "release-test-before-version",
@@ -2926,7 +2926,7 @@ const MUTANTS = [
     find: "trap 'rm -rf \"$work\"' EXIT",
     replace: "true",
     test: "release.test.js",
-    expect: /release refuses|release X\.Y\.Z: a Release commit/,
+    expect: /release tests the release as it will be tagged|release X\.Y\.Z: a Release commit/,
   },
   {
     id: "release-identity",
@@ -3222,8 +3222,8 @@ const MUTANTS = [
     file: "bin/forge",
     find: "exit4Step(afterPush.message));",
     replace: "EXIT4);",
-    test: "edge-rules.test.js",
-    expect: /exit 4 says once that it is not known whether the change was saved/,
+    test: "finish-rules.test.js",
+    expect: /an exception that escapes after the push/,
   },
   {
     id: "publish-may-still-show",

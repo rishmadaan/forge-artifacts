@@ -77,17 +77,18 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     assert.ok(r.out.includes("the public links moved from " + url + " to " + host.baseUrl("p4moved")), r.out);
     assert.ok(r.out.includes("note: the old host was " + old + ": " + OLD_PROJECT), "the note names the old host:\n" + r.out);
     assert.match(r.out, /the old address keeps serving what was deployed to it/);
-    assert.strictEqual(host.log("p4moved", "uploads").pop().marker.commit, head(store));
+    assert.match(r.out, /frozen versions keep the old address in their Markdown export/);
+    const up = host.log("p4moved", "uploads").pop();
+    assert.strictEqual(up.marker.commit, head(store));
+    const slug = manifest(store).deliverables.hello.slug;
+    assert.ok(up.files.includes("d/" + slug + "/index.html"), "the shared page is on the new site: " + up.files);
+    assert.strictEqual(JSON.parse(run(store, ["list", "--json"], { env: H }).out).documents[0].publicUrl, host.baseUrl("p4moved") + "/d/" + slug + "/");
   });
 
-  await check("host --replace with the same project at a new address: no advice to delete anything, in the refusal or the result (forge still deploys to that project)", () => {
+  await check("host --replace with the same project at a new address: no advice to delete anything in the result (forge still deploys to that project)", () => {
     const { store, project, url } = live();
     const moved = "http://localhost:" + host.port + "/" + project;
-    let r = run(store, cf(project, moved), { env: H });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(!/delete/.test(r.all), "the refusal advises deleting the project in use:\n" + r.all);
-    assert.ok(!r.all.includes(OLD_PROJECT), r.all);
-    r = run(store, cf(project, moved, ["--replace"]), { env: H });
+    const r = run(store, cf(project, moved, ["--replace"]), { env: H });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(r.out.includes("the public links moved from " + url + " to " + moved), r.out);
     assert.ok(!/delete/.test(r.all), "the result advises deleting the project in use:\n" + r.all);
@@ -103,7 +104,7 @@ const OLD_PROJECT = "if forge deployed pages to that project, every page shared 
     let r = run(store, cf(project, "http://localhost:" + host.port + "/" + project), { env: H });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes(MOVES_START), "the address changes, so links move:\n" + r.err);
-    assert.ok(!r.err.includes(OLD_PROJECT) && !/Once replaced/.test(r.err), "no project note for the same project:\n" + r.err);
+    assert.ok(!/delete|Once replaced/.test(r.all), "no project note, and no advice to delete, for the same project:\n" + r.all);
     // Another project at the same address: a project note about the host in use, no links-moved sentence.
     r = run(store, cf("p4other", url), { env: H });
     assert.strictEqual(r.status, 1, r.all);

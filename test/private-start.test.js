@@ -47,10 +47,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.match(r.out, /^link site: none \(no host is set; private pages need none; to share pages, set one: forge host, see SETUP\.md\)$/m);
     assert.ok(!/master index/.test(r.out), "no public address, so no index link");
     const j = JSON.parse(run(store, ["list", "--json", "--live"], { env: live }).out);
-    assert.strictEqual(j.schema, 2);
-    assert.strictEqual(j.baseUrl, null);
-    assert.strictEqual(j.linkSite.state, "none");
-    assert.strictEqual(j.documents[0].publicUrl, null);
+    assert.deepStrictEqual([j.schema, j.baseUrl, j.index, j.linkSite.state, j.linkSite.basis, j.documents[0].publicUrl], [2, null, null, "none", "no host is set", null]);
     r = run(store, ["rename", "hello", "hello-world"], { env: live });
     assert.strictEqual(r.status, 0, r.all);
     r = run(store, ["check"], { env: live });
@@ -108,7 +105,6 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
       [["host", "netlify", "--project", "p", "--account", "a", "--url", "https://x.example", "--token-name", "T"], /Netlify takes no --account/],
       [["host", "netlify", "--project", "p", "--url", "https://x.example/", "--token-name", "T"], /--url must be the link site's http\(s\) address with no trailing slash/],
       [["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", "nfp_abc-123.secret"], /--token-name must be the NAME the token is kept under/],
-      [["host", "netlify", "--project", "p", "--url", "https://x.example"], /the token name FORGE_NETLIFY_TOKEN \(the default for Netlify\) resolves to no secret/],
     ];
     for (const [a, re] of tries) {
       const r = run(store, a);
@@ -124,13 +120,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
     assert.deepStrictEqual(identity(store), set);
   });
 
-  await check("forge list --json of a private-only store: baseUrl, index and every publicUrl null, linkSite.state none, each documented in the reference", () => {
-    const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
-    const j = JSON.parse(run(store, ["list", "--json"]).out);
-    assert.deepStrictEqual([j.schema, j.baseUrl, j.index, j.linkSite.state, j.linkSite.basis, j.documents[0].publicUrl], [2, null, null, "none", "no host is set", null]);
+  await check("the reference documents what forge list --json says for a private-only store: baseUrl, index and every publicUrl null, linkSite.state none", () => {
     const ref = fs.readFileSync(path.join(ENGINE, "docs", "reference.md"), "utf8").replace(/\s+/g, " ");
     for (const x of ["`baseUrl` is `null`", "`index` is `null`", "`linkSite.state` is `none`", "`basis` `no host is set`", "every `publicUrl` is `null`"]) assert.ok(ref.includes(x), "the reference lacks: " + x);
     const example = ref.slice(ref.indexOf("## `forge list --json`"));

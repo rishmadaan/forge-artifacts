@@ -1,13 +1,11 @@
 // Runnable test: node test/state-rules.test.js
 // Rules over every route into a bad state, through the real launch
 // command against a fake link site (test/fakehost.js): what reaches public/,
-// what is live, what an interruption leaves behind, what the privacy check
-// catches. Each check states a must-never, not one guard's scenario.
+// what is live, what an interruption leaves behind. Each check states a
+// must-never, not one guard's scenario.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const core = require("../lib/core.js");
-const workspace = require("../lib/workspace.js");
 const { check, done, run, git, makeStore, makeSrc, manifest, treeState, start, twoMachines } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
@@ -206,7 +204,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const before = identity(a);
     const u = run(a, ["publish", "charlie.html"], { cwd: src.dir, env: H });
     assert.strictEqual(u.status, 1, u.all);
-    assert.match(u.err, /nothing changed; try again when online/i);
+    assert.match(u.err, /^refusing: the store's remote could not be reached, so nothing changed; try again when online:\n/);
     assert.deepStrictEqual(identity(a), before);
     assert.deepStrictEqual(worktrees(a), []);
     fs.renameSync(bare + ".away", bare);
@@ -243,6 +241,7 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       ["after-commit", ["publish", "deck"]],
       ["move", ["share", "deck"]],
       ["pushed", ["share", "deck"]],
+      ["manifest", ["rename", "deck", "deck2"]],
     ];
     for (const [step, args] of steps) {
       const { a } = twoMachines(() => host.store());
@@ -261,7 +260,8 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
       const r = run(a, ["recover"], { env: H });
       assert.strictEqual(r.status, 0, step + ": " + r.all);
       // Killed after the push: the change is on the remote, so recover says so.
-      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: \S.*\); run forge deploy to finish/ : /(nothing was committed in it, so nothing was saved|\) was not saved); run the interrupted command again/, step);
+      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: \S.*\); run forge deploy to finish/
+        : step === "after-commit" ? /its change \(commit [0-9a-f]{12}: \S.*\) was not saved; run the interrupted command again/ : /nothing was committed in it, so nothing was saved; run the interrupted command again/, step);
       assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
       assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
       const again = run(a, args, { cwd: src.dir, env: H });
@@ -279,13 +279,13 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const page = path.join(store, "private", "d", slug, "index.html");
     fs.writeFileSync(page, "HAND EDIT");
     fs.writeFileSync(path.join(store, "private", "d", slug, "extra.txt"), "HAND ADDED");
-    for (const args of [["publish", "other.html"], ["recover"]]) {
+    for (const args of [["publish", "other.html"], ["rename", "plan", "plan2"], ["recover"]]) {
       const r = run(store, args, { cwd: src.dir, env: H });
       assert.match(r.all, new RegExp("private/d/" + slug + "/index\\.html"));
       assert.match(r.all, /never discards hand edits/);
       assert.strictEqual(fs.readFileSync(page, "utf8"), "HAND EDIT");
       assert.strictEqual(fs.readFileSync(path.join(store, "private", "d", slug, "extra.txt"), "utf8"), "HAND ADDED");
-      if (args[0] === "publish") assert.strictEqual(r.status, 1);
+      if (args[0] !== "recover") assert.strictEqual(r.status, 1);
     }
     assert.deepStrictEqual(Object.keys(docs(store)), ["plan"]);
     // recover runs even when the hand edit breaks the store's own files
@@ -294,23 +294,6 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     assert.strictEqual(r.status, 1, r.all);
     assert.match(r.err, /never discards hand edits(.|\n)* M manifest\.json/);
     assert.strictEqual(fs.readFileSync(path.join(store, "manifest.json"), "utf8"), '{"torn');
-  });
-
-  await check("privacy: a private folder page's source copied into a shared folder is caught, even under a shared title", () => {
-    const store = makeStore();
-    const src = makeSrc();
-    const ws = () => workspace.load(store);
-    src.page("secret/index.html", "Secret Board", "SECRET-FOLDER-TEXT");
-    src.file("secret/s.png", "S");
-    let w = ws();
-    core.publish(w, path.join(src.dir, "secret"));
-    src.page("pub/index.html", "Secret Board", "harmless, and its title is public anyway");
-    fs.copyFileSync(path.join(src.dir, "secret", "index.html"), path.join(src.dir, "pub", "board.html"));
-    w = ws();
-    const r = core.publish(w, path.join(src.dir, "pub"));
-    core.share(w, r.name, "");
-    const found = core.check(w);
-    assert.ok(found.some((p) => /board\.html/.test(p) && /private document secret/.test(p)), "the folder page's source copy is named: " + JSON.stringify(found));
   });
 
   host.stop();

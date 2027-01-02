@@ -9,8 +9,7 @@
 //   host lands between two attempts of the same write;
 // - a stale copy shares and deploys on a host another machine set.
 // forge host proves the setup: it ends with a deploy and a read-back of the
-// link site (exit 3 when not confirmed). Changing the host needs --replace,
-// and the new site is deployed and read back.
+// link site (exit 3 when not confirmed).
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -45,7 +44,7 @@ const DRY = { T: "a-token-value" };
     await A.waitFor(/paused at fast-forward/);
     setMode("prace", "fail-before"); // the other machine's uploads fail: its site never shows the page
     const hb = run(b, cf("prace"), { env: H });
-    assert.ok([0, 3].includes(hb.status), hb.all);
+    assert.strictEqual(hb.status, 3, hb.all);
     const sb = run(b, ["share", "hello"], { env: H });
     assert.strictEqual(sb.status, 3, sb.all);
     assert.strictEqual(at(bare, "main", "manifest.json").deliverables.hello.visibility, "shared", "the other machine shared it on the remote");
@@ -108,60 +107,15 @@ const DRY = { T: "a-token-value" };
     assert.strictEqual(d.status, 0, d.all);
   });
 
-  await check("forge host proves the setup: it deploys and reads the link site back", () => {
-    const store = fresh();
-    const r = run(store, cf("pproof"), { env: H });
-    assert.strictEqual(r.status, 0, r.all);
-    const marker = JSON.parse(fs.readFileSync(path.join(host.root, "pproof", "site", "_forge", "revision.json"), "utf8"));
-    assert.strictEqual(marker.commit, git(store, ["rev-parse", "HEAD"]), "the site shows the commit that set the host");
-  });
-
-  await check("forge host with a project or token the host refuses: the host is saved, not proven, exit 3, and a bare deploy is never the last line", () => {
-    const store = fresh();
-    setMode("pbad", "fail-before");
-    const r = run(store, cf("pbad"), { env: H });
-    assert.strictEqual(r.status, 3, r.all);
-    assert.strictEqual(at(store, "HEAD", "config.json").host.project, "pbad", "the host is saved");
-    assert.ok(!/^finish with: forge deploy$/m.test(r.err), "a bare deploy cannot fix a wrong project:\n" + r.err);
-  });
-
   await check("forge host on a new site that cannot be read yet still uploads to it, then says it is not confirmed", () => {
     const store = fresh();
     setMode("punread", "readback-fail");
     const r = run(store, cf("punread"), { env: H });
     assert.strictEqual(r.status, 3, r.all);
+    assert.ok(!/^finish with: forge deploy$/m.test(r.err), "a bare deploy cannot fix a wrong project:\n" + r.err);
     const log = path.join(host.root, "punread", "uploads.log");
     assert.ok(fs.existsSync(log), "nothing was uploaded:\n" + r.all);
     assert.strictEqual(JSON.parse(fs.readFileSync(log, "utf8").trim().split("\n").pop()).marker.commit, git(store, ["rev-parse", "HEAD"]));
-  });
-
-  await check("changing the host: refused without --replace, naming it and what it does; with it the new site is deployed and read back", () => {
-    const store = host.store();
-    const oldBase = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8")).baseUrl;
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(store, ["share", "hello"], { env: H }).status, 0);
-    const head = git(store, ["rev-parse", "HEAD"]);
-    let r = run(store, cf("pnew"), { env: H });
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes("--replace"), "names the flag: " + r.err);
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head, "nothing changed");
-    r = run(store, cf("pnew", ["--replace"]), { env: H });
-    assert.strictEqual(r.status, 0, r.all);
-    assert.ok(r.out.includes(oldBase), "says where the old links pointed: " + r.out);
-    assert.match(r.out, /frozen versions keep the old address in their Markdown export/);
-    const slug = manifest(store).deliverables.hello.slug;
-    const marker = JSON.parse(fs.readFileSync(path.join(host.root, "pnew", "site", "_forge", "revision.json"), "utf8"));
-    assert.strictEqual(marker.commit, git(store, ["rev-parse", "HEAD"]), "the new site shows the commit that moved it");
-    assert.ok(fs.existsSync(path.join(host.root, "pnew", "site", "d", slug, "index.html")), "the shared page is on the new site");
-    const j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
-    assert.strictEqual(j.baseUrl, host.baseUrl("pnew"));
-    assert.strictEqual(j.documents[0].publicUrl, host.baseUrl("pnew") + "/d/" + slug + "/");
-    setMode("pnew2", "fail-before");
-    r = run(store, cf("pnew2", ["--replace"]), { env: H });
-    assert.strictEqual(r.status, 3, "the new site was not read back:\n" + r.all);
-    assert.strictEqual(at(store, "HEAD", "config.json").host.project, "pnew2");
   });
 
   host.stop();

@@ -1,8 +1,8 @@
 // Runnable test: node test/rename.test.js
 // forge rename <old> <new> through the real launch command: only the page's
 // name changes (the manifest entry is the same object under a new key), its
-// links keep serving, each refusal changes nothing, and an interrupted rename
-// recovers like every other write. FORGE_DEPLOY=0, or the fake link site.
+// links keep serving, and each refusal changes nothing (an interrupted rename:
+// test/state-rules.test.js). FORGE_DEPLOY=0, or the fake link site.
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -11,7 +11,6 @@ const { check, done, run, runAsync, git, makeStore, makeSrc, manifest, treeState
 const { startFakeHost } = require("./fakehost.js");
 
 const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
-const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => fs.realpathSync.native(p) !== fs.realpathSync.native(store));
 const sub = (state, prefix) => Object.fromEntries(Object.entries(state).filter(([k]) => k.startsWith(prefix)));
 const PRIV = "http://127.0.0.1:8080/forge";
 const get = (url) => new Promise((ok, bad) => http.get(url, (res) => { let b = ""; res.on("data", (d) => (b += d)); res.on("end", () => ok({ status: res.statusCode, body: b })); }).on("error", bad));
@@ -48,11 +47,8 @@ function seed(store, env) {
       "note: notes or scripts that name plan must be updated by hand; forge now knows this page only as year-one-plan",
     ]);
     const after = manifest(store);
-    assert.deepStrictEqual(after.deliverables["year-one-plan"], entry, "the whole entry, byte for byte as JSON, under the new key");
-    assert.strictEqual(JSON.stringify(after.deliverables["year-one-plan"]), JSON.stringify(entry));
-    assert.ok(!Object.hasOwn(after.deliverables, "plan"), "the old name is gone");
+    assert.strictEqual(JSON.stringify(after.deliverables["year-one-plan"]), JSON.stringify(entry), "the whole entry, byte for byte as JSON, under the new key");
     assert.deepStrictEqual(Object.keys(after.deliverables), ["alpha", "year-one-plan", "zulu"], "it keeps its place in the list");
-    assert.strictEqual(after.indexSlug, before.indexSlug);
     const rest = (m) => { const c = JSON.parse(JSON.stringify(m)); delete c.deliverables.plan; delete c.deliverables["year-one-plan"]; return c; };
     assert.deepStrictEqual(rest(after), rest(before), "every other page and field is unchanged");
     const now = treeState(store);
@@ -100,7 +96,6 @@ function seed(store, env) {
     ]);
     const after = manifest(store).deliverables;
     assert.deepStrictEqual(after["team-plan"], entry);
-    assert.ok(!Object.hasOwn(after, "plan"));
     assert.deepStrictEqual(Object.keys(after), ["alpha", "team-plan", "zulu"]);
     assert.strictEqual(host.uploads(store).length, uploads + 1, "the master index changed, so the link site was updated once");
     assert.deepStrictEqual(sub(host.live(store), "d/" + entry.slug + "/"), pageFiles, "the page's own public files are byte for byte the same");
@@ -180,17 +175,6 @@ function seed(store, env) {
     assert.deepStrictEqual(manifest(store).deliverables.plan, entry);
   });
 
-  await check("refused: a store with hand edits; nothing changed", () => {
-    const store = makeStore();
-    seed(store);
-    fs.writeFileSync(path.join(store, "stray.txt"), "hand edit");
-    const before = identity(store);
-    const r = run(store, ["rename", "plan", "other"]);
-    assert.strictEqual(r.status, 1, r.all);
-    assert.match(r.err, /refusing: this machine's copy of the store has changes no forge command made, so nothing was changed:\n {2}\?\? stray\.txt/);
-    assert.deepStrictEqual(identity(store), before);
-  });
-
   await check("lock: a rename waits for the store lock like any write (refused with 75 when it cannot get it)", async () => {
     const store = makeStore();
     seed(store);
@@ -201,7 +185,7 @@ function seed(store, env) {
     const before = manifest(store);
     const r = run(store, ["rename", "plan", "other"], { env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(r.status, 75, r.all);
-    assert.match(r.err, /another forge command has held the store lock/);
+    assert.match(r.err, /refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again/);
     assert.strictEqual((await slow.finish()).status, 0);
     assert.deepStrictEqual(Object.keys(manifest(store).deliverables), [...Object.keys(before.deliverables), "bravo"]);
   });
@@ -246,38 +230,6 @@ function seed(store, env) {
     ]);
     assert.ok(!/undefined/.test(ra.all), ra.all);
     assert.deepStrictEqual(Object.keys(manifest(a).deliverables), ["alpha", "zeta", "zulu"]);
-  });
-
-  await check("an interrupted rename leaves the live copy untouched and only a temporary worktree, which forge recover removes", async () => {
-    for (const step of ["before", "manifest", "staged", "after-commit", "pushed"]) {
-      const { a } = twoMachines(() => host.store());
-      seed(a, H);
-      git(a, ["push", "-q"]);
-      const before = identity(a);
-      const p = start(a, ["rename", "plan", "team-plan"], { env: { ...H, FORGE_TEST_PAUSE: step } });
-      await p.waitFor(new RegExp("forge-test: paused at " + step));
-      process.kill(p.holder(), "SIGKILL");
-      await p.finish();
-      assert.deepStrictEqual(identity(a), before, step + ": the live copy is untouched");
-      const r = run(a, ["recover"], { env: H });
-      assert.strictEqual(r.status, 0, step + ": " + r.all);
-      assert.match(r.out, step === "pushed" ? /the change was saved \(commit [0-9a-f]{12}: rename: plan to team-plan\); run forge deploy to finish/ : /(nothing was committed in it, so nothing was saved|\) was not saved); run the interrupted command again/, step);
-      assert.deepStrictEqual(worktrees(a), [], step + ": no temporary worktree left");
-      assert.deepStrictEqual(identity(a), before, step + ": recover touched nothing in the live copy");
-      if (step === "pushed") {
-        // Saved: running it again finds no page by the old name; catching up shows the rename.
-        const again = run(a, ["rename", "plan", "team-plan"], { env: H });
-        assert.strictEqual(again.status, 1, again.all);
-        assert.match(again.err, /unknown document: plan/);
-        assert.strictEqual(run(a, ["sync"], { env: H }).status, 0);
-        assert.strictEqual(run(a, ["deploy"], { env: H }).status, 0);
-      } else {
-        const again = run(a, ["rename", "plan", "team-plan"], { env: H });
-        assert.strictEqual(again.status, 0, step + ": the command runs again: " + again.all);
-      }
-      assert.deepStrictEqual(Object.keys(manifest(a).deliverables), ["alpha", "team-plan", "zulu"], step);
-      assert.strictEqual(run(a, ["check"], { env: H }).status, 0, step);
-    }
   });
 
   host.stop();

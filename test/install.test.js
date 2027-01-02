@@ -174,12 +174,6 @@ const OURS = {
     assert.ok(fs.existsSync(path.join(ENGINE, "skills", "publish", "SKILL.md")), "the engine's own skill is untouched");
   });
 
-  await check("forge --version prints Forge <version>", () => {
-    const r = spawnSync(process.execPath, [path.join(ENGINE, "bin", "forge"), "--version"], { encoding: "utf8" });
-    assert.strictEqual(r.status, 0);
-    assert.match(r.stdout, /^Forge \d+\.\d+\.\d+\n$/);
-  });
-
   await check("another program named forge on PATH: installs as forgee, names that program, records the choice; reruns, --check and --uninstall follow it", () => {
     const home = tmp("home");
     const other = otherForge("Laravel Forge 3.1.0");

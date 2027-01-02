@@ -69,8 +69,6 @@ function indexTitles(html) {
     assert.ok(idx.includes('<div class="empty"><b>No shared pages yet.</b>Share a page and it will appear here.</div>'), "the empty index's text");
     assert.ok(!/dashboard|Deliverables|forge (share|publish)/i.test(idx), "the static page names no dashboard and no command (the command may be installed as forgee)");
     assert.strictEqual(pages.injectDarkToggle(idx), idx, "a generated page is never stamped");
-    const darkDoc = '<html><head><meta name="color-scheme" content="dark"></head><body><p>doc</p></body></html>';
-    assert.strictEqual(pages.injectDarkToggle(darkDoc), darkDoc, "dark-authored page is not stamped");
   });
 
   await check("every page gets the dark toggle except one whose meta tag says exactly dark, whatever its CSS says", () => {
@@ -110,6 +108,7 @@ function indexTitles(html) {
     assert.strictEqual(attrOf(v1, "version"), "1");
     assert.strictEqual(attrOf(v1, "date"), ws.manifest.deliverables.fixture.versions[0].date);
     assert.strictEqual(attrOf(v1, "url"), "https://pub.example.org/d/" + r1.slug + "/v1/");
+    assert.ok(!v1.includes("127.0.0.1"), "no private-base address in the page");
     assert.strictEqual(attrOf(v1, "slug"), r1.slug);
     assert.strictEqual(attrOf(v1, "name"), "fixture");
   });

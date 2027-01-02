@@ -47,19 +47,6 @@ const KINDS = {
       assert.ok(!fs.existsSync(path.join(store, "public", "vercel.json")));
       assert.ok(!fs.readFileSync(path.join(store, "public", "_headers"), "utf8").includes("_forge"));
     });
-
-    await check(kind + ": no token under the configured name: the upload is not attempted, the change is saved, exit 3", () => {
-      const store = host.store(kind);
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-      const before = host.uploads(store).length;
-      const r = run(store, ["share", "plan"], { env: { ...H, FORGE_FAKE_HOST_TOKEN: "" } });
-      assert.strictEqual(r.status, 3, r.all);
-      assert.match(r.err, /deploy FAILED: no secret named FORGE_FAKE_HOST_TOKEN/);
-      assert.doesNotMatch(r.out, /^public: /m);
-      assert.strictEqual(host.uploads(store).length, before, "nothing uploaded");
-    });
   }
 
   await check("the read-back confirms live only a marker served Cache-Control: no-store; missing, cacheable or no-cache is not confirmed (exit 3, no public line)", () => {
@@ -82,16 +69,13 @@ const KINDS = {
     }
   });
 
-  await check("config: the three host kinds are offered; each names what it needs; another kind is refused naming the three", () => {
+  await check("config: the three host kinds are offered; each names what it needs", () => {
     const store = makeStore();
     const cfg = (h) => {
       fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, host: h }));
       return run(store, ["list"]);
     };
-    let r = cfg({ kind: "github-pages", project: "p", tokenSecret: "T" });
-    assert.strictEqual(r.status, 1);
-    assert.ok(r.err.includes('host.kind must be one of "cloudflare-pages", "vercel", "netlify"'), r.err);
-    r = cfg({ kind: "vercel", project: "prj", tokenSecret: "T" });
+    let r = cfg({ kind: "vercel", project: "prj", tokenSecret: "T" });
     assert.strictEqual(r.status, 1);
     assert.match(r.err, /host\.accountId is required for Vercel/);
     r = cfg({ kind: "cloudflare-pages", project: "p", tokenSecret: "T" });

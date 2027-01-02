@@ -75,9 +75,6 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.match(again.out, /plan was already private; the link site is confirmed not to serve it/);
     assert.ok(!host.uploads(a).pop().files.some((f) => f.includes(slug)), "the last upload lacks the page");
     assert.strictEqual(git(bare, ["log", "--format=%s"]).split("\n").filter((l) => l.startsWith("unshare: plan")).length, 1, "one take-down commit");
-    const v = run(a, ["unshare", "plan", "--version", "1"], { env: H });
-    assert.strictEqual(v.status, 1, "the latest version of a private page cannot be marked to stay off (the stable link shows it): " + v.all);
-    assert.match(v.err, /v1 is the latest version of plan/);
   });
 
   await check("the source moves away after the push: the publish still exits 0 with its result lines", async () => {
@@ -133,6 +130,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
       if (failFetch) {
         assert.strictEqual(r.status, 4, r.all);
         assert.match(r.err, /^NOT KNOWN whether the change was saved: /m);
+        assert.strictEqual(r.err.match(/(not known|could not confirm) whether/gi).length, 1, "said once: " + r.err);
         assert.match(r.err, /When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again\./);
         assert.strictEqual(r.out, "");
       } else {
@@ -196,7 +194,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.strictEqual(host.marker(store).tree, git(store, ["rev-parse", "HEAD:public"]));
   });
 
-  await check("words: hand-edit refusal names forge recover --set-aside and the README section; share's done line; UTC times", () => {
+  await check("words: derived-name refusal says SHARED and names the other file; share's done line; UTC times", () => {
     const store = host.store();
     const a = makeSrc();
     const b = makeSrc();
@@ -210,9 +208,8 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
     assert.ok(!/now public/.test(s.all), s.all);
     assert.strictEqual(run(store, ["deploy"], { env: H }).status, 0);
     assert.match(run(store, ["list"], { env: H }).out, /link site: current.* UTC\)/);
-    fs.writeFileSync(path.join(store, "README.md"), "hand edit\n");
-    const h = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });
-    assert.match(h.err, /forge recover --set-aside(.|\n)*Setting changes aside \(only when the owner asks\)/);
+    const d = run(store, ["publish", "plan.html"], { cwd: b.dir, env: H });
+    assert.ok(d.err.includes("refusing: the name plan already belongs to a SHARED page (on the public link site) published from a different file: " + require("../lib/core.js").toSourceKey(path.join(a.dir, "plan.html"))), d.err);
   });
 
   host.stop();

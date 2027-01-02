@@ -191,25 +191,6 @@ async function holdOpen(file, exclusive) {
     }
   });
 
-  await check("lock: a writer that has to wait says so, naming no process, and runs once the holder ends; both land", async () => {
-    const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await a.waitFor(/forge-test: paused at before/);
-    const waiting = start(store, ["publish", "bravo.html"], { cwd: src.dir });
-    await waiting.waitFor(/forge: waiting for another forge command on this store to finish/);
-    a.resume();
-    const b = await waiting.closed;
-    assert.strictEqual(b.status, 0, b.all);
-    assert.ok(b.err.includes("forge: waiting for another forge command on this store to finish\n"), b.err);
-    assert.ok(!/pid \d/.test(b.err), "no holder is named:\n" + b.err);
-    assert.strictEqual((await a.finish()).status, 0);
-    assert.deepStrictEqual(docs(store), { alpha: [1], bravo: [1] });
-    assert.strictEqual(git(store, ["status", "--porcelain"]), "");
-  });
-
   await check("recover --set-aside never moves git's index lock while another process has it open, and moves it once that process has ended", async () => {
     const store = makeStore();
     const lock = path.join(store, ".git", "index.lock");
@@ -455,7 +436,7 @@ async function holdOpen(file, exclusive) {
     src.page("hello.html", "Hello", "hi");
     r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
-    assert.ok(!r.err.includes("&&"), r.err);
+    assert.ok(r.err.includes("commit it with these lines (in PowerShell), then run the same command again:") && !r.err.includes("&&"), r.err);
     const lines = r.err.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
     assert.strictEqual(lines.length, 2, r.err);
     for (const l of lines) {

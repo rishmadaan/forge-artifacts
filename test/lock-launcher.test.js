@@ -50,17 +50,16 @@ function perlRecorder() {
   await check("a host flag given twice is refused before the lock: a token typed first and a good name second never reaches perl, and is in neither stream", () => {
     const store = makeStore();
     const head = git(store, ["rev-parse", "HEAD"]);
-    for (const v of TOKENS) {
-      for (const second of [["--token-name", "FORGE_NETLIFY_TOKEN"], ["--token-name", "MY_TOK"]]) {
-        const p = perlRecorder();
-        const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", v, ...second, "--replace"], { env: { PATH: p.PATH, MY_TOK: "a-value", FORGE_NETLIFY_TOKEN: "a-value" } });
-        assert.strictEqual(r.status, 1, r.all);
-        assert.match(r.err, /--token-name was given more than once/, r.all);
-        assert.ok(!p.got().includes(v), "perl was started with the value:\n" + p.got().slice(0, 300));
-        assert.ok(!r.all.includes(v), "the value is printed:\n" + r.all);
-      }
+    const v = TOKENS[0];
+    for (const second of ["FORGE_NETLIFY_TOKEN", "MY_TOK"]) { // the default name and another take different paths
+      const p = perlRecorder();
+      const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example", "--token-name", v, "--token-name", second, "--replace"], { env: { PATH: p.PATH, MY_TOK: "a-value", FORGE_NETLIFY_TOKEN: "a-value" } });
+      assert.strictEqual(r.status, 1, r.all);
+      assert.match(r.err, /--token-name was given more than once/, r.all);
+      assert.ok(!p.got().includes(v), "perl was started with the value:\n" + p.got().slice(0, 300));
+      assert.ok(!r.all.includes(v), "the value is printed:\n" + r.all);
+      assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head);
     }
-    assert.strictEqual(git(store, ["rev-parse", "HEAD"]), head);
   });
 
   await check("every route of a pasted token into host gets the revoke sentence (--token-name=<token>, the flag before the kind, an unknown kind, no store at all): exit 1, the value in neither stream nor perl's arguments, nothing changed", () => {
@@ -119,7 +118,6 @@ function perlRecorder() {
     assert.ok(c.err.includes("pid " + waiter + ": perl"), "the waiter by pid and program:\n" + c.err);
     assert.ok(!c.err.includes(SECRETISH), "a waiting command's argument is printed:\n" + c.err);
     assert.ok(!/bin\/forge|alpha\.html|bravo\.html/.test(c.err.split("processes with the store lock file open:")[1] || ""), "a command line is printed:\n" + c.err);
-    assert.ok(!/MainThread/.test(c.err), c.err);
     assert.strictEqual((await a.finish()).status, 0);
     assert.strictEqual((await b.closed).status, 0);
   });

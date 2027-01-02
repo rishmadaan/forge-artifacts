@@ -80,6 +80,9 @@ function storeAt(x, p) {
         assert.strictEqual(r.status, 1, cmd + ": " + r.all);
         assert.ok(r.err.includes("forge init") && r.err.includes("forge store <path>"), cmd + ": " + r.err);
         assert.match(r.err, from, cmd + ": " + r.err);
+        assert.match(r.err, /^no store at /, cmd + ": " + r.err); // the words the publish skill quotes
+        assert.ok(r.err.includes(extra.FORGE_WORKSPACE || x.def), cmd + ": " + r.err);
+        assert.ok(!r.all.includes(path.join(path.dirname(path.dirname(FORGE)), "workspace")), "the engine's own folder is never a store location: " + r.all);
         assert.strictEqual(r.out.includes("[") || r.out.includes("published"), false, r.out);
       }
     }
@@ -165,6 +168,8 @@ function storeAt(x, p) {
     fs.writeFileSync(path.join(busy, "x"), "x");
     r = x.forge(["init", busy]);
     assert.strictEqual(r.status, 1, r.all);
+    assert.match(r.err, /refusing: .* exists and is not empty/);
+    assert.deepStrictEqual(fs.readdirSync(busy), ["x"]);
     assert.deepStrictEqual(x.read(), { store: other });
     // A file at the target: the refusal, not a raw error, and the file is kept.
     const file = path.join(tmp("f"), "pages");
@@ -191,14 +196,6 @@ function storeAt(x, p) {
     } finally {
       fs.chmodSync(dir, 0o755);
     }
-  });
-
-  await check("the engine's own folder is never a store location", () => {
-    const x = home();
-    const r = x.forge(["list"]);
-    assert.strictEqual(r.status, 1, r.all);
-    assert.ok(r.err.includes(x.def), r.err);
-    assert.ok(!r.all.includes(path.join(path.dirname(path.dirname(FORGE)), "workspace")), r.all);
   });
 
   done();

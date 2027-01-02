@@ -6,7 +6,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync, spawn } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 const { check, done, run, git, tmp, makeSrc, makeStore, manifest, start, twoMachines, ENGINE } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
@@ -150,33 +150,19 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.deepStrictEqual(forgeFolders(t), [], "recover removed it: " + rec.all);
   });
 
-  await check.notOnWindows("its git stand-in is a shell script", "the same with the push's answer lost and the remote unreadable: exit 4, never 1", () => {
-    const store = twoMachines().a;
-    const t = tmp("wt");
+  await check.notOnWindows("its git stand-in is a shell script", "an exception that escapes after the push whose answer was lost exits 4 (not known), never 1, says so once and ends with the command's own next step", () => {
     const src = makeSrc();
     src.page("plan.html", "Plan", "p");
-    let r;
-    try {
-      r = run(store, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ TMPDIR: t, WRAP_LOCK_WT: "1", WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) });
-    } finally {
-      unlock(t);
-    }
-    assert.strictEqual(r.status, 4, r.all);
-    assert.ok(!NOTHING_CHANGED.test(r.all), r.all);
-  });
-
-  await check.notOnWindows("its git stand-in is a shell script", "an exception that escapes after the push exits 3 (saved, private line) or 4 (not known), never 1", () => {
-    const { a } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_THROW: "cleanup" } });
-    assert.strictEqual(r.status, 3, r.all);
-    assert.match(r.out, /^private: http/m);
-    assert.ok(!NOTHING_CHANGED.test(r.all), r.all);
     const b = twoMachines().a;
-    const u = run(b, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ FORGE_TEST_THROW: "cleanup", WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) });
-    assert.strictEqual(u.status, 4, u.all);
-    assert.ok(!NOTHING_CHANGED.test(u.all), u.all);
+    for (const [args, subject, step] of [[["publish", "plan.html"], "publish: plan v1", EXIT4], [["unshare", "plan"], "unshare: plan", EXIT4_UNSHARE]]) {
+      if (args[0] === "unshare") assert.strictEqual(run(b, ["share", "plan"]).status, 0);
+      const u = run(b, args, { cwd: src.dir, env: wrapped({ FORGE_TEST_THROW: "cleanup", WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1" }) });
+      assert.strictEqual(u.status, 4, u.all);
+      assert.ok(u.err.startsWith("NOT KNOWN whether the change was saved: " + subject), u.err);
+      assert.strictEqual(u.err.trim().split("\n").pop(), step, u.err);
+      assert.strictEqual(u.err.match(/(not known|could not confirm) whether/gi).length, 1, u.err);
+      assert.ok(!NOTHING_CHANGED.test(u.all), u.all);
+    }
   });
 
   await check("saved but this machine's copy could not catch up: never 'its private link works'; says it is not in this machine's copy yet", async () => {
@@ -241,12 +227,10 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.ok(readme.includes("A `public:` line means the link site was confirmed to show the page, whatever the exit code."), "README states it");
   });
 
-  await check("both refusals to change a shared page ask the owner first (the different-file one names both files), never 'if the owner said'", () => {
+  await check("the refusal to update a shared page asks the owner first, never 'if the owner said'", () => {
     const store = makeStore();
     const a = makeSrc();
-    const b = makeSrc();
     a.page("plan.html", "Plan", "p1");
-    b.page("plan.html", "Plan B", "q");
     assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: a.dir }).status, 0);
     assert.strictEqual(run(store, ["share", "plan"]).status, 0);
     const link = "https://pub.example.org/d/" + manifest(store).deliverables.plan.slug + "/";
@@ -254,11 +238,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const r = run(store, ["publish", "plan.html"], { cwd: a.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes(askLive("plan", link)), r.err);
-    const d = run(store, ["publish", "plan.html"], { cwd: b.dir });
-    assert.strictEqual(d.status, 1, d.all);
-    // a different file gets the replace question, naming both files.
-    assert.ok(d.err.includes('"plan is public at ' + link + ", made from " + require("../lib/core.js").toSourceKey(path.join(a.dir, "plan.html")) + "; replace it with "), d.err);
-    for (const x of [r, d]) assert.ok(!/owner said/.test(x.all), x.all);
+    assert.ok(!/owner said/.test(r.all), r.all);
   });
 
   await check.notOnWindows("its git stand-in is a shell script", "a take-down whose answer was lost (exit 4) is finished by the printed next step (forge sync, the same command again), saved or not: exit 0, one take-down commit; v1, held by share and then taken down by name, stays private through share --all-versions", () => {
@@ -321,7 +301,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     fs.writeFileSync(path.join(store, "README.md"), "hand edit\n");
     const r = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
-    assert.match(r.err, /forge recover --set-aside/);
+    assert.match(r.err, /forge recover --set-aside(.|\n)*Setting changes aside \(only when the owner asks\)/);
     const p = (r.err.match(/((?:[A-Za-z]:\\|\/)\S*reference\.md)/) || [])[1]; // C:\... on Windows
     assert.ok(p && path.isAbsolute(p) && fs.existsSync(p), "an absolute path to the engine's reference that exists: " + r.err);
     assert.ok(fs.readFileSync(p, "utf8").includes("## Setting changes aside (only when the owner asks)"), p);
@@ -346,23 +326,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(w.status, 1, w.all);
     assert.match(w.err, /forge recover --set-aside/);
     assert.ok(!/hand edit/i.test(w.all), w.all);
-    // A git still holding the lock file open: the lock is not moved.
-    const holder = spawn(process.execPath, ["-e", "require('fs').openSync(process.argv[1], 'r'); setTimeout(() => {}, 20000)", lockFile], { stdio: "ignore" });
-    try {
-      let busy;
-      for (let i = 0; i < 50; i++) {
-        busy = run(a, ["recover", "--set-aside"]);
-        if (busy.status !== 0) break;
-      }
-      assert.strictEqual(busy.status, 1, busy.all);
-      // Windows does not say which process has a file open.
-      if (process.platform === "win32") assert.ok(busy.all.includes("(Windows does not say which)"), "says a process has it open: " + busy.all);
-      else assert.ok(busy.all.includes(String(holder.pid)), "names the process: " + busy.all);
-      assert.ok(fs.existsSync(lockFile), "the lock stays while a process has it open");
-    } finally {
-      holder.kill("SIGKILL");
-    }
-    if (holder.exitCode === null && holder.signalCode === null) await new Promise((ok) => holder.once("exit", ok));
     const r = run(a, ["recover", "--set-aside"]);
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
@@ -372,29 +335,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const s = run(a, ["sync"]);
     assert.strictEqual(s.status, 0, s.all);
     assert.strictEqual(git(a, ["rev-parse", "HEAD"]), up);
-  });
-
-  await check("forge recover names what each interrupted command was (the commit's subject), and says when nothing was committed", async () => {
-    const { a } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"]).status, 0);
-    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
-    process.kill(p.holder(), "SIGKILL");
-    await p.finish();
-    const rec = run(a, ["recover"]);
-    assert.strictEqual(rec.status, 0, rec.all);
-    assert.match(rec.out, /the change was saved \(commit [0-9a-f]{12}: unshare: plan \(whole document\)\)/);
-    src.page("other.html", "Other", "o");
-    const q = start(a, ["publish", "other.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await q.waitFor(/forge-test: paused at before/);
-    process.kill(q.holder(), "SIGKILL");
-    await q.finish();
-    const rec2 = run(a, ["recover"]);
-    assert.strictEqual(rec2.status, 0, rec2.all);
-    assert.match(rec2.out, /nothing was committed in it/);
   });
 
   await check("covering: a push the remote refuses (a hook), read back as not taken, stays exit 1 with nothing changed", () => {
