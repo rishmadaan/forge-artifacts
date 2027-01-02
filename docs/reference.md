@@ -683,19 +683,23 @@ error, retry once.
 ## Taking something down
 
 - The whole page: `forge unshare <name>`. One old version:
-  `forge unshare <name> --version N`. Before sharing (the store needs a host
-  set), it marks the version, and no later share puts it up, `--all-versions`
-  included; after sharing it takes the version down, but it was public until
-  then.
+  `forge unshare <name> --version N` (the store needs a host set), before or
+  after sharing. No later share puts that version up, `--all-versions`
+  included. A version `forge share` held back is off the link site already:
+  taking it down by name makes that permanent. A version that is public stays
+  public until the take-down is confirmed.
 - `forge publish --live` replaces only the newest version: a mistake in a
   version that was public stays public at that version's own link until you
   take it down. The output lists them (`still public:`).
 - Nothing is deleted: the page moves to `private/`, and the store's git history
   keeps every byte. Anyone who already opened or saved the page keeps their copy.
 - If a newer version removed something private and the page is not shared yet,
-  share it: only the newest version goes up. If it is shared, take the older
-  version down, or publish the clean version under a new `--name` (a fresh link
-  whose history starts clean) and send that one.
+  share it: only the newest version goes up. If the older version is public,
+  take it down and see it confirmed (`now returns not found`; after
+  `NOT FINISHED`, do the step it names). After that, and never in its place,
+  you can also publish the clean version under a new `--name` (a fresh link
+  whose history starts clean): on its own, a new page leaves the old version
+  public at its old address.
 
 ## Leaving
 
