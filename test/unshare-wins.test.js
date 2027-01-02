@@ -9,7 +9,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeSrc, manifest, git, runAsync, start, twoMachines } = require("./helpers.js");
+const { check, done, makeSrc, manifest, git, runAsync, start, twoMachines, WIN } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
@@ -184,7 +184,7 @@ const workspace = require("../lib/workspace.js");
       await on(a, "publish", "hub.html");
       await on(a, "share", "hub");
       if (args.length > 1) { src.page("hub.html", "Hub", "no link now"); await on(a, "publish", "hub.html", "--live"); }
-      const s = start(a, ["unshare", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:15000" } });
+      const s = start(a, ["unshare", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "pushed:" + (WIN ? 45000 : 15000) } });
       await s.waitFor(/forge-test: paused at pushed/);
       await on(b, "unshare", ...args);
       const r = ok(await s.closed, what);

@@ -12,9 +12,11 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, manifest, treeState } = require("./helpers.js");
+const { check, done, run, git, tmp, makeSrc, manifest, treeState, GIT_ENV } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 const lib = require("../lib/git.js");
+
+Object.assign(process.env, GIT_ENV); // for the one check that calls lib/git.js here: never the real git settings
 
 const probe = tmp("case");
 fs.writeFileSync(path.join(probe, "Name"), "");
