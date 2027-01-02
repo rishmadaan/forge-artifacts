@@ -1611,7 +1611,7 @@ function main() {
     if (lock.IN_PROCESS) {
       const busy = lock.take(root);
       if (busy) die(busy, 75);
-    } else process.exit(lock.runLocked(root, [process.execPath, BIN, ...argv]));
+    } else return lock.runLocked(root, [process.execPath, BIN, ...argv]); // ends this process when the writer ends
   }
   if (cmd === "publish") cmdPublish(root, rest);
   else if (cmd === "share") cmdShare(root, rest);

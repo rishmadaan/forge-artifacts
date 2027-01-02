@@ -402,8 +402,17 @@ changes Forge itself and has its own codes, in its row of the command table.
    finishes work a failed deploy left pending.
 9. Print the result from the outcome record (above).
 
-If a command is killed partway (a timeout, a closed terminal), this machine's
-copy is untouched; a temporary worktree may be left in the OS temp folder.
+If a command is stopped partway (a timeout, a closed terminal, Ctrl-C), this
+machine's copy is untouched; a temporary worktree may be left in the OS temp
+folder. Stopped before its push, the command changed nothing, and it stays so.
+On macOS and Linux a second process does the writing: a stop signal sent to
+the process you started (SIGTERM, SIGINT or SIGHUP) is passed on to it, and
+the first ends once the second has. SIGKILL (`kill -9`, or a tool that kills
+without warning) cannot be passed on: **a force-killed command may still
+finish, and a share then goes public.** So after one, never say it was
+cancelled: run `forge recover`, which waits for it to end, then `forge list`,
+which shows whether the page is shared. A stop during or after the push does
+not undo the change, and a git or upload tool already running may finish its step.
 `forge recover` says whether the change was saved, removes the worktree, and
 names the next step (`forge deploy`, or the same command again). Follow it:
 run the same command again only when `forge recover` says the change was not saved.
