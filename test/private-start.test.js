@@ -167,7 +167,6 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
       assert.strictEqual(r.status, 1, k + ": " + r.all);
       assert.match(r.err, new RegExp("brand\\." + k + ", when set, must be"), k);
     }
-    git(store, ["checkout", "config.json"]);
   });
 
   host.stop();

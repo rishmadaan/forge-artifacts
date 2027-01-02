@@ -80,7 +80,6 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const r = run(store, ["share", "plan"], { env: H });
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.err, /uploaded, not confirmed live/);
-    host.mode(store, null);
   });
 
   await check("A shares, B takes the page down before A confirms: A prints no public link and the last upload lacks the page", async () => {

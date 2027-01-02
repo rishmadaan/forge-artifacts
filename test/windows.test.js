@@ -28,10 +28,9 @@ const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, env, FO
 if (!WIN) skipFile("Windows only");
 
 const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
-const EXLOCK = 0x10000000;
-// A process that holds a file open (exclusively when asked) until killed.
-async function holdOpen(file, exclusive) {
-  const c = spawn(process.execPath, ["-e", "const fs = require('fs'); fs.openSync(process.argv[1], " + (exclusive ? "fs.constants.O_RDWR | fs.constants.O_CREAT | " + EXLOCK : "'r+'") + "); console.log('held'); setInterval(() => {}, 1000)", file], { stdio: ["ignore", "pipe", "inherit"] });
+// A process that holds a file open until killed.
+async function holdOpen(file) {
+  const c = spawn(process.execPath, ["-e", "const fs = require('fs'); fs.openSync(process.argv[1], 'r+'); console.log('held'); setInterval(() => {}, 1000)", file], { stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((ok, bad) => { c.stdout.once("data", ok); c.once("exit", () => bad(new Error("the holder ended early"))); });
   return { kill: () => new Promise((ok) => { c.once("exit", ok); spawnSync("taskkill", ["/F", "/PID", String(c.pid)]); }) };
 }
@@ -195,7 +194,7 @@ async function holdOpen(file, exclusive) {
     const store = makeStore();
     const lock = path.join(store, ".git", "index.lock");
     fs.writeFileSync(lock, "");
-    const holder = await holdOpen(lock, false);
+    const holder = await holdOpen(lock);
     let r;
     try {
       r = run(store, ["recover", "--set-aside"]);

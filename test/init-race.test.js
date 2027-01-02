@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { check, done, run, start, git, tmp, treeState } = require("./helpers.js");
 
-const temps = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((e) => e.includes(".forge-init-")) : []);
+const temps = (dir) => fs.readdirSync(dir).filter((e) => e.includes(".forge-init-"));
 
 (async () => {
   await check("two inits at one nested absent target: the one that loses refuses, and the other's store survives whole", async () => {

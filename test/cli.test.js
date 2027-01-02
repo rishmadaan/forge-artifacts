@@ -4,7 +4,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, tmp, run, runAsync, git, makeStore, makeSrc, manifest, treeState, CONFIG, start, twoMachines } = require("./helpers.js");
+const { check, done, tmp, run, runAsync, git, makeStore, makeSrc, manifest, treeState, start, twoMachines } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 // The identity of a store's whole state: its commit, its working tree's
@@ -550,7 +550,6 @@ function identity(store) {
     assert.strictEqual(git(store, ["log", "-1", "--format=%s"]), "regenerate: history pages and master index");
   });
 
-  void CONFIG;
   host.stop();
   done();
 })().catch((e) => {

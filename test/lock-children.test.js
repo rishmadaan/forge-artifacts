@@ -48,7 +48,6 @@ async function killForge(a) {
   try { process.kill(a.c.pid, "SIGKILL"); } catch { /* already gone */ }
   if (a.c.exitCode === null && a.c.signalCode === null) await new Promise((ok) => a.c.once("exit", ok));
   for (const t = Date.now(); alive(holder); await sleep(50)) if (Date.now() - t > 10000) throw new Error("the writer did not end");
-  return holder;
 }
 
 (async () => {

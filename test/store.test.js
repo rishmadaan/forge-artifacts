@@ -9,7 +9,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, git, makeStore, FORGE, GIT_ENV } = require("./helpers.js");
+const { check, done, tmp, git, CONFIG, FORGE, GIT_ENV } = require("./helpers.js");
 
 // A scratch home with no FORGE_WORKSPACE; xdg: true sets XDG_CONFIG_HOME
 // elsewhere, so the ~/.config fallback is tested too.
@@ -39,8 +39,7 @@ const listed = (r) => JSON.parse(r.out).workspace;
 function storeAt(x, p) {
   const r = x.forge(["init", p], { FORGE_WORKSPACE: p });
   assert.strictEqual(r.status, 0, r.all);
-  const src = makeStore();
-  fs.copyFileSync(path.join(src, "config.json"), path.join(p, "config.json"));
+  fs.writeFileSync(path.join(p, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
   git(p, ["commit", "-qam", "configure"]);
   return p;
 }

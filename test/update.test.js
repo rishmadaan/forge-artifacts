@@ -34,9 +34,8 @@ const changelog = (two) => "# Changelog\n\n## [Unreleased]\n\n" + (two ? "## [0.
 // A set of releases: v0.1.0, then (unless second is false) v0.2.0 (VERSION
 // and a CHANGELOG section, plus whatever extra adds; LICENSE is the same in
 // both, so a change to it is the only one), each in a bare "origin".
-let sets = 0;
 function makeOrigin({ second = true, extra = null } = {}) {
-  const work = tmp("upd" + ++sets);
+  const work = tmp("upd");
   const src = path.join(work, "src");
   copyEngine(src);
   setVersion(src, "0.1.0");

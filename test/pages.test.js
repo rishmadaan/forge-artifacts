@@ -187,7 +187,6 @@ function indexTitles(html) {
   });
 
   await check("tab icon: goes before the real </head>, not one inside a script, a comment or a title, and not shifted by text that lowercases longer", () => {
-    const at = (doc, before) => doc.replace(before, FORGE_ICON + before);
     // A script string holding "</head>" is left whole, so the script still runs.
     const scripted = '<html><head><script>var s = "</head>";</script><title>T</title></head><body><p>x</p></body></html>';
     assert.strictEqual(pages.injectIcon(scripted, BRAND), scripted.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), "script string intact");
@@ -196,7 +195,7 @@ function indexTitles(html) {
     const dotted = "<html><head><title>\u0130\u0130\u0130 </head></title></head><body></body></html>";
     assert.strictEqual(pages.injectIcon(dotted, BRAND), dotted.replace("</title></head>", "</title>" + FORGE_ICON + "</head>"), "title with \u0130");
     const spaced = "<html><head><title>T</title></head ><body></body></html>";
-    assert.strictEqual(pages.injectIcon(spaced, BRAND), at(spaced, "</head >"), "</head > counts");
+    assert.strictEqual(pages.injectIcon(spaced, BRAND), spaced.replace("</head >", FORGE_ICON + "</head >"), "</head > counts");
     // No </head>: after the opening <head>, else after <html>.
     assert.strictEqual(pages.injectIcon('<html><head lang="x"><title>T</title><body></body></html>', BRAND), '<html><head lang="x">' + FORGE_ICON + "<title>T</title><body></body></html>");
     assert.strictEqual(pages.injectIcon('<html lang="en"><header>h</header><body></body></html>', BRAND), '<html lang="en">' + FORGE_ICON + "<header>h</header><body></body></html>");

@@ -40,11 +40,10 @@ function repo({ changelog = withSection(NOTES), testScript = null, gemini = "0.1
 }
 
 // opts.cwd: the folder the script is started from; opts.env: extra settings
-// (GIT_CONFIG_* to give every git call a setting, as a user's global one would).
+// (GIT_CONFIG_* to give every git call a setting, as a user's global one would; undefined leaves one out).
 function release(dir, args, opts = {}) {
   const e = { ...env(path.join(tmp("rel-nostore"), "store")), ...opts.env };
   e.PATH = path.dirname(process.execPath) + path.delimiter + e.PATH; // node for the script's own calls
-  for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k]; // a setting given as undefined is left out
   const r = spawnSync("bash", [path.join(dir, "scripts", "release.sh"), ...args], { cwd: opts.cwd || os.tmpdir(), env: e, encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
 }
@@ -74,8 +73,6 @@ function refused(r, args, re, opts = {}) {
 
 // A test script that changes the named file of the copy it runs in, then passes.
 const touches = (rel) => 'require("fs").appendFileSync(require("path").join(__dirname, "..", ' + JSON.stringify(rel) + '), "// changed by the tests\\n");\n';
-// Every git call in a run gets this one setting, as from a user's global configuration.
-const gitSetting = (key, value) => ({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: value });
 
 function section(file, v) {
   const r = spawnSync("bash", [path.join(ENGINE, "scripts", "changelog-section.sh"), v, file], { encoding: "utf8" });
@@ -192,7 +189,7 @@ function section(file, v) {
     git(other, ["commit", "-q", "--allow-empty", "-m", "two"]);
     fs.writeFileSync(path.join(other, "a.txt"), "the owner's unsaved edit\n");
     const was = state({ dir: other, bare: other });
-    refused(r, ["0.2.0"], /the Release 0\.2\.0 commit is not the tree that was checked \(a commit hook changed it\?\)/, { cwd: other, env: gitSetting("core.hooksPath", hooks) });
+    refused(r, ["0.2.0"], /the Release 0\.2\.0 commit is not the tree that was checked \(a commit hook changed it\?\)/, { cwd: other, env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: hooks } });
     assert.deepStrictEqual(state({ dir: other, bare: other }), was, "the repository it was started from is untouched");
   });
 

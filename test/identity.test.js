@@ -12,7 +12,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeStore, makeSrc, manifest, start, twoMachines } = require("./helpers.js");
+const { check, done, run, makeStore, makeSrc, manifest, start, twoMachines } = require("./helpers.js");
 
 // Each page by slug: [its name, visibility, version numbers].
 const pages = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [d.slug, [n, d.visibility, d.versions.map((v) => v.n)]]));

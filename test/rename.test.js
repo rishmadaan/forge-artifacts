@@ -193,7 +193,6 @@ function seed(store, env) {
   await check("two machines: the other machine still using the old name gets the normal no-such-page refusal", () => {
     const { a, b } = twoMachines(() => makeStore());
     seed(a);
-    git(a, ["push", "-q"]);
     assert.strictEqual(run(b, ["sync"]).status, 0);
     const r = run(a, ["rename", "plan", "team-plan"]);
     assert.strictEqual(r.status, 0, r.all);
@@ -212,11 +211,9 @@ function seed(store, env) {
   await check("another machine renames the page right after this rename is saved: the result says so, with the page's private line and its name now", async () => {
     const { a, b } = twoMachines(() => makeStore());
     seed(a);
-    assert.strictEqual(run(b, ["sync"]).status, 0);
     const slug = manifest(a).deliverables.plan.slug;
     const p = start(a, ["rename", "plan", "constructor"], { env: { FORGE_TEST_PAUSE: "fast-forward" } });
     await p.waitFor(/forge-test: paused at fast-forward/);
-    assert.strictEqual(run(b, ["sync"]).status, 0);
     const rb = run(b, ["rename", "constructor", "zeta"]);
     assert.strictEqual(rb.status, 0, rb.all);
     const ra = await p.finish();

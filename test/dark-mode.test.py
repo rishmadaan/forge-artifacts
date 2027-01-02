@@ -52,16 +52,6 @@ def head(extra):
     return PLAIN.replace("<title>Plain</title>", "<title>Plain</title>" + extra)
 
 
-# The plain page declaring it supports both schemes, once by meta and once by
-# CSS. On a dark device the browser picks its dark defaults (white text), which
-# the inversion turns black on black: the known limit, unchanged from
-# 0.1.1, so that state is not asserted. With the switch pressed on a light
-# device it reads light on dark.
-DECLARED = {
-    "meta": head('<meta name="color-scheme" content="light dark">'),
-    "css": head("<style>:root{color-scheme:light dark}</style>"),
-}
-
 PAGES = {
     "plain": PLAIN,
     # The author sets their own light colours, as most pages do.
@@ -70,6 +60,13 @@ PAGES = {
     # it gets the switch, and the inversion turns it dark on light, as before.
     # A forced light scheme would make CanvasText black on #111.
     "dark-css": head("<style>:root{color-scheme:dark}body{background:#111;color:CanvasText}</style>"),
+    # The plain page declaring it supports both schemes, once by meta and once by
+    # CSS. On a dark device the browser picks its dark defaults (white text), which
+    # the inversion turns black on black: the known limit, unchanged from
+    # 0.1.1, so that state is not asserted. With the switch pressed on a light
+    # device it reads light on dark.
+    "declared-meta": head('<meta name="color-scheme" content="light dark">'),
+    "declared-css": head("<style>:root{color-scheme:light dark}</style>"),
     # Declares light dark and pairs system text with its own dark background in
     # its dark-device styles (by CSS), or sets only that background (by meta).
     # On a dark device it reads dark on light, as before; on a light device it
@@ -94,8 +91,6 @@ PAGES = {
     # Taller than the window, so the window has a scrollbar.
     "long": "<!doctype html><html><head><meta charset=\"utf-8\"><title>Long</title></head><body>" + "<p>A line of a long page.</p>" * 120 + "</body></html>",
 }
-for how, html in DECLARED.items():
-    PAGES["declared-" + how] = html
 
 
 # Frames are re-inverted, so they show as authored. A frame whose page sets no
@@ -242,7 +237,6 @@ def same_scheme(page):
     on = schemes(page)
     page.evaluate("document.documentElement.classList.remove('forge-dark')")
     off = schemes(page)
-    page.evaluate("document.documentElement.classList.add('forge-dark')")
     assert on == off, "html and body compute color-scheme %s with dark mode on, %s with it off" % (on, off)
 
 
@@ -297,7 +291,7 @@ def run_state(kind, browser, base, state, scheme, press):
               on(name, lambda: same_scheme(page)))
     if not dark_device:
         # On a dark device these read black on black, as before (the known limit).
-        for how in DECLARED:
+        for how in ("meta", "css"):
             check(k + "a page with no colours that declares light dark (by %s) shows light text, link and field on a dark page" % how,
                   on("declared-" + how, lambda: (light_on_dark(page), text_on_background(page, "#a a", 7),
                                                  text_on_background(page, "#i", 4.5, inside=True))))
@@ -334,11 +328,6 @@ def run_state(kind, browser, base, state, scheme, press):
                 show(name)
                 page.screenshot(path=os.path.join(os.environ["FORGE_DARK_SHOTS"], "%s-%s-%s.png" % (name, "darkdev" if dark_device else "lightdev-on", kind)))
     ctx.close()
-
-
-def run_browser(kind, browser, base):
-    for state, scheme, press in STATES:
-        run_state(kind, browser, base, state, scheme, press)
 
 
 def own_environment(tmp):
@@ -380,7 +369,8 @@ def main():
                         continue
                     ran.append(kind)
                     try:
-                        run_browser(kind, browser, base)
+                        for state, scheme, press in STATES:
+                            run_state(kind, browser, base, state, scheme, press)
                     finally:
                         browser.close()
         finally:

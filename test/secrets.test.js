@@ -15,8 +15,7 @@ const VALUE = "s3cr3t-VALUE-never-printed";
 // A scratch setting folder, and a fake secret program that logs each call.
 function setup(host) {
   const cfg = tmp("cfg");
-  const bin = path.join(tmp("bin"), "b");
-  fs.mkdirSync(bin);
+  const bin = tmp("bin");
   const log = path.join(cfg, "calls");
   const prog = (name, body) => {
     const p = path.join(bin, name);

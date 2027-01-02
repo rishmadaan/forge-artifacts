@@ -9,11 +9,11 @@ const core = require("../lib/core.js");
 const pages = require("../lib/pages.js");
 const workspace = require("../lib/workspace.js");
 
-function setup(html) {
+function setup() {
   const store = makeStore();
   const ws = workspace.load(store);
   const src = makeSrc();
-  const file = src.file("fixture-v2.html", html || "<html><head><title>Fixture Doc</title></head><body>one</body></html>");
+  const file = src.file("fixture-v2.html", "<html><head><title>Fixture Doc</title></head><body>one</body></html>");
   return { store, ws, src, file };
 }
 const priv = (ws, slug, ...rest) => path.join(ws.root, "private", "d", slug, ...rest);

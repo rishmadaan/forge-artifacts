@@ -48,28 +48,6 @@ const recorder = (answer = "") => {
   return { env: { XDG_CONFIG_HOME: xdg }, got: () => (fs.existsSync(rec) ? fs.readFileSync(rec, "utf8").trim().split("\n") : null) };
 };
 
-// A typed name in the environment: forge host runs no secret command; the
-// share's upload later hands the committed name to it.
-async function typedThenCommitted(host) {
-  const store = fresh();
-  const r0 = recorder("a-value");
-  const project = "ptyped";
-  let r = run(store, ["host", "netlify", "--project", project, "--url", host.baseUrl(project), "--token-name", "MY_TOK"], { env: { ...host.env(), ...r0.env, MY_TOK: "a-value" } });
-  assert.strictEqual(r.status, 0, r.all);
-  assert.strictEqual(r0.got(), null, "no secret command for a typed name");
-  assert.strictEqual(host.log(project, "uploads").length, 1, r.all);
-  const src = makeSrc();
-  src.page("hello.html", "Hello", "hi");
-  r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: { ...host.env(), ...r0.env } });
-  assert.strictEqual(r.status, 0, r.all);
-  r = run(store, ["share", "hello"], { env: { ...host.env(), ...r0.env } });
-  assert.strictEqual(r.status, 0, r.all);
-  // The first publish uploads too (it makes the master index), so every start
-  // of the secret command is checked by what it received: the committed name.
-  const got = r0.got() || [];
-  assert.ok(got.length >= 1 && got.every((a) => a === "MY_TOK"), "the secret command received: " + JSON.stringify(got));
-}
-
 (async () => {
   await check("a token pasted as --token-name never reaches the secret command: exit 1, nothing saved, the value in neither stream, and the refusal says to revoke it", () => {
     const store = fresh();
@@ -111,7 +89,23 @@ async function typedThenCommitted(host) {
   await check("a typed name set in the environment: no secret command runs; a later upload hands the committed name to it", async () => {
     const host = await startFakeHost();
     try {
-      await typedThenCommitted(host);
+      const store = fresh();
+      const r0 = recorder("a-value");
+      const project = "ptyped";
+      let r = run(store, ["host", "netlify", "--project", project, "--url", host.baseUrl(project), "--token-name", "MY_TOK"], { env: { ...host.env(), ...r0.env, MY_TOK: "a-value" } });
+      assert.strictEqual(r.status, 0, r.all);
+      assert.strictEqual(r0.got(), null, "no secret command for a typed name");
+      assert.strictEqual(host.log(project, "uploads").length, 1, r.all);
+      const src = makeSrc();
+      src.page("hello.html", "Hello", "hi");
+      r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: { ...host.env(), ...r0.env } });
+      assert.strictEqual(r.status, 0, r.all);
+      r = run(store, ["share", "hello"], { env: { ...host.env(), ...r0.env } });
+      assert.strictEqual(r.status, 0, r.all);
+      // The first publish uploads too (it makes the master index), so every start
+      // of the secret command is checked by what it received: the committed name.
+      const got = r0.got() || [];
+      assert.ok(got.length >= 1 && got.every((a) => a === "MY_TOK"), "the secret command received: " + JSON.stringify(got));
     } finally {
       host.stop();
     }

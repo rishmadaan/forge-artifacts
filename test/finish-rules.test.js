@@ -50,7 +50,6 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
   await check("forge recover --set-aside keeps the staged, working and untracked versions and the deletion under a named ref, clears the copy, and a publish works after", () => {
     const store = makeStore();
     const readme = path.join(store, "README.md");
-    git(store, ["show", "HEAD:README.md"]); // A, in HEAD
     fs.writeFileSync(readme, "STAGED B\n");
     git(store, ["add", "README.md"]);
     fs.writeFileSync(readme, "WORKING C\n");
