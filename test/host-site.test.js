@@ -137,6 +137,7 @@ suite(async () => {
     const r = run(store, cf("p4empty", host.baseUrl("p4empty"), ["--replace"]), { env: H });
     assert.strictEqual(r.status, 3, r.all);
     assert.strictEqual(host.log("p4empty", "uploads").length, 0, "nothing landed on p4empty");
+    assert.strictEqual(configOf(store).host.project, "p4empty", "the host is saved all the same");
     j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
     assert.strictEqual(j.baseUrl, host.baseUrl("p4empty"));
     assert.strictEqual(j.linkSite.state, "unknown", JSON.stringify(j.linkSite));
