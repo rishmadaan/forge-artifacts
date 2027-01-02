@@ -257,6 +257,16 @@ function otherSite(live, config, behind) {
     CMD + " host with the right values and --replace fixes the setting; " + CMD + " deploy uploads to it)";
 }
 const MAYBE_BEHIND = "If another machine changed the host, this copy may be behind: run " + CMD + " sync, then check again. ";
+// Has the store kept the same public files and host since a commit, in every
+// commit after it? The same files now are not enough: they can have changed
+// and changed back, with the link site left at a state between (a take-down
+// whose upload failed). rev is from a marker read off the network, so only a
+// full commit id reaches git. No answer from git is a no.
+function unchangedSince(root, rev) {
+  if (!/^[0-9a-f]{40,64}$/.test(rev || "") || !git.contains(root, rev, "HEAD")) return false;
+  const later = git.git(root, ["rev-list", "--full-history", "--max-count=1", rev + "..HEAD", "--", "public", "config.json"]);
+  return later.ok && !later.out;
+}
 function siteState(ws, fresh) {
   const root = ws.root;
   const storeCommit = git.head(root);
@@ -277,11 +287,12 @@ function siteState(ws, fresh) {
     rec = JSON.parse(fs.readFileSync(recordFile(root), "utf8"));
   } catch { /* never read on this machine */ }
   if (!rec) return { state: "unknown", basis: "no live read on this machine", ...none };
+  // Current only when nothing public changed after the commit it showed.
   // Behind only when a live read made against this same store state and site
   // showed an older state of that site; a read made against another state or
   // site, or a record without sites, says nothing now.
   const last = { tree: rec.liveTree, site: rec.liveSite };
-  const state = sameDeploy(last, want) ? "current" : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
+  const state = sameDeploy(last, want) ? (unchangedSince(root, rec.liveCommit) ? "current" : "unknown") : sameDeploy({ tree: rec.storeTreeAtRead, site: rec.storeSiteAtRead }, want) && sameSite(last, want) ? "behind" : "unknown";
   return { state, basis: "last live read on this machine", ...none, readAt: rec.readAt, liveCommit: rec.liveCommit, liveTree: rec.liveTree };
 }
 function siteLine(s) {

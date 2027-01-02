@@ -255,6 +255,80 @@ const lines = (r) => r.out.trim().split("\n");
     assert.strictEqual(latest(), "v3, 3 version(s), kept off the link site: v2");
   });
 
+  // The rule: when forge list or --json calls the link site current, or the
+  // text names a version as kept off without saying it is not confirmed, the
+  // link site does not serve that version. Returns what --json said.
+  function listIsTrue(p, store, what) {
+    const text = run(store, ["list"], { env: H }).out;
+    const j = JSON.parse(run(store, ["list", "--json"], { env: H }).out);
+    const said = /kept off the link site: ([v\d, ]+\d)$/m.exec(text); // no tail after it
+    const named = said ? said[1].split(", ").map((v) => Number(v.slice(1))) : [];
+    const claimed = new Set([...named, ...(j.linkSite.state === "current" || /^link site: current/m.test(text) ? j.documents[0].takenDown : [])]);
+    for (const n of claimed) {
+      assert.deepStrictEqual(holding(site(store), "TEXT-OF-V" + n + "."), [], what + ": forge list vouches for v" + n + " being off the link site, which serves it:\n" + text);
+    }
+    return j.linkSite.state;
+  }
+  await check("forge list never vouches, from an older read, for a version the link site serves: v1, released and then taken down again by an upload that failed", async () => {
+    const routes = {
+      "another machine released v1, and this one's take-down failed": async () => {
+        const { a, b } = twoMachines(() => host.store());
+        const p = await page(a, 2);
+        await forge(a, "share", "proposal"); // a remembers the site without v1
+        await forge(b, "unshare", "proposal");
+        await forge(b, "share", "proposal", "--all-versions");
+        host.mode(a, "fail-before");
+        await fails(3, a, "unshare", "proposal", "--version", "1");
+        return [p, a, b];
+      },
+      "another machine released v1 and failed to take it down; this one only syncs": async () => {
+        const { a, b } = twoMachines(() => host.store());
+        const p = await page(a, 2);
+        await forge(a, "share", "proposal");
+        await forge(b, "unshare", "proposal");
+        await forge(b, "share", "proposal", "--all-versions");
+        host.mode(a, "fail-before");
+        await fails(3, b, "unshare", "proposal", "--version", "1");
+        await forge(a, "sync");
+        return [p, a, b];
+      },
+      "one machine, its release of v1 landed unread, then its take-down failed": async () => {
+        const a = host.store();
+        const p = await page(a, 2);
+        await forge(a, "share", "proposal");
+        host.mode(a, "readback-fail");
+        await fails(3, a, "unshare", "proposal");
+        await fails(3, a, "share", "proposal", "--all-versions");
+        host.mode(a, "fail-before");
+        await fails(3, a, "unshare", "proposal", "--version", "1");
+        return [p, a];
+      },
+    };
+    await each(routes, async (what, go) => {
+      const [p, ...stores] = await go();
+      isPublic(p, 1, what + " (the route leaves v1 served)");
+      for (const store of stores) listIsTrue(p, store, what);
+      host.mode(stores[0], null);
+      await forge(stores[0], "deploy");
+      assert.strictEqual(listIsTrue(p, stores[0], what + ", then forge deploy"), "current", what + ": a new read is remembered");
+      isPrivate(p, 1, what + ", then forge deploy", stores[0]);
+    });
+  });
+
+  await check("a remembered read whose commit is not in this copy's history, or is no commit id, vouches for nothing: v1 is listed as not confirmed", async () => {
+    const p = await page(host.store(), 2);
+    await forge(p.store, "share", "proposal");
+    const file = path.join(p.store, ".git", "forge-linksite.json");
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    const list = () => run(p.store, ["list"], { env: H }).out;
+    assert.match(list(), /kept off the link site: v1$/m, "the read as made");
+    const child = git(p.store, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "not in the history"]);
+    for (const liveCommit of [child, "HEAD", "0".repeat(40)]) {
+      fs.writeFileSync(file, JSON.stringify({ ...rec, liveCommit }) + "\n");
+      assert.match(list(), /kept off the link site: v1 \(not confirmed: see the link site line\)$/m, liveCommit);
+    }
+  });
+
   await check("with the link site not confirmed, no line says a version is private or public: v1 is held back, and may still be public", async () => {
     const routes = {
       "share": [(p) => p, ["share", "proposal"], /^held back: v1, but it may still be public until forge deploy succeeds$/m],
