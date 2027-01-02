@@ -55,11 +55,18 @@ of a date. Open an issue to suggest one, or to say which you need first.
 
 ## Not planned
 
+- **A delete.** `forge unshare` takes a page off your link site, but saved
+  versions stay in your store and its git history. Erasing them would mean
+  rewriting that history, which every machine using the store relies on.
 - **Pages that run server code or call a model.** Forge publishes static pages
   on hosts you own; interactive apps that need a backend are a different tool.
 
 ## Done
 
+- [x] **A front page and answers for newcomers** (0.4.0): the README says what
+  Forge is, who it is for and what a link needs before any install step;
+  `forge` alone prints a short screen; messages say where a file is. See
+  [CHANGELOG.md](CHANGELOG.md).
 - [x] **Windows support** (2026-12-17, 0.2.0): Forge installs and runs in
   plain PowerShell, with no WSL and no perl. See [CHANGELOG.md](CHANGELOG.md).
 - [x] **Store listings** (2026-11-26): Forge's `publish` skill installs as a

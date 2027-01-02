@@ -22,6 +22,24 @@ const RELEASE_TESTS = "\n# The tests run on exactly the commit to be tagged, and
 
 const MUTANTS = [
   {
+    id: "readme-share-prompt-new-project",
+    what: "the README's sharing prompt no longer forbids a project that already serves a site, which Forge's upload would replace",
+    file: "README.md",
+    find: "in a new, empty project: never\none that already serves a site, because the upload replaces it.",
+    replace: "in a project there.",
+    test: "docs.test.js",
+    expect: /a stranger's first screen/,
+  },
+  {
+    id: "setup-free-plans",
+    what: "SETUP says every host's free plan is enough again, though Vercel's is not for business and Netlify's pauses after 20 uploads",
+    file: "SETUP.md",
+    find: "Each has a free plan. Tell them its limits before they choose",
+    replace: "All three have free plans that are enough for this",
+    test: "docs.test.js",
+    expect: /SETUP step 5 says to use a new, empty project/,
+  },
+  {
     id: "bare-command-wall",
     what: "the command alone prints the full text again, a wall to a person who just installed it",
     file: "bin/forge",
@@ -2214,9 +2232,9 @@ const MUTANTS = [
     expect: /the command's name comes from the owner's instructions/,
   },
   {
-    id: "docs-installer-bare-readme",
-    what: "README's plugin-store route runs the installer by its bare path again, which Windows PowerShell hands to Windows and nothing is installed",
-    file: "README.md",
+    id: "docs-installer-bare-reference",
+    what: "the reference's plugin-store route runs the installer by its bare path again, which Windows PowerShell hands to Windows and nothing is installed",
+    file: "docs/reference.md",
     find: "Then install the command alone with `node \"$HOME/forge-artifacts/bin/install\" --no-skill`",
     replace: "Then install the command alone with `~/forge-artifacts/bin/install --no-skill`",
     test: "docs.test.js",
@@ -2674,9 +2692,9 @@ const MUTANTS = [
     expect: /the field check reads the field's text, not its border/,
   },
   {
-    id: "owner-word-in-readme",
-    what: "the README uses one owner's word for the private page list, which the vocabulary scan must catch",
-    file: "README.md",
+    id: "owner-word-in-reference",
+    what: "the reference uses one owner's word for the private page list, which the vocabulary scan must catch",
+    file: "docs/reference.md",
     find: "A plugin store gives your agent the `publish` skill, not the `forge` command.",
     // Built from pieces so this file carries no owner word.
     replace: "A plugin store gives your agent the `publish` skill, not the `forge` command, for your " + "sh" + "elf.",
@@ -2684,9 +2702,9 @@ const MUTANTS = [
     expect: /no message or document uses one owner's vocabulary/,
   },
   {
-    id: "owner-phrase-in-readme",
-    what: "the README uses one owner's phrase for a tracked item, which the vocabulary scan must catch",
-    file: "README.md",
+    id: "owner-phrase-in-reference",
+    what: "the reference uses one owner's phrase for a tracked item, which the vocabulary scan must catch",
+    file: "docs/reference.md",
     find: "A plugin store gives your agent the `publish` skill, not the `forge` command.",
     // Built from pieces so this file carries no owner phrase.
     replace: "A plugin store gives your agent the `publish` skill, not the `forge` command, on a " + "bo" + "ard card.",

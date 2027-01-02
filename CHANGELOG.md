@@ -10,6 +10,15 @@ so under that release. To update a copy cloned with git, run `forge update`
 
 ## [Unreleased]
 
+- **A new README.** It starts with what Forge is, whether it is for you, and what you need before you can send a link, and shows a picture of a saved page. A new "Share a page" part has a prompt your agent can follow to set up sharing. The plugin-store install lines moved to `docs/reference.md`.
+- **Changed: `forge` alone prints a short screen** with the six commands a first day needs. `forge --help` still prints every command and rule; a script or agent that ran bare `forge` to read them should run that instead. `forge -help` and `forge help -help`, which were errors, print the short screen too.
+- **An unknown command gets two lines, not the full text.** `forge delete`, `remove`, `rm` and `unpublish` say that Forge has no delete and name `forge unshare`.
+- **A private link that is a file says so.** `forge publish` and `forge open` add a line under it: `(a file on this computer: it opens here only, and is not a link to send)`.
+- **Messages that send you to SETUP.md give its full path and step.** The one you get when no host is set no longer suggests `--token-name`, which the guide says to leave out.
+- **Changed: `forge unshare <name>` on a store with no host ends well** (exit 0): `report is private: nothing to take down`. It used to refuse. With `--version N` it still refuses.
+- **An upload says what goes up:** `uploading the link site (5 files) to Cloudflare Pages project site; private pages are never uploaded ...`, where it said `deploying 5 files`, even after you saved a private page.
+- **The installer ends with the next step**, under the name it installed (`forge` or `forgee`).
+- **Corrected in SETUP: what each host's free plan allows.** It said all three were enough. Vercel's is for personal or non-commercial use only, and Netlify's covers at most 20 uploads a month.
 - The publish skill says that only a pasted **public** link counts as the
   owner's yes to update a shared page; a private link only names the page.
 - **Changed: sharing puts up the newest version only.** `forge share <name>` used to make every earlier version of the page public too. Now it holds them back and names them: `kept private: v1 (only the newest version is shared)`. A kept version is not deleted: it stays in your store at `private/d/<slug>/vN/`. While the page is shared, its history page lists only the public versions. To share the earlier ones as well, add `--all-versions` while the page is private. The same rule applies when you share a page again after `forge unshare`: versions that were public before stay private this time. A version you took down by name (`forge unshare <name> --version N`) is never shared again, not even with `--all-versions`.

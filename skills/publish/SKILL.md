@@ -71,7 +71,9 @@ publish elsewhere meanwhile.
    names the page, so ask.
 2. **Hand over the private link.** A new page is private. Give the owner the
    `private:` line `forge` prints (see exit 3 below for when it is not on this
-   machine's copy yet). Republishing unchanged content is a no-op.
+   machine's copy yet). When the line under it says it is a file on this
+   computer, tell the owner so: it opens there only and cannot be sent to
+   anyone. Republishing unchanged content is a no-op.
 3. **Share only when the owner says so** ("share it", "send it to X"). Sharing
    puts the page on the public link site; it is the one outward step. Sharing
    a folder publishes every file in it, so an old draft left in the folder

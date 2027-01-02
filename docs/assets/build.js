@@ -39,7 +39,7 @@ function stack(t) {
 }
 
 function hero(t) {
-  const pills = ["Private until you share", "Every version frozen", "Your files, your host"];
+  const pills = ["Private until you share", "Every version kept", "Your hosting account"];
   let px = 48;
   const pill = pills.map((p) => {
     const w = p.length * 8.4 + 28;
@@ -51,11 +51,11 @@ function hero(t) {
   return svg(960, 280, [
     `<rect x="0.5" y="0.5" width="959" height="279" rx="18" fill="${t.soft}" stroke="${t.line}"/>`,
     text(48, 108, "Forge", { size: 72, weight: 800, fill: t.ink, spacing: "-1.5" }),
-    text(50, 152, "Your agents' pages, on a link site you own.", { size: 26, weight: 600, fill: t.ink }),
-    text(50, 186, "One command publishes an HTML page privately. One more shares it.", { size: 17, fill: t.muted }),
+    text(50, 152, "Save the pages your AI makes.", { size: 26, weight: 600, fill: t.ink }),
+    text(50, 186, "They stay private on your computer. Share the ones you choose, with a link.", { size: 17, fill: t.muted }),
     pill,
     stack(t),
-  ].join("\n"), "Forge: your agents' pages, on a link site you own. Private until you share, every version frozen, your files on your host.");
+  ].join("\n"), "Forge: save the pages your AI makes, privately, and share the ones you choose on a small site in your own hosting account.");
 }
 
 function card(x, y, w, h, t, title, sub, icon) {

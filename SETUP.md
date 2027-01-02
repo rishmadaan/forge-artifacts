@@ -245,8 +245,21 @@ message gives the commit line for `config.json`).
 Only when they want to share pages: a shared page goes on a public link site,
 a static site on a host account the person owns. Ask which host they use or
 prefer; Cloudflare Pages is the one tested for real, Vercel and Netlify are
-supported but so far tested only against a stand-in host. All three have free
-plans that are enough for this.
+supported but so far tested only against a stand-in host.
+
+Each has a free plan. Tell them its limits before they choose (read on the
+hosts' own sites on 2 January 2027; they change, so check again, and read the
+host's terms first if the pages are for a business):
+
+- **Cloudflare Pages:** up to 20,000 files on the site.
+- **Vercel:** its terms allow the free (Hobby) plan for "personal or
+  non-commercial use" only. Pages for work need a paid plan, or another host.
+- **Netlify:** 300 credits a month, and each upload takes 15, so at most 20
+  uploads a month. Visits use credits too. When they run out, Netlify pauses
+  every site on the account until the next month.
+
+`forge host` makes one upload, and so does each later change to what is
+shared: a share, a take-down, a new version of a shared page.
 
 **Create a new, empty project used only for Forge. Never use a project that
 already serves a site: Forge's upload replaces what it serves.** This holds for
