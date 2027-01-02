@@ -98,9 +98,10 @@ publish elsewhere meanwhile.
    `forge unshare <name> --version N` (one old version). Pass on the
    `old link:` and `saved copies:` lines; never say a page is gone everywhere.
    When the old link `STILL ANSWERS`, tell the owner it may still be read, and
-   offer to look again later with the command it prints. When it `could not be
+   offer to look again later with the command it prints (not if the page was
+   shared again since: it would take it down). When it `could not be
    checked`, say so. An older Forge prints neither line (it says `now returns
-   not found` or `is confirmed not to serve it` without looking): on Cloudflare,
+   not found` or `is confirmed not to serve it` without opening the link): on Cloudflare,
    tell the owner the old link can still show a saved copy for up to a week. If it ends `NOT
    FINISHED`, treat the page as possibly still public and follow the message. If
    it says another machine shared the page again, ask the owner before repeating

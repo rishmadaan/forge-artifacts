@@ -10,6 +10,10 @@ so under that release. To update a copy cloned with git, run `forge update`
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-02
+
+Six faults fixed, several of them about what ends up public, and a take-down that says only what Forge saw. **Update every machine that uses the same store together:** after some take-downs, an older Forge refuses to write to the store until it is updated. Nothing is lost or made public. While the version starts with 0, a minor release may change behaviour; the changes that can affect you are marked **Changed**.
+
 - **Changed: a take-down says what Forge saw, not more.** It used to end with `<link> now returns not found`, though Forge had not opened the link, and on Cloudflare a saved copy can stay open there for up to a week. Now it says `it is off the link site`, then opens the old link once and prints an `old link:` line: `returns not found, checked from this computer`, `STILL ANSWERS`, or `could not be checked`. On Cloudflare a `saved copies:` line follows. `... is confirmed not to serve it` is now `it is off the link site`. Exit codes are as before. A script that looks for the old words needs the new ones.
 - **Fixed: a big store no longer ends every save with "NOT FINISHED".** Once the store's page list (`manifest.json`) passed 1 MB, every publish, share, rename and take-down said so, and printed that list, even though the change was saved.
 - **Fixed: another page no longer blocks a take-down.** `forge unshare <name>` was refused, and the page stayed public, when another shared page linked to it, had the same title or held the same sub-page, even only in an old version. Now the page is taken down, and Forge names each page that still links to it or holds the same sub-page, or has its title in an old version, and says how to take it down too. A page that holds such a link or sub-page cannot be updated until it is out. Two things still refuse: a link to the page in another shared page's own title, or in the store's index tag in `config.json` (take it out first). A link in the store's footer refuses later shares and updates until it is out. Update every machine that uses the same store: after such a take-down an older Forge refuses each change that would leave those files public, which is most of them, until it is updated. Nothing is lost.
@@ -98,7 +102,8 @@ The first public release.
 - Every page gets a dark-mode switch (unless it is dark-only) and Markdown copy and download buttons; your source file is not changed.
 - `bin/install` links the command and the `publish` skill for agents, as `forgee` where another program already owns the name `forge`.
 
-[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.2.0

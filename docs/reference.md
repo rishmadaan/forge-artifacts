@@ -768,7 +768,8 @@ error, retry once.
   marker shows an upload without the page. Then Forge opens the old link once:
   `old link: ... returns not found, checked from this computer`, or `STILL
   ANSWERS` (something is still served there: on Cloudflare usually a saved copy,
-  so run the same command again later to look again), or `could not be checked`
+  so run the same command again later to look again, unless you have shared the
+  page again by then), or `could not be checked`
   (no answer, an error, or a redirect). It speaks for the place you are in, not
   for every reader, so on Cloudflare a `saved copies:` line follows.
 - **Every upload also has an address of its own** on Cloudflare Pages

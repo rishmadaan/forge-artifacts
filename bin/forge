@@ -799,9 +799,9 @@ function oldLinkLines(config, link, again) {
   const cf = config.host.kind === "cloudflare-pages";
   return [
     "old link: " + link + (seen === "gone" ? " returns not found, checked from this computer"
-      : seen === "open" ? " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link" + (cf ? " (usually a saved copy)" : "") + ". To look again later, run: " + again
+      : seen === "open" ? " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link" + (cf ? " (usually a saved copy)" : "") + ". To look again later, unless you have shared it again by then, run: " + again
         : " could not be checked from this computer"),
-    ...(cf ? ["saved copies: where the page was opened, Cloudflare can show a copy at its old links for up to a week after it came down; earlier uploads that held the page still hold it, at addresses of their own (" + path.join(ENGINE, "docs", "reference.md") + ", \"Taking something down\")"] : []),
+    ...(cf ? ["saved copies: where the page was opened, Cloudflare can show a copy at its old links for up to a week after it came down; earlier uploads that held the page still hold it until you delete them, at addresses of their own (" + path.join(ENGINE, "docs", "reference.md") + ", \"Taking something down\")"] : []),
   ];
 }
 

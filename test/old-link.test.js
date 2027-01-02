@@ -52,7 +52,7 @@ suite(async () => {
     const again = good(store, "unshare", "plan");
     has(again, "plan was already private; it is off the link site");
     for (const r of [first, again]) {
-      has(r, "old link: " + link + " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link (usually a saved copy). To look again later, run: forge unshare plan");
+      has(r, "old link: " + link + " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link (usually a saved copy). To look again later, unless you have shared it again by then, run: forge unshare plan");
       assert.ok(!/not found/.test(r.out) && COPIES.test(r.out), r.out);
     }
   });
