@@ -22,7 +22,8 @@
 //   4   not known whether the change was saved: the push got no answer and
 //       the store's remote could not be read afterwards. When online, run
 //       forge sync, then forge list: if the change is there, run forge deploy
-//       to finish; if it is not, run the same command again.
+//       to finish; if it is not, run the same command again. For unshare:
+//       run forge sync, then the same command again (a repeat is safe).
 //   75  another forge command held the store lock too long; nothing was changed
 //
 // The phase line is the push: before it, a failure is exit 1, nothing
@@ -76,6 +77,11 @@ const WIN = process.platform === "win32";
 const REVOKE = "If what you typed as --token-name was the token itself, it is now in your shell history (and in any chat or log it was typed into): revoke it and create a new one.";
 
 const EXIT4 = "When online, run " + CMD + " sync, then " + CMD + " list: if the change is there, run " + CMD + " deploy to finish; if it is not, run the same command again.";
+// A take-down has its own: turning a version share held back into one taken
+// down by name changes nothing forge list shows, so "is the change there?" has
+// no answer, and a repeat changes nothing when it was saved.
+const EXIT4_UNSHARE = "When online, run " + CMD + " sync, then run the same command again: a take-down is safe to repeat, and " + CMD + " list does not always show whether this one was saved.";
+const exit4Step = (message) => (message.startsWith("unshare: ") ? EXIT4_UNSHARE : EXIT4);
 
 const USAGE = `usage: ${CMD} <command> [args]
 
@@ -111,6 +117,7 @@ FORGE_DEPLOY=0 makes deploys a dry run.
 Exit codes of the commands that write the store: 0 finished; 1 refused, nothing changed; 3 saved,
 but the link site not confirmed or a later step failed (results still printed; do the step stderr
 names after finish with:); 4 not known whether the change was saved. ${EXIT4}
+After an unshare that ended 4, run ${CMD} sync, then the same command again instead: a take-down is safe to repeat.
 75 the store was busy, nothing changed.
 update has its own exit codes (docs/reference.md): its exit 1 can come after this copy of Forge moved.`;
 
@@ -595,7 +602,7 @@ function report(t, o, r) {
       "NOT KNOWN whether the change was saved: " + t.message,
       "  the push got no answer, and the store's remote could not be read afterwards:",
       indent(indent(t.why || "")),
-      EXIT4,
+      exit4Step(t.message),
     ].join("\n"), NOT_KNOWN);
   }
   const priv = r && r.priv !== undefined ? r.priv : t.priv;
@@ -1615,7 +1622,7 @@ try {
       ].join("\n"));
       process.exit(NOT_FINISHED);
     }
-    console.error("NOT KNOWN whether the change was saved: " + afterPush.message + "\n  " + e.message + "\n" + EXIT4);
+    console.error("NOT KNOWN whether the change was saved: " + afterPush.message + "\n  " + e.message + "\n" + exit4Step(afterPush.message));
     process.exit(NOT_KNOWN);
   }
   console.error(e.message);

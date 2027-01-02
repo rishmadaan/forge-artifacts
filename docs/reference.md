@@ -315,7 +315,7 @@ changes Forge itself and has its own codes, in its row of the command table.
 | 0 | Finished: saved, and the link site confirmed to show it (for a command that changed nothing public: the link site read and level). On a store with no host, exit 0 reads no link site: there is none, so saved is all it says. The result lines are on stdout. |
 | 1 | Refused or failed before anything was saved, and nothing was changed (a refusal about the store, a bad argument, a change that fails the check, an unreachable remote, a push the remote refused, read back from the remote as not taken). Never once the remote has the change, or may have it: then a failure is 3 or 4. For `forge check`: problems found. For `forge recover`: hand edits or a half-updated copy are present (listed, untouched). |
 | 3 | NOT FINISHED: the change is saved (and pushed when the store has a remote), but the link site is not confirmed to show it, or a step after saving failed. The result lines are still on stdout (`private:` always, `public:` only once confirmed). stderr names the step that finishes it after `finish with:` (usually `forge deploy`; the next write command also finishes a pending deploy). Also exit 3: a take-down after which another machine shared the page again (`<name> is public: another machine has since shared it; if the owner still wants it down, run: forge unshare <name>`): tell the owner first. |
-| 4 | NOT KNOWN whether the change was saved: the push got no answer and the store's remote could not be read afterwards. When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again. From `forge recover`: whether an interrupted change was saved is not known yet; run it again when online. |
+| 4 | NOT KNOWN whether the change was saved: the push got no answer and the store's remote could not be read afterwards. When online, run forge sync, then forge list: if the change is there, run forge deploy to finish; if it is not, run the same command again. After a `forge unshare`, run forge sync, then the same command again instead: a take-down is safe to repeat, and forge list does not always show whether this one was saved. From `forge recover`: whether an interrupted change was saved is not known yet; run it again when online. |
 | 75 | Another forge command held the store lock too long; nothing was changed; run the same command again. From `forge sync`: the store was busy; its pages can still be read, possibly slightly behind. |
 
 ## Safety rules every writing command follows
@@ -619,7 +619,8 @@ error, retry once.
   has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; 4 not known
   whether the change was saved. When online, run forge sync, then forge list: if
   the change is there, run forge deploy to finish; if it is not, run the same
-  command again. 75 the store was busy, nothing changed.
+  command again. After a `forge unshare`, run forge sync, then the same command
+  again instead: a take-down is safe to repeat. 75 the store was busy, nothing changed.
 - On exit 0 and exit 3 the results are on stdout: read the `private:` line
   there (it is always printed once the change is saved). A `public:` line
   means the link site was confirmed to show the page, whatever the exit

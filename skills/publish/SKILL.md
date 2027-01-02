@@ -153,7 +153,10 @@ reads before sending.
     has since shared it` was undone by another machine: tell the owner, and run the printed `forge unshare` only if the owner still wants it down; never report it taken down.
   - 4 not known whether the change was saved. When online, run forge sync,
     then forge list: if the change is there, run forge deploy to finish; if it
-    is not, run the same command again. Do not tell the owner it is done
+    is not, run the same command again. After a `forge unshare`, run forge
+    sync, then the same command again instead: a take-down is safe to repeat,
+    and forge list does not always show whether this one was saved.
+    Do not tell the owner it is done
     before that last step exits 0.
   - 75 busy, nothing changed: run it again. From `forge sync`: the store was
     busy; its pages can still be read, possibly slightly behind.
