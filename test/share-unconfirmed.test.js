@@ -7,10 +7,10 @@
 // Split by time, one file per rule: run.js stops a file at 300 seconds, and
 // Windows takes several times longer than Linux.
 const assert = require("node:assert");
-const { check, done, runAsync, start, twoMachines } = require("./helpers.js");
+const { check, suite, runAsync, twoMachines, pausedAt } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, isPrivate } = sharedPages(host);
 
@@ -43,8 +43,7 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
     const { a, b } = twoMachines(() => host.store());
     const p = await page(a, 2);
     await forge(a, "unshare", "proposal", "--version", "1");
-    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
-    await s.waitFor(/forge-test: paused at pushed/);
+    const s = await pausedAt("pushed", a, ["share", "proposal"], { env: H });
     ok(await runAsync(b, ["unshare", "proposal"], { env: { ...H, FORGE_DEPLOY: "0" } }));
     host.mode(a, "readback-fail");
     let r = await s.finish();
@@ -62,8 +61,4 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

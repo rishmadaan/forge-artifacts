@@ -12,7 +12,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, makeStore, makeSrc, manifest, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, makeStore, makeSrc, manifest, twoMachines, pausedAt } = require("./helpers.js");
 
 // Each page by slug: [its name, visibility, version numbers].
 const pages = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [d.slug, [n, d.visibility, d.versions.map((v) => v.n)]]));
@@ -40,7 +40,7 @@ function takeTheName(b, src, shared) {
   return manifest(b).deliverables.plan.slug;
 }
 
-(async () => {
+suite(async () => {
   const retries = [
     ["share", false, false, ["share", "plan"]],
     ["publish --live --name", true, true, ["publish", "plan.html", "--name", "plan", "--live"]],
@@ -51,8 +51,7 @@ function takeTheName(b, src, shared) {
     await check("retry: " + what + " refuses when another machine gave the name to a different page meanwhile; neither page changes", async () => {
       const { a, b, src, X } = setup(sharedA);
       if (what.startsWith("publish")) src.page("plan.html", "Plan", "plan two, meant for the page X");
-      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit" } });
-      await p.waitFor(/forge-test: paused at after-commit/);
+      const p = await pausedAt("after-commit", a, args, { cwd: src.dir });
       const Y = takeTheName(b, src, sharedB);
       const expected = pages(b);
       const r = await p.finish();
@@ -79,8 +78,7 @@ function takeTheName(b, src, shared) {
     await check("result: " + what + " reports the page it changed (by slug) under its new name, never the page that took its old name", async () => {
       const { a, b, src, X } = setup(sharedA);
       if (what === "publish") src.page("plan.html", "Plan", "plan two");
-      const p = start(a, args, { cwd: src.dir, env: { FORGE_TEST_PAUSE: "fast-forward" } });
-      await p.waitFor(/forge-test: paused at fast-forward/);
+      const p = await pausedAt("fast-forward", a, args, { cwd: src.dir });
       const Y = takeTheName(b, src, what === "unshare");
       const r = await p.finish();
       assert.strictEqual(r.status, 0, r.all);
@@ -94,9 +92,4 @@ function takeTheName(b, src, shared) {
       assert.deepStrictEqual(now[Y], ["plan", what === "unshare" ? "shared" : "private", [1]], "Y untouched");
     });
   }
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

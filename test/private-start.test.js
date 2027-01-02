@@ -11,26 +11,16 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, tmp, makeSrc, manifest, treeState, ENGINE } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, manifest, ENGINE, identity, allText, fresh, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), tree: treeState(store) });
-// Every file a store holds, as one string, to search for outside requests.
-const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileSync(path.join(store, f), "utf8")).join("\n");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   await check("a fresh store publishes private pages at once: no host, nothing to fill in, no link site read", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    const src = makeSrc("hello");
     // FORGE_DEPLOY=1: were anything uploaded or read, it would have to go somewhere.
     const live = { FORGE_DEPLOY: "1", PATH: "/nonexistent:" + process.env.PATH };
     let r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: live });
@@ -59,9 +49,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("share, unshare and deploy refuse with no host, naming forge host and SETUP.md; nothing changes", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "hello");
     const before = identity(store);
     for (const a of [["share", "hello"], ["unshare", "hello"], ["deploy"]]) {
       const r = run(store, a);
@@ -75,9 +63,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("forge host writes the host and public address in one commit, deploys and reads the site back; then share goes live", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "hello");
     const project = "pfresh";
     const H = host.env();
     const r = run(store, ["host", "cloudflare-pages", "--project", project, "--account", "acct", "--url", host.baseUrl(project), "--token-name", "FORGE_FAKE_HOST_TOKEN"], { env: H });
@@ -139,9 +125,7 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
 
   await check("the default look is neutral with no outside request; brand.accent and brand.fontStylesheet give a store its own", () => {
     const store = fresh();
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(store, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    const { src } = publishPage(store, "hello");
     let text = allText(store);
     assert.ok(!/fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/i.test(text), "no outside font request");
     // #603200 is the dark-mode override, which renders gold whatever the accent.
@@ -170,8 +154,4 @@ const allText = (store) => Object.keys(treeState(store)).map((f) => fs.readFileS
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

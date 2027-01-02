@@ -9,10 +9,10 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, treeState, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, treeState, twoMachines, pausedAt } = require("./helpers.js");
 const { startFakeHost, sharedPages } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const { H, ok, forge, fails, each, page, site, isPrivate, isPublic, doc, marks, lines } = sharedPages(host);
 
@@ -67,8 +67,7 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   await check("a share made again after another machine's change decides again on the new state: v2, newest when it started, stays private", async () => {
     const { a, b } = twoMachines(() => host.store());
     const p = await page(a, 2);
-    const s = start(a, ["share", "proposal"], { env: { ...H, FORGE_TEST_PAUSE: "after-commit" } });
-    await s.waitFor(/forge-test: paused at after-commit/);
+    const s = await pausedAt("after-commit", a, ["share", "proposal"], { env: H });
     await forge(b, "sync");
     p.src.page("proposal.html", "Proposal", "TEXT-OF-V3.");
     ok(run(b, ["publish", "proposal.html"], { cwd: p.src.dir, env: H }), "b publishes v3");
@@ -120,8 +119,4 @@ const { startFakeHost, sharedPages } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

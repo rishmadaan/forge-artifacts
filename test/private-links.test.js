@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { check, done, run, tmp, makeStore, makeSrc, manifest, CONFIG } = require("./helpers.js");
+const { check, suite, run, tmp, makeStore, makeSrc, manifest, CONFIG } = require("./helpers.js");
 
 const NO_PRIVATE_BASE_URL = { ...CONFIG };
 delete NO_PRIVATE_BASE_URL.privateBaseUrl;
@@ -31,7 +31,7 @@ const NOT_WSL = { WSL_DISTRO_NAME: "", FORGE_TEST_PROC: tmp("noproc") };
 const fileUrl = (store, tree, slug) => pathToFileURL(path.join(store, tree, "d", slug, "index.html")).href;
 const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
 
-(async () => {
+suite(async () => {
   await check("no privateBaseUrl: the store loads, and every private: line is the page's file URL in its own tree", () => {
     const store = makeStore(NO_PRIVATE_BASE_URL);
     const src = makeSrc();
@@ -152,9 +152,4 @@ const privLine = (r) => (r.out.match(/^private: (.*)$/m) || [])[1];
     assert.strictEqual(r.status, 0, r.all);
     assert.strictEqual(lines("opened").pop(), "url.dll,FileProtocolHandler|" + CONFIG.privateBaseUrl + "/d/" + manifest(addressed).deliverables.plan.slug + "/");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

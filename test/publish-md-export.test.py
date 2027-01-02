@@ -4,36 +4,15 @@
 # Runnable: python3 test/publish-md-export.test.py
 # Needs Python Playwright with Chromium. Serves pages from a temp dir on a
 # port the OS picks (port 0), inside this process: nothing else to kill.
-import functools
-import http.server
-import json
-import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
-import threading
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-STAMP_JS = """
-const pages = require(process.argv[1] + "/lib/pages.js");
-const meta = JSON.parse(process.argv[2]);
-let src = ""; process.stdin.on("data", (c) => (src += c)).on("end", () => {
-  process.stdout.write(pages.injectMarkdownExport(pages.injectDarkToggle(src), meta));
-});
-"""
-
-
-def stamp(html, meta):
-    """The page exactly as publish writes it: dark toggle, then the export block."""
-    r = subprocess.run(["node", "-e", STAMP_JS, str(ROOT), json.dumps(meta)],
-                       input=html, capture_output=True, text=True, check=True)
-    return r.stdout
-
+sys.dont_write_bytecode = True  # no __pycache__ in the checkout, which docs.test.js reads as text
+from browser import own_environment, serve, stamp
 
 FIXTURE = """<!doctype html><html><head><meta charset="utf-8"><title>Fixture | Export</title></head><body>
 <header><p>Banner outside main, kept.</p></header>
@@ -144,20 +123,6 @@ def download(page):
     return d.suggested_filename, pathlib.Path(d.path()).read_text(encoding="utf-8")
 
 
-def own_environment(tmp):
-    """Run with a HOME, caches and temp folder this test owns, like the Node
-    tests: the browser's profile and caches land in tmp, never in the real
-    home folder. Only the installed browser binaries are read from where
-    Playwright put them, located before HOME changes."""
-    real_home = pathlib.Path.home()
-    default = real_home / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright")
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(default)
-    for name, sub in (("HOME", "home"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"), ("TMPDIR", "tmp")):
-        (tmp / sub).mkdir()
-        os.environ[name] = str(tmp / sub)
-    tempfile.tempdir = None  # re-read TMPDIR
-
-
 def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="forge-test-md-export-"))
     try:
@@ -170,14 +135,7 @@ def main():
 def run(tmp):
     (tmp / "fixture.html").write_text(stamp(FIXTURE, FIXTURE_META), encoding="utf-8")
 
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-    handler = functools.partial(Quiet, directory=str(tmp))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = "http://127.0.0.1:%d" % server.server_address[1]
+    server, base = serve(tmp)
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()

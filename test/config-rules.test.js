@@ -13,21 +13,14 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, tmp, makeSrc, manifest, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, manifest, twoMachines, fresh, pausedAt, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-// A private-only store made by the real forge init.
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
 const at = (repo, rev, file) => JSON.parse(git(repo, ["show", rev + ":" + file]));
 const remoteConfig = (bare) => at(bare, "main", "config.json");
 const DRY = { T: "a-token-value" };
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
   const setMode = (project, m) => {
@@ -38,10 +31,8 @@ const DRY = { T: "a-token-value" };
 
   await check("another machine set a host and shared the page while this publish ran: the result comes from the commit it reports, with no public line until that site is read back", async () => {
     const { a, b, bare } = twoMachines(fresh);
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
-    await A.waitFor(/paused at fast-forward/);
+    const src = makeSrc("hello");
+    const A = await pausedAt("fast-forward", a, ["publish", "hello.html"], { cwd: src.dir, env: H });
     setMode("prace", "fail-before"); // the other machine's uploads fail: its site never shows the page
     const hb = run(b, cf("prace"), { env: H });
     assert.strictEqual(hb.status, 3, hb.all);
@@ -56,10 +47,8 @@ const DRY = { T: "a-token-value" };
 
   await check("another machine set a host and shared the page while this publish ran, and its site shows it: the public line is built from the config of the commit reported", async () => {
     const { a, b } = twoMachines(fresh);
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    const A = start(a, ["publish", "hello.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
-    await A.waitFor(/paused at fast-forward/);
+    const src = makeSrc("hello");
+    const A = await pausedAt("fast-forward", a, ["publish", "hello.html"], { cwd: src.dir, env: H });
     const hb = run(b, cf("pboth"), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
     const sb = run(b, ["share", "hello"], { env: H });
@@ -83,8 +72,7 @@ const DRY = { T: "a-token-value" };
 
   await check("a stale copy cannot replace the host another machine set between two attempts of the same write", async () => {
     const { a, b, bare } = twoMachines(fresh);
-    const A = start(a, ["host", "vercel", "--project", "va", "--account", "team", "--url", "https://va.example", "--token-name", "T"], { env: { ...DRY, FORGE_TEST_PAUSE: "before" } });
-    await A.waitFor(/paused at before/);
+    const A = await pausedAt("before", a, ["host", "vercel", "--project", "va", "--account", "team", "--url", "https://va.example", "--token-name", "T"], { env: DRY });
     const nb = run(b, ["host", "netlify", "--project", "nb", "--url", "https://nb.example", "--token-name", "T"], { env: DRY });
     assert.strictEqual(nb.status, 0, nb.all);
     const r = await A.finish();
@@ -95,9 +83,7 @@ const DRY = { T: "a-token-value" };
 
   await check("a stale copy shares and deploys on the host another machine set, not refused as having no host", () => {
     const { a, b } = twoMachines(fresh);
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    assert.strictEqual(run(a, ["publish", "hello.html"], { cwd: src.dir }).status, 0);
+    publishPage(a, "hello");
     const hb = run(b, cf("pstale"), { env: H });
     assert.strictEqual(hb.status, 0, hb.all);
     const s = run(a, ["share", "hello"], { env: H });
@@ -119,8 +105,4 @@ const DRY = { T: "a-token-value" };
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

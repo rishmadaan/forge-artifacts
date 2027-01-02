@@ -6,10 +6,10 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, runAsync, git, makeStore, makeSrc, treeState, tmp, twoMachines } = require("./helpers.js");
+const { check, suite, run, runAsync, git, makeStore, makeSrc, treeState, tmp, twoMachines, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   // A place where every command below would do something: a private and a
@@ -121,9 +121,7 @@ const { startFakeHost } = require("./fakehost.js");
 
   await check("a dash inside a note is fine, and the note is kept as typed", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "plan");
     for (const note of ["sent - final", "to-do \u2013 done"]) {
       const r = run(store, ["share", "plan", note, "v-2"]);
       assert.strictEqual(r.status, 0, r.all);
@@ -132,8 +130,4 @@ const { startFakeHost } = require("./fakehost.js");
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

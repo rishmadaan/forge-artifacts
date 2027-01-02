@@ -10,7 +10,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, env, makeSrc, FORGE, CONFIG } = require("./helpers.js");
+const { check, suite, run, git, tmp, env, makeSrc, FORGE, CONFIG, fresh, twoMachines, makeStore, editConfig } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("it runs printed commands with sh");
 
 const STOP = "Do not edit the store or run git in it; tell the owner and quote this message.";
@@ -29,16 +29,7 @@ const lineOf = (text, re) => {
 };
 // A store at a path with a space, configured, with a bare remote.
 function spacedStore() {
-  const store = path.join(tmp("spaced"), "My Pages");
-  let r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
-  git(store, ["commit", "-qam", "configure"]);
-  const bare = path.join(tmp("remote"), "store.git");
-  git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-  git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-  git(store, ["remote", "add", "origin", bare]);
-  git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+  const { a: store, bare } = twoMachines(() => makeStore(CONFIG, path.join(tmp("spaced"), "My Pages")));
   return { store, bare };
 }
 const brandOn = (bare) => JSON.parse(git(bare, ["show", "main:config.json"])).brand.name;
@@ -48,15 +39,13 @@ const recBin = tmp("recbin");
 fs.writeFileSync(path.join(recBin, "rec.js"), "console.log(JSON.stringify(process.argv.slice(2)));\n");
 fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execPath + "' '" + path.join(recBin, "rec.js") + "' \"$@\"\n", { mode: 0o755 });
 
-(async () => {
+suite(async () => {
   await check("a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html) runs as printed in bash, and forge receives that path exactly", () => {
-    const store = path.join(tmp("hostile"), "store");
-    let r = run(store, ["init", store]);
-    assert.strictEqual(r.status, 0, r.all);
+    const store = fresh();
     const src = makeSrc();
     const typed = "O'Brien & Notes\\Plan.html";
     src.page(typed, "Plan", "p");
-    r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
+    const r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     const line = lineOf(r.err, /^\s+forge publish .* --name 'bad-name'$/);
     const x = spawnSync("bash", ["-c", line], { cwd: src.dir, encoding: "utf8", env: { ...process.env, PATH: recBin + path.delimiter + process.env.PATH } });
@@ -66,11 +55,8 @@ fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execP
 
   await check("config.json alone changed by hand: the refusal leads with the commit-and-push line, says no 'do not run git', and the line works as printed at a path with a space", () => {
     const { store, bare } = spacedStore();
-    const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
-    c.brand.name = "Own look";
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(c, null, 2) + "\n");
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    editConfig(store, (c) => { c.brand.name = "Own look"; });
+    const src = makeSrc("hello");
     const r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(!r.err.includes(STOP), "says not to run git, then gives a git command:\n" + r.err);
@@ -84,9 +70,7 @@ fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execP
 
   await check("config.json and another file changed: 'do not run git' stays, and the config.json line follows it as the one exception", () => {
     const { store } = spacedStore();
-    const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
-    c.brand.name = "Own look";
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(c, null, 2) + "\n");
+    editConfig(store, (c) => { c.brand.name = "Own look"; });
     fs.writeFileSync(path.join(store, "stray.txt"), "x");
     const r = run(store, ["regenerate"]);
     assert.strictEqual(r.status, 1, r.all);
@@ -96,9 +80,7 @@ fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execP
 
   await check("commits the remote lacks: the printed push line works as printed at a path with a space", () => {
     const { store, bare } = spacedStore();
-    const c = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
-    c.brand.name = "Pushed look";
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(c, null, 2) + "\n");
+    editConfig(store, (c) => { c.brand.name = "Pushed look"; });
     git(store, ["commit", "-qam", "look"]);
     const r = run(store, ["sync"]);
     assert.strictEqual(r.status, 1, r.all);
@@ -134,9 +116,4 @@ fs.writeFileSync(path.join(recBin, "forge"), "#!/bin/sh\nexec '" + process.execP
     assert.strictEqual(s.status, 0, line + "\n" + s.all);
     assert.ok(fs.existsSync(path.join(third, "manifest.json")), "the printed init line made the store at " + third);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

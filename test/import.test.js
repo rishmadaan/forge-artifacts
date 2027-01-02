@@ -4,7 +4,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, check, done, tmp, run, git, makeStore, makeSrc, manifest, treeState } = require("./helpers.js");
+const { HOME, check, suite, tmp, run, git, makeStore, makeSrc, manifest, treeState } = require("./helpers.js");
 
 // An old-shaped publisher state: two documents, one with a recorded share and
 // a version taken down the old way (removed), plus the master index.
@@ -40,7 +40,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
   return { dir, site, man };
 }
 
-(async () => {
+suite(async () => {
   await check("import copies the site byte for byte, makes every document shared, writes sources with ~", () => {
     const store = makeStore();
     const old = oldPublisher();
@@ -102,8 +102,7 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
 
   await check("import refuses a store that already has documents, and changes nothing", () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("x.html", "X", "x");
+    const src = makeSrc("x");
     run(store, ["publish", "x.html"], { cwd: src.dir });
     const before = treeState(store);
     const old = oldPublisher();
@@ -122,9 +121,4 @@ function oldPublisher(baseUrl = "https://pub.example.org") {
     assert.match(r.err, /old manifest's baseUrl is https:\/\/old\.example\.org but config\.json says https:\/\/pub\.example\.org/);
     assert.deepStrictEqual(treeState(store), before);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -6,7 +6,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, tmp, makeSrc } = require("./helpers.js");
+const { check, suite, run, tmp, makeSrc } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("its stand-in secret commands are shell scripts; windows.test.js checks the secret command on Windows");
 const { startFakeHost } = require("./fakehost.js");
 
@@ -28,14 +28,13 @@ function setup(host) {
     fs.writeFileSync(path.join(cfg, "forge", "settings.json"), JSON.stringify(obj));
   };
   const store = host.store();
-  const src = makeSrc();
-  src.page("plan.html", "Plan", "p");
+  const src = makeSrc("plan");
   const env = (extra = {}) => ({ ...host.env(), FORGE_FAKE_HOST_TOKEN: "", FORGE_FNOX: "" /* the earlier engine's vault override, left empty so a run against it calls the vault on PATH */, XDG_CONFIG_HOME: cfg, PATH: bin + path.delimiter + host.env().PATH, ...extra });
   assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: env({ FORGE_FAKE_HOST_TOKEN: "x" }) }).status, 0);
   return { store, env, prog, setting, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : []) };
 }
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
 
   await check("the environment comes first: the secret command is not run", () => {
@@ -93,8 +92,4 @@ function setup(host) {
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

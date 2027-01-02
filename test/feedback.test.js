@@ -25,7 +25,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN } = require("./helpers.js");
+const { check, suite, run, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN } = require("./helpers.js");
 
 const TOKEN = "fbk_Tk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0Ga";
 const SECRET = "fbk_Sx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe";
@@ -174,7 +174,7 @@ function settingFile(text) {
   return cfg;
 }
 
-(async () => {
+suite(async () => {
   await check("the grammar every line is held to is closed: no character class, ., \\w or \\S, only words, \\d and the commit's one [0-9a-f]{12}", () => {
     const all = [...Object.entries(GRAMMAR), ["NOT KNOWN", NOT_KNOWN]];
     for (const [k, re] of all) assert.deepStrictEqual(openParts(re.source), [], "the " + k + " line's grammar has an open part: " + re.source);
@@ -392,9 +392,4 @@ function settingFile(text) {
       copiedExactly(r);
     });
   }
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

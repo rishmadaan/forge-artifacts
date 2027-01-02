@@ -25,7 +25,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, ENGINE, WIN, GIT_ENV, skipFile } = require("./helpers.js");
+const { check, suite, tmp, ENGINE, WIN, GIT_ENV, skipFile, bashExe } = require("./helpers.js");
 
 if (!WIN) skipFile("Windows only");
 
@@ -70,19 +70,14 @@ function runLauncher(file, args, opts = {}) {
 // The folders the command runs from are copied one by one (a test run's scratch folder may sit inside the engine),
 // file by file as bin/forge copies (on the runner, node found no bin/install in a copy made under Zoë Q by cpSync with no filter).
 const copyTree = (from, to) => { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) (e.isDirectory() ? copyTree : fs.copyFileSync)(path.join(from, e.name), path.join(to, e.name)); };
-// Git Bash: bash.exe of the Git for Windows that runs git here.
-const BASH = (() => {
-  let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
-  while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
-  return path.join(d, "bin", "bash.exe");
-})();
+const BASH = bashExe();
 // Run the sh launcher in Git Bash, a folder of stand-ins first on its PATH when given.
 function runInBash(file, args, opts = {}) {
   const r = spawnSync(BASH, ["-c", (opts.first ? "PATH=\"$(cygpath -u \"$FIRST\"):$PATH\"; " : "") + "\"$(cygpath -u \"$LAUNCHER\")\" " + args], { env: { ...process.env, FORGE_WORKSPACE: path.join(tmp("nostore"), "absent"), LAUNCHER: file, FIRST: opts.first || "", ...opts.env }, encoding: "utf8" });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
-(async () => {
+suite(async () => {
   await check("install writes the launcher, links the skill by junctions, adds the command folder to the user PATH once and records it; a second install changes nothing", () => {
     const m = machine();
     let r = m.install();
@@ -455,9 +450,4 @@ function runInBash(file, args, opts = {}) {
     assert.strictEqual(r.status, 0, r.out + r.err);
     assert.ok(fs.existsSync(m2.launcher("forge")) && !r.out.includes("another program"), r.out);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

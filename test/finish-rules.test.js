@@ -6,8 +6,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, makeStore, manifest, start, twoMachines, ENGINE } = require("./helpers.js");
+const { check, suite, run, git, tmp, makeSrc, makeStore, manifest, twoMachines, ENGINE, fresh, wrapped, pausedAt, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const NOTHING_CHANGED = /nothing (was )?changed/i;
@@ -19,31 +18,10 @@ const EXIT4_UNSHARE = "When online, run forge sync, then run the same command ag
 const askLive = (name, link) => 'Ask the owner first: "' + name + " is public at " + link + '; update the public page now?" Skip the question only if the owner\'s own request already named that public page or its link (for example "update the public ' + name + '", or the link pasted): then the request is the yes. Never infer it from "update" alone. Naming the page without calling it the public or sent one (for example "update the plan") is not a yes: ask. On yes, add --live. On no, or if you cannot ask, keep it private with --name \'<new-name>\' and say a new private page was made.';
 const flat = (s) => s.replace(/\s+/g, " ");
 
-// A git that runs the real one, except: at a push it can make forge's temporary
-// folders unremovable (WRAP_LOCK_WT) and lose the push's answer
-// (WRAP_LOSE_ANSWER), or never send it (WRAP_NO_PUSH); after that push, fetch can fail (WRAP_FETCH_FAIL).
-// (Not on Windows, where the checks that use it are skipped and sh may not be on PATH.)
-const realGit = process.platform === "win32" ? "" : execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-const wrapDir = tmp("gitwrap");
-fs.writeFileSync(path.join(wrapDir, "git"), [
-  "#!/bin/sh",
-  'if [ "$1" = push ]; then',
-  '  if [ -n "$WRAP_NO_PUSH" ]; then s=1; else "$REAL_GIT" "$@"; s=$?; fi',
-  '  touch "$WRAP_FLAG"',
-  '  if [ -n "$WRAP_LOCK_WT" ]; then for d in "$TMPDIR"/forge-wt-*; do chmod 555 "$d"; done; fi',
-  '  if [ -n "$WRAP_LOSE_ANSWER" ]; then echo "fatal: the remote end hung up unexpectedly" >&2; exit 1; fi',
-  "  exit $s",
-  "fi",
-  'if [ "$1" = fetch ] && [ -e "$WRAP_FLAG" ] && [ -n "$WRAP_FETCH_FAIL" ]; then echo "fatal: unable to access the remote" >&2; exit 128; fi',
-  'exec "$REAL_GIT" "$@"',
-  "",
-].join("\n"), { mode: 0o755 });
-let flags = 0;
-const wrapped = (extra) => ({ PATH: wrapDir + path.delimiter + process.env.PATH, REAL_GIT: realGit, WRAP_FLAG: path.join(wrapDir, "pushed-" + ++flags), ...extra });
 const forgeFolders = (dir) => fs.readdirSync(dir).filter((e) => e.startsWith("forge-wt-")).map((e) => path.join(dir, e));
 const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o755); };
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
@@ -66,8 +44,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(git(store, ["show", ref + "^3:extra/notes/u.txt"]), "UNTRACKED U");
     assert.strictEqual(git(store, ["ls-tree", "--name-only", ref, "--", "schema.md"]), "", "the deletion is recorded");
     assert.strictEqual(git(store, ["status", "--porcelain", "--untracked-files=all"]), "");
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const p = run(store, ["publish", "plan.html"], { cwd: src.dir });
     assert.strictEqual(p.status, 0, p.all);
   });
@@ -79,8 +56,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    const p = await pausedAt("pushed", a, ["unshare", "plan", "--version", "1"], { env: H });
     const s = run(b, ["share", "plan"], { env: H });
     assert.strictEqual(s.status, 0, s.all);
     const r = await p.finish();
@@ -96,8 +72,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const p = start(a, ["unshare", "plan", "--version", "1"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    const p = await pausedAt("pushed", a, ["unshare", "plan", "--version", "1"], { env: H });
     assert.strictEqual(run(b, ["share", "plan"], { env: H }).status, 0);
     // The other machine then puts v1 back on the link site with plain git.
     const slug = manifest(b).deliverables.plan.slug;
@@ -120,8 +95,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     src.page("plan.html", "Plan", "p1");
     assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
     src.page("plan.html", "Plan", "p2");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    const p = await pausedAt("pushed", a, ["publish", "plan.html"], { cwd: src.dir, env: H });
     src.page("plan.html", "Plan", "p3");
     const s = run(b, ["publish", "plan.html"], { cwd: src.dir, env: H });
     assert.match(s.out, /^published plan v3/m, s.all);
@@ -133,8 +107,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
   await check.notOnWindows("its git stand-in is a shell script", "forge's temporary folder cannot be removed after the push: the result stands (exit 0, private line), the folder is named, and forge recover removes it", () => {
     const store = twoMachines().a;
     const t = tmp("wt");
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     let r;
     try {
       r = run(store, ["publish", "plan.html"], { cwd: src.dir, env: wrapped({ TMPDIR: t, WRAP_LOCK_WT: "1" }) });
@@ -150,8 +123,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
   });
 
   await check.notOnWindows("its git stand-in is a shell script", "an exception that escapes after the push whose answer was lost exits 4 (not known), never 1, says so once and ends with the command's own next step", () => {
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const b = twoMachines().a;
     for (const [args, subject, step] of [[["publish", "plan.html"], "publish: plan v1", EXIT4], [["unshare", "plan"], "unshare: plan", EXIT4_UNSHARE]]) {
       if (args[0] === "unshare") assert.strictEqual(run(b, ["share", "plan"]).status, 0);
@@ -166,14 +138,11 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
 
   await check("saved but this machine's copy could not catch up: never 'its private link works'; says it is not in this machine's copy yet", async () => {
     const { a } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("first.html", "First", "f");
-    assert.strictEqual(run(a, ["publish", "first.html"], { cwd: src.dir, env: H }).status, 0);
+    const { src } = publishPage(a, "first", { env: H });
     host.mode(a, "readback-fail");
     src.page("plan.html", "Plan", "p");
     // A commit made here while the publish runs: this copy cannot fast-forward past it.
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "fast-forward" } });
-    await p.waitFor(/paused at fast-forward/);
+    const p = await pausedAt("fast-forward", a, ["publish", "plan.html"], { cwd: src.dir, env: H });
     git(a, ["commit", "-q", "--allow-empty", "-m", "a commit only this machine has"]);
     const r = await p.finish();
     host.mode(a, null);
@@ -184,12 +153,9 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
 
   await check("forge deploy uploads, then the remote's newer commit fails the check: exit 3, names both commits, never 'Nothing was deployed'", async () => {
     const { a, b } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    publishPage(a, "plan");
     const sent = git(a, ["rev-parse", "HEAD"]);
-    const p = start(a, ["deploy"], { env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
-    await p.waitFor(/forge-test: paused at deployed/);
+    const p = await pausedAt("deployed", a, ["deploy"], { env: H });
     git(b, ["pull", "-q", "--ff-only"]);
     fs.mkdirSync(path.join(b, "public", "d", "orphan000000"), { recursive: true });
     fs.writeFileSync(path.join(b, "public", "d", "orphan000000", "index.html"), "<html></html>");
@@ -206,9 +172,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
 
   await check("a failure after forge deploy uploaded is exit 3, never 1", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    publishPage(store, "plan");
     const r = run(store, ["deploy"], { env: { ...H, FORGE_TEST_THROW: "deployed" } });
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(!/Nothing was deployed/.test(r.all), r.all);
@@ -216,9 +180,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
 
   await check("a later failure with the link site confirmed prints public: on exit 3, and the README says what a public: line means", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+    publishPage(store, "plan", { env: H });
     const r = run(store, ["share", "plan"], { env: { ...H, FORGE_TEST_THROW: "pushed" } });
     assert.strictEqual(r.status, 3, r.all);
     assert.match(r.out, /^public: http/m);
@@ -253,7 +215,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
         const slug = manifest(a).deliverables.plan.slug;
         const v1 = path.join("d", slug, "v1", "index.html");
         const bytes = fs.readFileSync(path.join(a, "private", v1));
-        const lost = run(a, args, { env: { ...H, ...wrapped({ PATH: wrapDir + path.delimiter + H.PATH, WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1", ...(landed ? {} : { WRAP_NO_PUSH: "1" }) }) } });
+        const lost = run(a, args, { env: { ...H, ...wrapped({ WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: "1", ...(landed ? {} : { WRAP_NO_PUSH: "1" }) }, H.PATH) } });
         assert.strictEqual(lost.status, 4, what + ": " + lost.all);
         // The printed line, followed as it reads.
         const line = lost.err.trim().split("\n").pop();
@@ -304,18 +266,14 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const p = (r.err.match(/((?:[A-Za-z]:\\|\/)\S*reference\.md)/) || [])[1]; // C:\... on Windows
     assert.ok(p && path.isAbsolute(p) && fs.existsSync(p), "an absolute path to the engine's reference that exists: " + r.err);
     assert.ok(fs.readFileSync(p, "utf8").includes("## Setting changes aside (only when the owner asks)"), p);
-    const init = path.join(tmp("init"), "s");
-    assert.strictEqual(run(init, ["init", init]).status, 0);
-    const tpl = fs.readFileSync(path.join(init, "README.md"), "utf8");
+    const tpl = fs.readFileSync(path.join(fresh(), "README.md"), "utf8");
     assert.match(flat(tpl), /Do not commit hand edits here/);
     assert.match(tpl, /forge recover --set-aside/);
   });
 
   await check("a half-updated copy names forge recover --set-aside; it moves the lock aside (kept), clears the copy, and forge sync then catches up", async () => {
     const { a, b } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(b, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    const { src } = publishPage(b, "plan");
     git(a, ["fetch", "-q"]);
     const up = git(a, ["rev-parse", "@{u}"]);
     fs.writeFileSync(path.join(a, "manifest.json"), git(a, ["show", "@{u}:manifest.json"]) + "\n");
@@ -340,8 +298,7 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
     const { a, bare } = twoMachines();
     fs.writeFileSync(path.join(bare, "hooks", "pre-receive"), "#!/bin/sh\necho 'rejected by policy' >&2\nexit 1\n", { mode: 0o755 });
     const before = git(bare, ["rev-parse", "HEAD"]);
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const r = run(a, ["publish", "plan.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.match(r.err, /the store's remote refused the change, so nothing changed/);
@@ -349,8 +306,4 @@ const unlock = (dir) => { for (const d of forgeFolders(dir)) fs.chmodSync(d, 0o7
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

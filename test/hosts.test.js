@@ -8,7 +8,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, makeStore, CONFIG } = require("./helpers.js");
+const { check, suite, run, git, makeStore, CONFIG, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
 const KINDS = {
@@ -17,16 +17,14 @@ const KINDS = {
   netlify: { cli: "netlify-cli", flags: ["deploy", "--dir", "--prod", "--no-build", "--site"] },
 };
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
   for (const [kind, want] of Object.entries(KINDS)) {
     await check(kind + ": share goes live through the host's CLI; the marker is served no-store and pages noindex, read back as live", () => {
       const store = host.store(kind);
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+      publishPage(store, "plan", { env: H });
       const r = run(store, ["share", "plan"], { env: H });
       assert.strictEqual(r.status, 0, r.all);
       assert.match(r.out, /^public: /m);
@@ -52,9 +50,7 @@ const KINDS = {
   await check("the read-back confirms live only a marker served Cache-Control: no-store; missing, cacheable or no-cache is not confirmed (exit 3, no public line)", () => {
     for (const [cc, live] of [["none", false], ["public, max-age=86400", false], ["no-cache", false], ["private, max-age=600", false], ["max-age=0, no-store", true]]) {
       const store = host.store();
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      assert.strictEqual(run(store, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
+      publishPage(store, "plan", { env: H });
       host.mode(store, "cache:" + cc);
       const r = run(store, ["share", "plan"], { env: H });
       assert.strictEqual(r.status, live ? 0 : 3, cc + ": " + r.all);
@@ -85,8 +81,4 @@ const KINDS = {
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -6,25 +6,19 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, manifest, treeState, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, twoMachines, identity, worktrees, wrapped, pausedAt, publishPage } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
-const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => fs.realpathSync.native(p) !== fs.realpathSync.native(store));
 const NOTHING_CHANGED = /nothing (was )?changed/i;
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
   await check("the remote becomes unreachable after the upload: exit 3, no public line, no current record", async () => {
     const { a, bare } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    const s = start(a, ["share", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
-    await s.waitFor(/forge-test: paused at deployed/);
+    publishPage(a, "plan", { env: H });
+    const s = await pausedAt("deployed", a, ["share", "plan"], { env: H });
     fs.renameSync(bare, bare + ".away");
     const r = await s.finish();
     fs.renameSync(bare + ".away", bare);
@@ -36,10 +30,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
 
   await check("an ignored hand-made file at a path the other machine publishes keeps its bytes, and the path is named", () => {
     const { a, b } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(b, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
-    const slug = manifest(b).deliverables.plan.slug;
+    const { src, slug } = publishPage(b, "plan");
     const rel = "private/d/" + slug + "/index.html";
     fs.mkdirSync(path.join(a, path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(a, rel), "HAND-MADE BYTES");
@@ -57,13 +48,8 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
 
   await check("a take-down killed after the push: recover says saved, the second run exits 0, the last upload lacks the page, one take-down commit", async () => {
     const { a, bare } = twoMachines(() => host.store());
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"], { env: H }).status, 0);
-    const slug = manifest(a).deliverables.plan.slug;
-    const p = start(a, ["unshare", "plan"], { env: { ...H, FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    const { slug } = publishPage(a, "plan", { env: H, share: true });
+    const p = await pausedAt("pushed", a, ["unshare", "plan"], { env: H });
     process.kill(p.holder(), "SIGKILL");
     await p.finish();
     const rec = run(a, ["recover"], { env: H });
@@ -79,10 +65,8 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
 
   await check("the source moves away after the push: the publish still exits 0 with its result lines", async () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const s = start(store, ["publish", "plan.html"], { cwd: src.dir, env: { ...H, FORGE_TEST_PAUSE: "deployed" } });
-    await s.waitFor(/forge-test: paused at deployed/);
+    const src = makeSrc("plan");
+    const s = await pausedAt("deployed", store, ["publish", "plan.html"], { cwd: src.dir, env: H });
     fs.rmSync(path.join(src.dir, "plan.html"));
     const r = await s.finish();
     assert.strictEqual(r.status, 0, r.all);
@@ -92,8 +76,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
   await check("rule: a failure at any step after the push never exits 1 and never says nothing changed", () => {
     for (const point of ["pushed", "fast-forward", "deployed", "lines"]) {
       const { a, bare } = twoMachines(() => host.store());
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
+      const src = makeSrc("plan");
       assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir, env: H }).status, 0);
       const r = run(a, ["share", "plan"], { env: { ...H, FORGE_TEST_THROW: point } });
       assert.strictEqual(r.status, 3, point + ": " + r.all);
@@ -109,22 +92,12 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
   });
 
   await check.notOnWindows("its git stand-in is a shell script", "the push lands but reports failure: with fetch failing exit 4 (not known), with fetch working it is saved", () => {
-    const wrap = tmp("gitwrap");
-    const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    fs.writeFileSync(path.join(wrap, "git"), [
-      "#!/bin/sh",
-      'if [ "$1" = push ]; then "$REAL_GIT" "$@"; touch "$WRAP_FLAG"; echo "fatal: the remote end hung up unexpectedly" >&2; exit 1; fi',
-      'if [ "$1" = fetch ] && [ -e "$WRAP_FLAG" ] && [ -n "$WRAP_FETCH_FAIL" ]; then echo "fatal: unable to access the remote" >&2; exit 128; fi',
-      'exec "$REAL_GIT" "$@"',
-      "",
-    ].join("\n"), { mode: 0o755 });
     for (const failFetch of [true, false]) {
       const { a, bare } = twoMachines();
-      const src = makeSrc();
-      src.page("plan.html", "Plan", "p");
-      const flag = path.join(wrap, "pushed-" + failFetch);
-      const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env: { PATH: wrap + path.delimiter + process.env.PATH, REAL_GIT: realGit, WRAP_FLAG: flag, WRAP_FETCH_FAIL: failFetch ? "1" : "" } });
-      assert.ok(fs.existsSync(flag), "the push ran");
+      const src = makeSrc("plan");
+      const env = wrapped({ WRAP_LOSE_ANSWER: "1", WRAP_FETCH_FAIL: failFetch ? "1" : "" });
+      const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env });
+      assert.ok(fs.existsSync(env.WRAP_FLAG), "the push ran");
       assert.ok(git(bare, ["log", "--format=%s"]).includes("publish: plan v1"), "the remote really has it");
       assert.ok(!NOTHING_CHANGED.test(r.all), failFetch + ": " + r.all);
       if (failFetch) {
@@ -142,9 +115,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
 
   await check("a copy left half-updated with .git/index.lock: recover names it, not as hand edits, and touches nothing", () => {
     const { a, b } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(b, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
+    const { src } = publishPage(b, "plan");
     git(a, ["fetch", "-q"]);
     const up = git(a, ["rev-parse", "@{u}"]);
     // What an interrupted fast-forward leaves: some incoming files written, the index lock still there.
@@ -184,8 +155,7 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
 
   await check("a link site with no marker yet (HTTP 404, never deployed) is levelled by a private publish: exit 0", () => {
     const store = host.store();
-    const src = makeSrc();
-    src.page("first.html", "First", "f");
+    const src = makeSrc("first");
     assert.strictEqual(run(store, ["publish", "first.html"], { cwd: src.dir }).status, 0, "saved with deploys off");
     src.page("plan.html", "Plan", "p");
     const r = run(store, ["publish", "plan.html"], { cwd: src.dir, env: H });
@@ -213,8 +183,4 @@ const NOTHING_CHANGED = /nothing (was )?changed/i;
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

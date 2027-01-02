@@ -8,8 +8,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-const { check, done, tmp, git, CONFIG, FORGE, GIT_ENV } = require("./helpers.js");
+const { check, suite, tmp, git, CONFIG, FORGE, run } = require("./helpers.js");
 
 // A scratch home with no FORGE_WORKSPACE; xdg: true sets XDG_CONFIG_HOME
 // elsewhere, so the ~/.config fallback is tested too.
@@ -17,16 +16,9 @@ function home(opts = {}) {
   const h = tmp("storehome");
   const xdg = opts.xdg ? path.join(tmp("xdg"), "cfg") : null;
   const settings = path.join(xdg || path.join(h, ".config"), "forge", "settings.json");
-  const env = { ...process.env, ...GIT_ENV, HOME: h, USERPROFILE: h, FORGE_DEPLOY: "0" };
-  delete env.FORGE_WORKSPACE;
-  delete env.FORGE_LOCK_HELD;
-  delete env.FORGE_LOCK_FD;
-  if (xdg) env.XDG_CONFIG_HOME = xdg;
-  else delete env.XDG_CONFIG_HOME;
-  const forge = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [FORGE, ...args], { cwd: h, env: { ...env, ...extra }, encoding: "utf8" });
-    return { status: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
-  };
+  // An undefined variable is left out of the child's environment.
+  const env = { HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: xdg || undefined };
+  const forge = (args, extra = {}) => run(undefined, args, { cwd: h, env: { ...env, ...extra } });
   const setting = (obj) => {
     fs.mkdirSync(path.dirname(settings), { recursive: true });
     fs.writeFileSync(settings, typeof obj === "string" ? obj : JSON.stringify(obj));
@@ -44,7 +36,7 @@ function storeAt(x, p) {
   return p;
 }
 
-(async () => {
+suite(async () => {
   await check("precedence: FORGE_WORKSPACE, then the setting, then ~/.forge; forge store names the store and where it came from", () => {
     for (const xdg of [false, true]) {
       const x = home({ xdg });
@@ -196,9 +188,4 @@ function storeAt(x, p) {
       fs.chmodSync(dir, 0o755);
     }
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

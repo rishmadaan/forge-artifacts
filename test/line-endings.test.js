@@ -10,7 +10,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, makeSrc, manifest, CONFIG, GIT_ENV } = require("./helpers.js");
+const { check, suite, run, git, tmp, makeSrc, manifest, CONFIG, GIT_ENV } = require("./helpers.js");
 
 // Pinned on Linux: the version's sha256 (the stamped page with blank version
 // metadata) and the plain hash of the source index.html. A change to what
@@ -25,7 +25,7 @@ fs.writeFileSync(gitconfig, "[core]\n\tautocrlf = true\n");
 const AUTOCRLF = { GIT_CONFIG_GLOBAL: gitconfig };
 const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" + p], { cwd: store, env: { ...process.env, ...GIT_ENV, ...AUTOCRLF } }).stdout;
 
-(async () => {
+suite(async () => {
   await check("under core.autocrlf true, a folder page's files keep their bytes: committed, in this machine's copy, and as in the source; the recorded hashes are the pinned ones; a republish is unchanged", () => {
     assert.strictEqual(spawnSync("git", ["config", "core.autocrlf"], { env: { ...process.env, ...GIT_ENV, ...AUTOCRLF }, encoding: "utf8" }).stdout.trim(), "true", "the setting is in force for git");
     const store = path.join(tmp("store"), "store");
@@ -70,9 +70,4 @@ const blob = (store, rev, p) => spawnSync("git", ["cat-file", "blob", rev + ":" 
     assert.strictEqual(stamp(crlf), stamp(pages), "the stamped page differs between a CRLF and an LF checkout");
     assert.ok(!stamp(crlf).includes("\r"), "no CR byte in the stamped page");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

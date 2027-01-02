@@ -3,12 +3,11 @@
 // derived from the file name, and rename. A name that breaks it is refused,
 // the refusal names the rule, and nothing changes.
 const assert = require("node:assert");
-const { check, done, run, git, makeStore, makeSrc, manifest, treeState } = require("./helpers.js");
+const { check, suite, run, makeStore, makeSrc, manifest, identity } = require("./helpers.js");
 
 const RULE = "^[a-z0-9][a-z0-9._-]*$";
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), tree: treeState(store) });
 
-(async () => {
+suite(async () => {
   await check("names an object inherits (constructor, toString, __proto__) publish normally or are refused by the rule, never crash", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -143,9 +142,4 @@ const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), tree: tr
     assert.strictEqual(run(store, ["rename", "plan", "0a"]).status, 0);
     assert.deepStrictEqual(Object.keys(manifest(store).deliverables), ["alpha", "0a", "zulu"], "it keeps its place");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

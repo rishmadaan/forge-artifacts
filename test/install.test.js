@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, ENGINE } = require("./helpers.js");
+const { check, suite, tmp, ENGINE } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("macOS and Linux: links and a POSIX home folder; install-windows.test.js covers Windows");
 
 const INSTALL = path.join(ENGINE, "bin", "install");
@@ -46,7 +46,7 @@ const OURS = {
   claude: "-> ../../.agents/skills/publish",
 };
 
-(async () => {
+suite(async () => {
   await check("install links all three, idempotently; the links resolve to the engine", () => {
     const home = tmp("home");
     let r = install(home);
@@ -128,7 +128,7 @@ const OURS = {
     }
   });
 
-  await check("another tool's agents folder, and the same relative claude link through it (the realistic pair): --check says skipped for both, --uninstall leaves both", () => {
+  await check("another tool's agents folder, and the same relative claude link through it (the realistic pair): --check says skipped for both, --uninstall leaves both; install over the realistic pair: the claude link is labelled as pointing through another tool's folder, never as not made by this installer, and both are left as they were", () => {
     const home = tmp("home");
     const p = P(home);
     fs.mkdirSync(p.agents, { recursive: true });
@@ -143,16 +143,7 @@ const OURS = {
     assert.ok(r.out.includes("left alone (not made by this installer, or it points through another tool's folder): " + p.claude), r.out);
     assert.strictEqual(fs.readlinkSync(p.claude), path.join("..", "..", ".agents", "skills", "publish"), "the other tool's claude link is still there");
     assert.strictEqual(fs.readFileSync(path.join(p.agents, "SKILL.md"), "utf8"), "another tool's publish skill\n");
-  });
-
-  await check("install over the realistic pair: the claude link is labelled as pointing through another tool's folder, never as not made by this installer; both are left as they were", () => {
-    const home = tmp("home");
-    const p = P(home);
-    fs.mkdirSync(p.agents, { recursive: true });
-    fs.writeFileSync(path.join(p.agents, "SKILL.md"), "another tool's publish skill\n");
-    fs.mkdirSync(path.dirname(p.claude), { recursive: true });
-    fs.symlinkSync(path.join("..", "..", ".agents", "skills", "publish"), p.claude);
-    const r = install(home);
+    r = install(home);
     assert.strictEqual(r.status, 0, r.err);
     const line = r.out.split("\n").find((l) => l.startsWith("skipped: " + p.claude + " "));
     assert.ok(line, "no skipped line for the claude link:\n" + r.out);
@@ -326,9 +317,4 @@ const OURS = {
     assert.deepStrictEqual(state(home), { forge: OURS.forge, agents: null, claude: OURS.claude }, "a dangling link proves nothing, so it stays");
     assert.ok(r.out.includes("left alone (--no-skill removes only this checkout's own skill links): " + p.claude + " is a link to ../../.agents/skills/publish"), r.out);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

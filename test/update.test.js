@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync, spawn } = require("node:child_process");
-const { check, done, tmp, git, env, ENGINE, HOME, WIN, GIT_ENV } = require("./helpers.js");
+const { check, suite, tmp, git, env, ENGINE, HOME, WIN, GIT_ENV } = require("./helpers.js");
 
 // The engine's files without its git folder, a store, or a test run's scratch
 // (entry by entry: the scratch folder may be inside the engine, and cpSync
@@ -92,7 +92,7 @@ function refused(e, args, re, file, store) {
   assert.ok(bytes(e, file).equals(before.bytes), file + " changed");
 }
 
-(async () => {
+suite(async () => {
   await check("update --check names the newer release and its CHANGELOG heading, and changes nothing, with no store anywhere", () => {
     const e = fresh();
     const before = { head: head(e), forge: bytes(e, "bin/forge") };
@@ -259,9 +259,4 @@ function refused(e, args, re, file, store) {
     assert.strictEqual(r2.status, 0, r2.all);
     assert.ok(!fs.existsSync(path.join(untouched, ".git", "forge.lock")), "update made a lock file in the store");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

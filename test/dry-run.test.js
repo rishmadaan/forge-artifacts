@@ -4,12 +4,11 @@
 // "confirmed live") and no "now returns not found". Each result says it was a
 // dry run instead; the exit code and the private: line are as usual.
 const assert = require("node:assert");
-const path = require("node:path");
-const { check, done, run, makeStore, makeSrc, tmp } = require("./helpers.js");
+const { check, suite, run, makeStore, makeSrc, fresh } = require("./helpers.js");
 
 const DRY = "dry run (FORGE_DEPLOY=0): nothing was uploaded and the link site was not read";
 
-(async () => {
+suite(async () => {
   await check("share, publish --live and unshare in a dry run claim nothing about the link site", () => {
     const store = makeStore();
     const src = makeSrc();
@@ -27,16 +26,10 @@ const DRY = "dry run (FORGE_DEPLOY=0): nothing was uploaded and the link site wa
   });
 
   await check("forge host in a dry run says the host is set but not proven", () => {
-    const store = path.join(tmp("fresh"), "store");
-    assert.strictEqual(run(store, ["init", store]).status, 0);
+    const store = fresh();
     const r = run(store, ["host", "netlify", "--project", "p", "--url", "https://x.example"], { env: { FORGE_NETLIFY_TOKEN: "v" } });
     assert.strictEqual(r.status, 0, r.all);
     assert.match(r.out, /^host set \(dry run: not proven\): Netlify, project p, /m);
     assert.ok(!/^host set: /m.test(r.out), r.out);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

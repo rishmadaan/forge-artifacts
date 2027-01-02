@@ -14,28 +14,18 @@
 # (Chromium, Firefox, WebKit) and prints a SKIPPED line for each one it cannot
 # start. Serves pages from a temp dir on a port the OS picks, inside this
 # process: nothing else to kill.
-import functools
-import http.server
 import os
 import pathlib
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
-import threading
 import zlib
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-STAMP_JS = """
-const pages = require(process.argv[1] + "/lib/pages.js");
-let src = ""; process.stdin.on("data", (c) => (src += c)).on("end", () => {
-  process.stdout.write(pages.injectMarkdownExport(pages.injectDarkToggle(src), null));
-});
-"""
+sys.dont_write_bytecode = True  # no __pycache__ in the checkout, which docs.test.js reads as text
+from browser import own_environment, serve, stamp
 
 # No author colours at all: the browser's defaults decide the text, the link and
 # the field.
@@ -128,12 +118,6 @@ def check(name, fn):
         failed += 1
         print("  not ok -", name)
         print("    " + str(e))
-
-
-def stamp(html):
-    """The page exactly as publish writes it: dark toggle, then the export block."""
-    r = subprocess.run(["node", "-e", STAMP_JS, str(ROOT)], input=html, capture_output=True, text=True, check=True)
-    return r.stdout
 
 
 def png_pixels(data):
@@ -330,19 +314,6 @@ def run_state(kind, browser, base, state, scheme, press):
     ctx.close()
 
 
-def own_environment(tmp):
-    """A HOME, caches and temp folder this test owns, like the Node tests. Only
-    the installed browser binaries are read from where Playwright put them,
-    located before HOME changes."""
-    real_home = pathlib.Path.home()
-    default = real_home / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright")
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(default)
-    for name, sub in (("HOME", "home"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"), ("TMPDIR", "tmp")):
-        (tmp / sub).mkdir()
-        os.environ[name] = str(tmp / sub)
-    tempfile.tempdir = None  # re-read TMPDIR
-
-
 def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="forge-test-dark-"))
     try:
@@ -350,13 +321,7 @@ def main():
         for name, html in PAGES.items():
             (tmp / (name + ".html")).write_text(stamp(html), encoding="utf-8")
 
-        class Quiet(http.server.SimpleHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp)))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        base = "http://127.0.0.1:%d" % server.server_address[1]
+        server, base = serve(tmp)
         ran = []
         try:
             with sync_playwright() as p:

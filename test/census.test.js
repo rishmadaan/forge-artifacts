@@ -22,7 +22,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, ENGINE, WIN } = require("./helpers.js");
+const { check, suite, tmp, ENGINE, WIN, bashExe } = require("./helpers.js");
 
 const DOCS = ["SETUP.md", "README.md", "skills/publish/SKILL.md"];
 // forge's output, quoted in the documents: not commands.
@@ -72,11 +72,7 @@ fs.writeFileSync(path.join(stub, "forge.cmd"), "@exit /b 0\r\n");
 const empty = tmp("census-cwd"); // a relative name in a span resolves against nothing
 
 // bash: Git Bash's on Windows.
-const BASH = WIN ? (() => {
-  let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
-  while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
-  return path.join(d, "bin", "bash.exe");
-})() : "bash";
+const BASH = WIN ? bashExe() : "bash";
 
 // One run per shell for all spans: { parses, resolves, first } for each.
 function judgeBash(list) {
@@ -119,7 +115,7 @@ function judgePowerShell(list) {
   return rows.map((l) => { const [p, rv, kind] = l.split(" "); return { parses: p === "1", resolves: rv === "1", kind }; });
 }
 
-(async () => {
+suite(async () => {
   await check("every command in SETUP.md, README.md and the publish skill parses and resolves in every shell its label does not exclude (bash" + (WIN ? ", Git Bash and Windows PowerShell 5.1" : "") + ")", () => {
     const all = DOCS.flatMap((d) => spans(d, fs.readFileSync(path.join(ENGINE, d), "utf8")));
     const texts = all.map((s) => fill(s.text));
@@ -140,9 +136,4 @@ function judgePowerShell(list) {
     assert.ok(rows.length > 20, "the census found the documents' commands: " + rows.length);
     assert.deepStrictEqual(failed, [], failed.length + " commands fail a shell their label does not exclude:\n" + failed.join("\n"));
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

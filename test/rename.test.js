@@ -6,14 +6,12 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const http = require("node:http");
-const { check, done, run, runAsync, git, makeStore, makeSrc, manifest, treeState, start, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeStore, makeSrc, manifest, treeState, twoMachines, identity, pausedAt } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), status: git(store, ["status", "--porcelain", "--untracked-files=all"]), tree: treeState(store) });
 const sub = (state, prefix) => Object.fromEntries(Object.entries(state).filter(([k]) => k.startsWith(prefix)));
 const PRIV = "http://127.0.0.1:8080/forge";
-const get = (url) => new Promise((ok, bad) => http.get(url, (res) => { let b = ""; res.on("data", (d) => (b += d)); res.on("end", () => ok({ status: res.statusCode, body: b })); }).on("error", bad));
+const get = async (url) => { const r = await fetch(url); return { status: r.status, body: await r.text() }; };
 
 // Three pages: alpha (private), plan (the one renamed), zulu (private), in that order.
 function seed(store, env) {
@@ -26,7 +24,7 @@ function seed(store, env) {
   return src;
 }
 
-(async () => {
+suite(async () => {
   const host = await startFakeHost();
   const H = host.env();
 
@@ -178,10 +176,8 @@ function seed(store, env) {
   await check("lock: a rename waits for the store lock like any write (refused with 75 when it cannot get it)", async () => {
     const store = makeStore();
     seed(store);
-    const src = makeSrc();
-    src.page("bravo.html", "Bravo", "b");
-    const slow = start(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await slow.waitFor(/forge-test: paused at before/);
+    const src = makeSrc("bravo");
+    const slow = await pausedAt("before", store, ["publish", "bravo.html"], { cwd: src.dir });
     const before = manifest(store);
     const r = run(store, ["rename", "plan", "other"], { env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(r.status, 75, r.all);
@@ -212,8 +208,7 @@ function seed(store, env) {
     const { a, b } = twoMachines(() => makeStore());
     seed(a);
     const slug = manifest(a).deliverables.plan.slug;
-    const p = start(a, ["rename", "plan", "constructor"], { env: { FORGE_TEST_PAUSE: "fast-forward" } });
-    await p.waitFor(/forge-test: paused at fast-forward/);
+    const p = await pausedAt("fast-forward", a, ["rename", "plan", "constructor"]);
     const rb = run(b, ["rename", "constructor", "zeta"]);
     assert.strictEqual(rb.status, 0, rb.all);
     const ra = await p.finish();
@@ -230,8 +225,4 @@ function seed(store, env) {
   });
 
   host.stop();
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

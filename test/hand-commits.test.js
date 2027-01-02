@@ -7,9 +7,9 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, twoMachines } = require("./helpers.js");
 
-(async () => {
+suite(async () => {
   await check("commits the remote lacks: publish and sync refuse naming git -C <store> push, nothing changes; after the push, publish works", () => {
     const { a, b, bare } = twoMachines();
     fs.writeFileSync(path.join(b, "README.md"), "changed elsewhere\n"); // the remote moved on too
@@ -21,8 +21,7 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     git(a, ["commit", "-qam", "store look"]);
     const remote = git(bare, ["rev-parse", "main"]);
     const local = git(a, ["rev-parse", "HEAD"]);
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    const src = makeSrc("hello");
     for (const args of [["publish", "hello.html"], ["sync"]]) {
       const r = run(a, args, { cwd: src.dir });
       assert.strictEqual(r.status, 1, args[0] + ": " + r.all);
@@ -39,9 +38,4 @@ const { check, done, run, git, makeSrc, twoMachines } = require("./helpers.js");
     assert.strictEqual(git(bare, ["rev-parse", "main"]), git(a, ["rev-parse", "HEAD"]));
     assert.strictEqual(JSON.parse(git(bare, ["show", "main:config.json"])).brand.name, "Own look", "the hand commit is on the remote");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

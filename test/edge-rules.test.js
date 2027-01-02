@@ -15,33 +15,12 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { check, done, run, git, tmp, env, makeStore, makeSrc, manifest, start, twoMachines, FORGE } = require("./helpers.js");
+const { check, suite, run, git, tmp, env, makeStore, makeSrc, manifest, twoMachines, FORGE, wrapped, pausedAt, publishPage } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("its stand-ins (a wrapped git, lsof, a /proc tree, printed commands run by sh) are POSIX shell scripts; windows.test.js checks the Windows open-file check");
 const core = require("../lib/core.js");
 const workspace = require("../lib/workspace.js");
 
 const flat = (s) => s.replace(/\s+/g, " ");
-
-// A git that runs the real one, except: a push can lose its answer
-// (WRAP_LOSE_ANSWER), then fetch fails (WRAP_FETCH_FAIL); update-ref can fail
-// (WRAP_PIN_FAIL).
-const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-const wrapDir = tmp("gitwrap");
-fs.writeFileSync(path.join(wrapDir, "git"), [
-  "#!/bin/sh",
-  'if [ "$1" = push ]; then',
-  '  "$REAL_GIT" "$@"; s=$?',
-  '  touch "$WRAP_FLAG"',
-  '  if [ -n "$WRAP_LOSE_ANSWER" ]; then echo "fatal: the remote end hung up unexpectedly" >&2; exit 1; fi',
-  "  exit $s",
-  "fi",
-  'if [ "$1" = fetch ] && [ -e "$WRAP_FLAG" ] && [ -n "$WRAP_FETCH_FAIL" ]; then echo "fatal: unable to access the remote" >&2; exit 128; fi',
-  'if [ "$1" = update-ref ] && [ -n "$WRAP_PIN_FAIL" ]; then echo "fatal: update_ref failed: cannot lock ref" >&2; exit 128; fi',
-  'exec "$REAL_GIT" "$@"',
-  "",
-].join("\n"), { mode: 0o755 });
-let flags = 0;
-const wrapped = (extra) => ({ PATH: wrapDir + path.delimiter + process.env.PATH, REAL_GIT: realGit, WRAP_FLAG: path.join(wrapDir, "pushed-" + ++flags), ...extra });
 
 // `forge` on PATH, so a command the engine prints can be run exactly as printed.
 const shim = tmp("shim");
@@ -82,12 +61,21 @@ function fakeProc(procs, opts = {}) {
   if (opts.unreadable) fs.chmodSync(root, 0o311);
   return root;
 }
-const restore = (root) => { for (const e of fs.readdirSync(root)) { try { fs.chmodSync(path.join(root, e, "fd"), 0o755); } catch { /* none */ } } };
+// recover --set-aside over a fake /proc, readable again afterwards (or its folder could not be removed).
+function setAsideOver(store, procs, opts) {
+  const proc = fakeProc(procs, opts);
+  try {
+    return run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
+  } finally {
+    fs.chmodSync(proc, 0o755);
+    for (const e of fs.readdirSync(proc)) { try { fs.chmodSync(path.join(proc, e, "fd"), 0o755); } catch { /* none */ } }
+  }
+}
 
 // Windows-1252 bytes: "é" is 0xE9, invalid on its own in UTF-8.
 const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>" + title + "</title></head><body>caf"), Buffer.from([0xe9]), Buffer.from(" " + body + "</body></html>")]);
 
-(async () => {
+suite(async () => {
   await check("a different file whose name collides with a SHARED page: the question names both files, and the printed replace command works as printed", () => {
     const store = makeStore();
     const a = makeSrc();
@@ -165,28 +153,16 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
 
   await check("an unreadable non-git process does not block set-aside", () => {
     const { store, lockFile } = lockedStore();
-    const proc = fakeProc({ 4242: { comm: "sshd", fds: null }, 4343: { comm: "git", fds: ["/elsewhere"] } });
-    let r;
-    try {
-      r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-    } finally {
-      restore(proc);
-    }
+    const r = setAsideOver(store, { 4242: { comm: "sshd", fds: null }, 4343: { comm: "git", fds: ["/elsewhere"] } });
     assert.strictEqual(r.status, 0, r.all);
     assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
   });
 
   await check("a non-git process whose descriptor list is readable but a descriptor's target is not does not block set-aside", () => {
-    const other = lockedStore();
-    const proc2 = fakeProc({ 4242: { comm: "sshd", fds: ["/elsewhere"], hidden: true } });
-    let r2;
-    try {
-      r2 = run(other.store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc2 } });
-    } finally {
-      restore(proc2);
-    }
-    assert.strictEqual(r2.status, 0, r2.all);
-    assert.ok(!fs.existsSync(other.lockFile), "the lock was moved aside");
+    const { store, lockFile } = lockedStore();
+    const r = setAsideOver(store, { 4242: { comm: "sshd", fds: ["/elsewhere"], hidden: true } });
+    assert.strictEqual(r.status, 0, r.all);
+    assert.ok(!fs.existsSync(lockFile), "the lock was moved aside");
   });
 
   await check("a Windows-1252 private page (single file, and a folder's index.html) copied byte for byte into a shared folder is caught", () => {
@@ -209,8 +185,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
 
   await check("an exception after the push of a new page: exit 3, never 'works', says it is not in this machine's copy yet, names forge sync then forge deploy; following them finishes", () => {
     const { a } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
+    const src = makeSrc("plan");
     const r = run(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_THROW: "cleanup" } });
     assert.strictEqual(r.status, 3, r.all);
     assert.ok(!/nothing (was )?changed/i.test(r.all), r.all);
@@ -241,12 +216,8 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
 
   await check("a take-down raced by another machine's share: exit 3, says it is public and how to take it down; that step works", async () => {
     const { a, b } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    assert.strictEqual(run(a, ["publish", "plan.html"], { cwd: src.dir }).status, 0);
-    assert.strictEqual(run(a, ["share", "plan"]).status, 0);
-    const p = start(a, ["unshare", "plan"], { env: { FORGE_TEST_PAUSE: "pushed" } });
-    await p.waitFor(/forge-test: paused at pushed/);
+    publishPage(a, "plan", { share: true });
+    const p = await pausedAt("pushed", a, ["unshare", "plan"]);
     assert.strictEqual(run(b, ["share", "plan"]).status, 0);
     const r = await p.finish();
     assert.strictEqual(r.status, 3, r.all);
@@ -317,14 +288,7 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
       ["/proc unreadable", {}, { unreadable: true }, false],
     ]) {
       const { store, lockFile } = lockedStore();
-      const proc = fakeProc(procs, opts);
-      let r;
-      try {
-        r = run(store, ["recover", "--set-aside"], { env: { FORGE_TEST_PROC: proc } });
-      } finally {
-        fs.chmodSync(proc, 0o755);
-        restore(proc);
-      }
+      const r = setAsideOver(store, procs, opts);
       assert.strictEqual(r.status, 1, what + ": " + r.all);
       assert.ok(fs.existsSync(lockFile), what + ": the lock stays");
       const line = r.err.split("\n").find((l) => l.startsWith("could not check whether")) || "";
@@ -347,9 +311,4 @@ const cp1252 = (title, body) => Buffer.concat([Buffer.from("<html><head><title>"
     once(fs.readFileSync(path.join(require("./helpers.js").ENGINE, "skills", "publish", "SKILL.md"), "utf8"), "skill");
     assert.ok(flat(readme).includes("git's routine cleanup can drop stash entries after about 90 days (`gc.reflogExpire`, `git help gc`), so a developer should pin or apply it before then."), "README unpinned stash line");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

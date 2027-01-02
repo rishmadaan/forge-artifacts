@@ -7,15 +7,14 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, start, git, tmp, treeState } = require("./helpers.js");
+const { check, suite, run, git, tmp, treeState, pausedAt } = require("./helpers.js");
 
 const temps = (dir) => fs.readdirSync(dir).filter((e) => e.includes(".forge-init-"));
 
-(async () => {
+suite(async () => {
   await check("two inits at one nested absent target: the one that loses refuses, and the other's store survives whole", async () => {
     const target = path.join(tmp("race"), "p", "a", "store");
-    const A = start(target, ["init", target], { env: { FORGE_TEST_PAUSE: "init" } });
-    await A.waitFor(/paused at init/);
+    const A = await pausedAt("init", target, ["init", target]);
     const b = run(target, ["init", target]);
     assert.strictEqual(b.status, 0, b.all);
     const won = { head: git(target, ["rev-parse", "HEAD"]), tree: treeState(target) };
@@ -31,8 +30,7 @@ const temps = (dir) => fs.readdirSync(dir).filter((e) => e.includes(".forge-init
   await check("an init that fails after making the parent folder removes only its temporary folder; a file put beside it survives", async () => {
     const parent = path.join(tmp("fail"), "q");
     const target = path.join(parent, "store");
-    const A = start(target, ["init", target], { env: { FORGE_TEST_PAUSE: "init" } });
-    await A.waitFor(/paused at init/);
+    const A = await pausedAt("init", target, ["init", target]);
     fs.writeFileSync(path.join(parent, "notes.txt"), "someone's notes\n");
     fs.writeFileSync(target, "someone's file\n"); // the rename onto it fails
     const r = await A.finish();
@@ -43,9 +41,4 @@ const temps = (dir) => fs.readdirSync(dir).filter((e) => e.includes(".forge-init
     assert.strictEqual(fs.readFileSync(target, "utf8"), "someone's file\n");
     assert.deepStrictEqual(temps(parent), [], "the temporary folder is gone");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

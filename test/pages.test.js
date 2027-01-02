@@ -3,7 +3,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeStore, makeSrc, tmp } = require("./helpers.js");
+const { check, suite, makeStore, makeSrc, tmp } = require("./helpers.js");
 const core = require("../lib/core.js");
 const pages = require("../lib/pages.js");
 const workspace = require("../lib/workspace.js");
@@ -36,7 +36,7 @@ function indexTitles(html) {
   return [...html.matchAll(/<a class="title" href="[^"]*">([^<]*)<\/a>/g)].map((x) => x[1]);
 }
 
-(async () => {
+suite(async () => {
   await check("index renders newest first on load, title breaks ties, brand prefix stripped", () => {
     const ws = makeMulti([
       { file: "alpha.html", title: "Alpha old page", date: "2026-01-05" },
@@ -226,7 +226,7 @@ function indexTitles(html) {
     assert.strictEqual(pages.injectMarkdownExport(dotted, meta), pages.injectMarkdownExport(ascii, meta).replace("IIII", "\u0130\u0130\u0130\u0130"), "Markdown export");
   });
 
-  await check("tab icon: the store's 404 page and root placeholder get it from the generated-page rebuild, once, and the store's own icon when set", () => {
+  await check("tab icon: the store's 404 page and root placeholder get it from the generated-page rebuild, once", () => {
     const names = ["404.html", "index.html"];
     const tpl = (n) => fs.readFileSync(path.join(__dirname, "..", "workspace-template", "public", n), "utf8");
     const ws = makeMulti([{ file: "a.html", title: "A", date: "2026-03-01" }]);
@@ -240,13 +240,6 @@ function indexTitles(html) {
     for (const n of names) fs.writeFileSync(file(n), tpl(n));
     core.regenerate(ws);
     assert.deepStrictEqual(names.map(read), stamped, "an older store's pages stamped by regenerate");
-    const store = makeStore();
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
-    fs.writeFileSync(path.join(store, "mine.svg"), svg);
-    const cfg = JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8"));
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...cfg, brand: { ...cfg.brand, iconFile: "mine.svg" } }));
-    core.publish(workspace.load(store), makeSrc().page("b.html", "B", "b"));
-    assert.strictEqual(fs.readFileSync(path.join(store, "public", "404.html"), "utf8"), tpl("404.html").replace("</head>", iconTag(svg) + "</head>"), "the store's icon on its 404 page");
   });
 
   await check("tab icon: a 404 page that is not UTF-8 keeps every byte; only the link is added", () => {
@@ -297,10 +290,6 @@ function indexTitles(html) {
     assert.ok(pageHead(priv("index.html")).includes(iconTag(svg)), "the published page carries the store's icon");
     assert.ok(pageHead(priv("versions", "index.html")).includes(iconTag(svg)), "its history page too");
     assert.ok(!priv("index.html").includes(FORGE_ICON), "not Forge's icon");
+    assert.strictEqual(fs.readFileSync(path.join(store, "public", "404.html"), "utf8"), fs.readFileSync(path.join(__dirname, "..", "workspace-template", "public", "404.html"), "utf8").replace("</head>", iconTag(svg) + "</head>"), "the store's icon on its 404 page");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

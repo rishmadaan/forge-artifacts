@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, git, env, ENGINE, treeState } = require("./helpers.js");
+const { check, suite, tmp, git, env, ENGINE, treeState } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("scripts/release.sh is a bash script, run on Linux by the release workflow");
 
 const VLINE = /^const VERSION = "\d+\.\d+\.\d+";$/m;
@@ -79,7 +79,7 @@ function section(file, v) {
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
-(async () => {
+suite(async () => {
   await check("release refuses a version that is not X.Y.Z, even with a CHANGELOG section of that name", () => {
     refused(repo({ changelog: withSection("## [1.2] - 2026-12-01\n\n- a note\n\n") }), ["1.2"], /must be X\.Y\.Z/);
     refused(repo(), [], /usage: scripts\/release\.sh <X\.Y\.Z>/);
@@ -350,9 +350,4 @@ function section(file, v) {
       assert.strictEqual(r.out, "");
     }
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

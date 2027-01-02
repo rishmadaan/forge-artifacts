@@ -16,7 +16,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
-const { check, done, run, tmp, makeStore, makeSrc, start, git } = require("./helpers.js");
+const { check, suite, run, tmp, makeStore, makeSrc, start, git, pausedAt } = require("./helpers.js");
 if (process.platform === "win32") require("./helpers.js").skipFile("it checks the perl program that takes the lock on macOS and Linux; windows.test.js checks the Windows lock");
 
 // Shapes of real tokens, including a dashed one and a digit-led one.
@@ -31,7 +31,7 @@ function perlRecorder() {
   return { PATH: dir + path.delimiter + process.env.PATH, got: () => (fs.existsSync(rec) ? fs.readFileSync(rec, "utf8") : "") };
 }
 
-(async () => {
+suite(async () => {
   await check("a token typed as --token-name never reaches perl's argument list: exit 1, the value in neither stream; a set name does reach it (the shim is in use)", () => {
     const store = makeStore();
     for (const v of TOKENS) {
@@ -106,8 +106,7 @@ function perlRecorder() {
     src.page("alpha.html", "Alpha", "a");
     src.page("bravo.html", "Bravo", "b");
     const SECRETISH = "zq9-distinctive-argument";
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const holder = a.holder();
     const b = start(store, ["publish", "bravo.html", "--name", SECRETISH], { cwd: src.dir });
     await b.waitFor(/waiting for another forge command/);
@@ -139,9 +138,4 @@ function perlRecorder() {
       h.kill("SIGKILL");
     }
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

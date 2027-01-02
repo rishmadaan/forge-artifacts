@@ -12,43 +12,16 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, git, tmp, makeSrc } = require("./helpers.js");
+const { check, suite, run, git, makeSrc, fresh, recorder } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const fresh = () => {
-  const store = path.join(tmp("fresh"), "store");
-  const r = run(store, ["init", store]);
-  assert.strictEqual(r.status, 0, r.all);
-  return store;
-};
 const identity = (store) => ({ head: git(store, ["rev-parse", "HEAD"]), config: fs.readFileSync(path.join(store, "config.json"), "utf8") });
 // Shapes of real tokens: a Netlify personal token (nfp_ and mixed letters and
 // digits), a 24-character mixed string (Vercel's shape), a 40-character mixed
 // string (Cloudflare's shape).
 const TOKENS = ["nfp_Xk29Lm4QpR7sT1vWz8Yb3Nc6Dh5Fj0GaK2eU", "aB3dE5gH7jK9mN1pQ3sT5vX7", "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBa9Zy8"];
-// On Windows (no sh) the stand-ins are node scripts: a secret
-// command there must name a program, and node is one.
-const WIN = process.platform === "win32";
 
-// A secretCommand that records every argument list it is started with, one
-// line per start, and prints `answer` (nothing by default). Returns the env
-// that selects it and a reader for what it recorded (null: never started).
-const recorder = (answer = "") => {
-  const dir = tmp("rec");
-  const rec = path.join(dir, "args");
-  let cmd = path.join(dir, "secret.sh");
-  if (WIN) {
-    const js = path.join(dir, "secret.js");
-    fs.writeFileSync(js, "require('fs').appendFileSync(" + JSON.stringify(rec) + ", process.argv.slice(2).join(' ') + '\\n'); process.stdout.write(" + JSON.stringify(answer) + ");\n");
-    cmd = "node " + js;
-  } else fs.writeFileSync(cmd, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + rec + "'\nprintf '%s' '" + answer + "'\n", { mode: 0o755 });
-  const xdg = tmp("xdg");
-  fs.mkdirSync(path.join(xdg, "forge"));
-  fs.writeFileSync(path.join(xdg, "forge", "settings.json"), JSON.stringify({ secretCommand: cmd + " {name}" }));
-  return { env: { XDG_CONFIG_HOME: xdg }, got: () => (fs.existsSync(rec) ? fs.readFileSync(rec, "utf8").trim().split("\n") : null) };
-};
-
-(async () => {
+suite(async () => {
   await check("a token pasted as --token-name never reaches the secret command: exit 1, nothing saved, the value in neither stream, and the refusal says to revoke it", () => {
     const store = fresh();
     const before = identity(store);
@@ -96,8 +69,7 @@ const recorder = (answer = "") => {
       assert.strictEqual(r.status, 0, r.all);
       assert.strictEqual(r0.got(), null, "no secret command for a typed name");
       assert.strictEqual(host.log(project, "uploads").length, 1, r.all);
-      const src = makeSrc();
-      src.page("hello.html", "Hello", "hi");
+      const src = makeSrc("hello");
       r = run(store, ["publish", "hello.html"], { cwd: src.dir, env: { ...host.env(), ...r0.env } });
       assert.strictEqual(r.status, 0, r.all);
       r = run(store, ["share", "hello"], { env: { ...host.env(), ...r0.env } });
@@ -133,9 +105,4 @@ const recorder = (answer = "") => {
       assert.strictEqual(JSON.parse(fs.readFileSync(path.join(store, "config.json"), "utf8")).host.tokenSecret, name);
     }
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

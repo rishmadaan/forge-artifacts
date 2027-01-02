@@ -23,11 +23,10 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const h = require("./helpers.js");
-const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, CONFIG, WIN, skipFile } = h;
+const { check, suite, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, CONFIG, WIN, skipFile, docs, alive, fresh, twoMachines, bashExe, pausedAt } = h;
 
 if (!WIN) skipFile("Windows only");
 
-const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
 // A process that holds a file open until killed.
 async function holdOpen(file) {
   const c = spawn(process.execPath, ["-e", "const fs = require('fs'); fs.openSync(process.argv[1], 'r+'); console.log('held'); setInterval(() => {}, 1000)", file], { stdio: ["ignore", "pipe", "inherit"] });
@@ -35,15 +34,12 @@ async function holdOpen(file) {
   return { kill: () => new Promise((ok) => { c.once("exit", ok); spawnSync("taskkill", ["/F", "/PID", String(c.pid)]); }) };
 }
 
-(async () => {
+suite(async () => {
   await check("lock: the writer holds the store lock itself; a second writer is refused (75, nothing changed); taskkill /F on the writer frees the store, it wrote nothing, and a competitor lands alone", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const head = git(store, ["rev-parse", "HEAD"]);
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
     assert.strictEqual(refused.status, 75, refused.all);
     assert.ok(refused.err.includes("forge: refused: another forge command has held the store lock for 0 seconds; nothing was changed; run the same command again"), refused.err);
@@ -79,9 +75,7 @@ async function holdOpen(file) {
   // good test: it showed that a setting meant to pass the lock on to git's hooks did nothing (December 2026).
   await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const head = git(store, ["rev-parse", "HEAD"]);
     const dir = tmp("hook");
     const mark = path.join(dir, "paused");
@@ -96,7 +90,6 @@ async function holdOpen(file) {
       const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
       assert.strictEqual(k.status, 0, k.stdout + k.stderr);
       await ended(a);
-      const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
       assert.ok(gits.some((p) => alive(p.pid)), "a git forge started runs on after forge was killed");
       const refused = run(store, ["publish", "bravo.html"], { cwd: src.dir, env: { FORGE_LOCK_WAIT: "0" } });
       assert.strictEqual(refused.status, 75, "that git still runs, so the store is still locked:\n" + refused.all);
@@ -132,9 +125,7 @@ async function holdOpen(file) {
     const host = await startFakeHost();
     try {
       const store = host.store();
-      const src = makeSrc();
-      src.page("alpha.html", "Alpha", "a");
-      src.page("bravo.html", "Bravo", "b");
+      const src = makeSrc("alpha", "bravo");
       let r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: host.env() });
       assert.strictEqual(r.status, 0, r.all);
       const slug = manifest(store).deliverables.alpha.slug;
@@ -164,7 +155,6 @@ async function holdOpen(file) {
         const k = spawnSync("taskkill", ["/F", "/PID", String(a.c.pid)], { encoding: "utf8" });
         assert.strictEqual(k.status, 0, k.stdout + k.stderr);
         await ended(a);
-        const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
         assert.ok(alive(tool), "the upload tool runs on after forge was killed");
         shared = head();
         assert.match(git(store, ["log", "-1", "--format=%s"]), /^share: alpha/, "the share was saved before its deploy");
@@ -396,44 +386,21 @@ async function holdOpen(file) {
     return { status: r.status, all: r.stdout + r.stderr };
   };
   // The same in Git Bash, for a line valid in both shells.
-  const BASH = (() => {
-    let d = path.dirname(spawnSync("where", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
-    while (!fs.existsSync(path.join(d, "bin", "bash.exe")) && path.dirname(d) !== d) d = path.dirname(d);
-    return path.join(d, "bin", "bash.exe");
-  })();
+  const BASH = bashExe();
   const gitBash = (line, store, cwd) => {
     const r = spawnSync(BASH, ["-c", line], { cwd, encoding: "utf8", env: env(store) });
     return { status: r.status, all: r.stdout + r.stderr };
   };
   // A store whose path holds a space, an apostrophe, & and %, with a bare remote.
   const oddStore = () => {
-    const store = path.join(tmp("ps"), "Pat O'Brien & 100%", "store");
-    const r = run(store, ["init", store]);
-    assert.strictEqual(r.status, 0, r.all);
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
-    git(store, ["commit", "-qam", "configure"]);
-    const bare = path.join(tmp("remote"), "store.git");
-    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-    git(store, ["remote", "add", "origin", bare]);
-    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+    const { a: store, bare } = twoMachines(() => makeStore(CONFIG, path.join(tmp("ps"), "Pat O'Brien & 100%", "store")));
     return { store, bare };
   };
   await check("PowerShell 5.1 runs as printed the lines that commit a hand-edited config.json (two lines, no &&) in a store whose path holds a space, an apostrophe, & and %", () => {
-    const store = path.join(tmp("ps"), "Pat O'Brien & 100%", "store");
-    let r = run(store, ["init", store]);
-    assert.strictEqual(r.status, 0, r.all);
-    fs.writeFileSync(path.join(store, "config.json"), JSON.stringify(CONFIG, null, 2) + "\n");
-    git(store, ["commit", "-qam", "configure"]);
-    const bare = path.join(tmp("remote"), "store.git");
-    git(path.dirname(bare), ["init", "-q", "--bare", bare]);
-    git(bare, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-    git(store, ["remote", "add", "origin", bare]);
-    git(store, ["push", "-q", "-u", "origin", "HEAD"]);
+    const { store, bare } = oddStore();
     fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, brand: { ...CONFIG.brand, name: "Own look" } }, null, 2) + "\n");
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
-    r = run(store, ["publish", "hello.html"], { cwd: src.dir });
+    const src = makeSrc("hello");
+    let r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("commit it with these lines (in PowerShell), then run the same command again:") && !r.err.includes("&&"), r.err);
     const lines = r.err.split("\n").filter((l) => l.startsWith("  git -C ")).map((l) => l.trim());
@@ -452,8 +419,7 @@ async function holdOpen(file) {
     const { store, bare } = oddStore();
     fs.writeFileSync(path.join(store, "config.json"), JSON.stringify({ ...CONFIG, brand: { ...CONFIG.brand, name: "Own look" } }, null, 2) + "\n");
     git(store, ["commit", "-qam", "own look"]);
-    const src = makeSrc();
-    src.page("hello.html", "Hello", "hi");
+    const src = makeSrc("hello");
     let r = run(store, ["publish", "hello.html"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("Push them first, then run the same command again (in PowerShell):") && r.err.includes("then push (in PowerShell):"), r.err);
@@ -510,13 +476,11 @@ async function holdOpen(file) {
   // launcher hands the line to the Command Prompt): the page is published from
   // that path, so forge received it exactly.
   await check("PowerShell 5.1 runs as printed, through an installed forge.cmd, a publish retry line carrying a path with a quote, &, spaces and a backslash (O'Brien & Notes\\Plan.html), said to be a PowerShell line, and forge publishes that file", () => {
-    const store = path.join(tmp("ps"), "store");
-    let r = run(store, ["init", store]);
-    assert.strictEqual(r.status, 0, r.all);
+    const store = fresh();
     const src = makeSrc();
     const typed = "O'Brien & Notes\\Plan.html";
     src.page(typed, "Plan", "p");
-    r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
+    const r = run(store, ["publish", typed, "--name", "Bad Name"], { cwd: src.dir });
     assert.strictEqual(r.status, 1, r.all);
     assert.ok(r.err.includes("Pick a name that fits (in PowerShell):\n"), r.err);
     const line = r.err.split("\n").find((l) => /^\s+forge publish .* --name 'bad-name'$/.test(l)).trim();
@@ -546,11 +510,9 @@ async function holdOpen(file) {
   });
 
   await check("PowerShell 5.1 runs the printed one-run --token-name line, its placeholders filled in", () => {
-    const store = path.join(tmp("ps"), "store");
-    let r = run(store, ["init", store]);
-    assert.strictEqual(r.status, 0, r.all);
+    const store = fresh();
     const args = "--project p --account a --url https://p.example.invalid";
-    r = run(store, ["host", "cloudflare-pages", ...args.split(" "), "--token-name", "FORGE_PS_HINT_TOKEN"]);
+    const r = run(store, ["host", "cloudflare-pages", ...args.split(" "), "--token-name", "FORGE_PS_HINT_TOKEN"]);
     assert.strictEqual(r.status, 1, r.all);
     const hint = r.err.split("\n").find((l) => l.includes("$env:NAME = (<your secret command> NAME); forge host cloudflare-pages ... --token-name NAME"));
     assert.ok(hint, r.err);
@@ -559,9 +521,4 @@ async function holdOpen(file) {
     assert.strictEqual(x.status, 0, line + "\n" + x.all);
     assert.ok(x.all.includes("host set (dry run: not proven)"), x.all);
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -4,7 +4,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, makeStore, makeSrc, treeState } = require("./helpers.js");
+const { check, suite, makeStore, makeSrc, treeState } = require("./helpers.js");
 const core = require("../lib/core.js");
 const pages = require("../lib/pages.js");
 const workspace = require("../lib/workspace.js");
@@ -20,7 +20,7 @@ const priv = (ws, slug, ...rest) => path.join(ws.root, "private", "d", slug, ...
 const pub = (ws, slug, ...rest) => path.join(ws.root, "public", "d", slug, ...rest);
 const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html>";
 
-(async () => {
+suite(async () => {
   await check("deriveName strips extension and -vN suffix; folders use their name", () => {
     assert.strictEqual(core.deriveName("~/a/notes-v10.html"), "notes");
     assert.strictEqual(core.deriveName("~/a/plain.html"), "plain");
@@ -463,9 +463,4 @@ const TWO = "<html><head><title>Fixture Doc</title></head><body>two</body></html
     const idx = fs.readFileSync(pub(ws, ws.manifest.indexSlug, "index.html"), "utf8");
     assert.ok(idx.includes("Acme &middot; Internal") && idx.includes('<p class="mark">Acme</p>'));
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

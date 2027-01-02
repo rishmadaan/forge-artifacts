@@ -8,12 +8,20 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, ENGINE } = require("./helpers.js");
+const { check, suite, ENGINE } = require("./helpers.js");
 
 const read = (f) => fs.readFileSync(path.join(ENGINE, f), "utf8");
 const flat = (s) => s.replace(/\s+/g, " ");
+function inOrder(text, list, what) {
+  let at = -1;
+  for (const x of list) {
+    const i = text.indexOf(x);
+    assert.ok(i > at, what + " missing or out of order: " + x);
+    at = i;
+  }
+}
 
-(async () => {
+suite(async () => {
   await check("README: what and why, install, where the store lives, hosts tested honestly, forgee, limits, macOS, Linux and Windows", () => {
     const r = flat(read("README.md"));
     for (const s of [
@@ -45,12 +53,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
   await check("SETUP.md walks an agent through every step, in order", () => {
     const s = flat(read("SETUP.md"));
     const steps = ["## 1. Check the prerequisites", "## 2. Install the command", "## 3. Choose where the pages live", "## 4. A first private page (no host needed)", "## 5. Pick a host and create its project and token", "## 6. Make every agent use Forge"];
-    let at = -1;
-    for (const h of steps) {
-      const i = s.indexOf(h);
-      assert.ok(i > at, "SETUP.md step missing or out of order: " + h);
-      at = i;
-    }
+    inOrder(s, steps, "SETUP.md step");
     for (const x of ["### Cloudflare Pages", "### Vercel", "### Netlify", "private repository", "secretCommand", 'bin/install" --check', "forgee", "forge open hello", "Never print a token", "forge host cloudflare-pages --project", "forge host vercel --project", "forge host netlify --project"]) assert.ok(s.includes(x), "SETUP.md lacks: " + x);
   });
 
@@ -59,12 +62,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const i = ref.indexOf("## The command's name");
     assert.ok(i >= 0, "the reference owns the rule");
     const rule = ref.slice(i, ref.indexOf("## ", i + 5));
-    let at = -1;
-    for (const x of ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`']) {
-      const j = rule.indexOf(x);
-      assert.ok(j > at, "the rule names, in order: " + x + "\n" + rule);
-      at = j;
-    }
+    inOrder(rule, ["the owner's instructions", "the `command` key", '`node "<clone>/bin/install" --check`'], "the rule's step");
     assert.ok(rule.includes("Never find out by running `forge`"), rule);
     const skill = flat(read("skills/publish/SKILL.md"));
     assert.ok(skill.includes("`forgee`"), "the skill names forgee");
@@ -94,22 +92,25 @@ const flat = (s) => s.replace(/\s+/g, " ");
     assert.ok(!/^status:/m.test(read("skills/publish/SKILL.md").split("---")[1]), "the skill's front matter has no status field");
   });
 
+  // Every text file in the engine but the store (images are bytes, not text).
+  const files = [];
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
+      const r = rel ? rel + "/" + e.name : e.name;
+      if (!rel && ["workspace", ".git", "node_modules", ".tmp"].includes(e.name)) continue;
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
+    }
+  };
+  walk("");
+
   await check("no file carries a build-review label (a letter and number, with or without a letter or number after it); messages say the reason instead", () => {
     const hits = [];
-    const walk = (dir, rel) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!rel && ["workspace", ".git", "node_modules", ".tmp"].includes(e.name)) continue;
-        const p = path.join(dir, e.name);
-        const r = rel ? rel + "/" + e.name : e.name;
-        if (e.isDirectory()) walk(p, r);
-        else if (e.isFile() && !/\.(gif|png)$/.test(e.name)) { // images are bytes, not text
-          fs.readFileSync(p, "utf8").split("\n").forEach((l, i) => {
-            if (/\b[CFNPRS][0-9]+(-[0-9]+)?[a-z]?\b/.test(l)) hits.push(r + ":" + (i + 1) + ": " + l.trim());
-          });
-        }
-      }
-    };
-    walk(ENGINE, "");
+    for (const f of files) {
+      read(f).split("\n").forEach((l, i) => {
+        if (/\b[CFNPRS][0-9]+(-[0-9]+)?[a-z]?\b/.test(l)) hits.push(f + ":" + (i + 1) + ": " + l.trim());
+      });
+    }
     assert.deepStrictEqual(hits, [], "labels found:\n" + hits.join("\n"));
   });
 
@@ -123,20 +124,9 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const EXEMPT = { "gemini-extension.json": ["(bin/install --no-skill)"], "bin/install": ['" bin/install --uninstall removes it."'] };
     const NODE = /node\s+(?:\\?"[^"\n]*?|'[^'\n]*?|[^\s"'`]*?)bin[\/\\]+install/g;
     const RUN = /[^\s"'`(]+[\/\\]+bin[\/\\]+install|bin[\/\\]+install["'`]?\s+\[?--[a-z]|\b[Rr]un\s+["'`]?bin[\/\\]+install/;
-    // Every file in the engine but the tests (which hold the bare form on purpose), the store and images.
-    const files = [];
-    const walk = (rel) => {
-      for (const e of fs.readdirSync(path.join(ENGINE, rel), { withFileTypes: true })) {
-        const r = rel ? rel + "/" + e.name : e.name;
-        if (!rel && ["workspace", ".git", "node_modules", ".tmp", "test"].includes(e.name)) continue;
-        if (e.isDirectory()) walk(r);
-        else if (e.isFile() && !/\.(gif|png|ico)$/.test(e.name)) files.push(r);
-      }
-    };
-    walk("");
     assert.ok(files.includes("README.md") && files.includes("bin/forge") && files.includes("skills/publish/SKILL.md"), "the walk finds the engine's files");
     const hits = [];
-    for (const f of files) {
+    for (const f of files.filter((x) => !x.startsWith("test/"))) { // the tests hold the bare form on purpose
       let text = read(f);
       // Released CHANGELOG sections are frozen; the rule reads the Unreleased one.
       if (f === "CHANGELOG.md") text = text.slice(0, text.indexOf("\n## [", text.indexOf("## [Unreleased]")));
@@ -207,12 +197,7 @@ const flat = (s) => s.replace(/\s+/g, " ");
   await check("SETUP step 5 in order: project, token, the token stored under a name and checked by length, then forge host, then share", () => {
     const s = flat(read("SETUP.md"));
     const order = ["## 5. Pick a host", "### Cloudflare Pages", "### Store the token under a name", "wc -c", "### Set the host", "forge host cloudflare-pages --project", "### Try sharing", "forge share hello"];
-    let at = -1;
-    for (const x of order) {
-      const i = s.indexOf(x, at + 1);
-      assert.ok(i > at, "SETUP.md step 5 out of order or missing: " + x);
-      at = i;
-    }
+    inOrder(s, order, "SETUP.md step 5");
     for (const [name, kind] of [["FORGE_CLOUDFLARE_TOKEN", "cloudflare-pages"], ["FORGE_VERCEL_TOKEN", "vercel"], ["FORGE_NETLIFY_TOKEN", "netlify"]]) {
       assert.ok(read("lib/hosts/" + kind + ".js").includes('tokenName: "' + name + '"'), kind + " default token name");
       assert.ok(s.includes(name), "SETUP names " + name);
@@ -354,9 +339,4 @@ const flat = (s) => s.replace(/\s+/g, " ");
     const l = read("LICENSE");
     assert.ok(l.startsWith("MIT License") && l.includes("Permission is hereby granted, free of charge"));
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

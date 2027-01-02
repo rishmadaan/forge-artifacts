@@ -10,7 +10,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { check, done, run, start, git, twoMachines, makeSrc, tmp, tempEnv, treeState, GIT_ENV } = require("./helpers.js");
+const { check, suite, run, git, twoMachines, makeSrc, tmp, tempEnv, treeState, GIT_ENV, pausedAt } = require("./helpers.js");
 
 // lib/git.js read in this process, with git's settings as the children get them (no global config).
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: GIT_ENV.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" });
@@ -18,13 +18,11 @@ const g = require("../lib/git.js");
 
 const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).filter((p) => path.basename(path.dirname(p)).startsWith("forge-wt-"));
 
-(async () => {
+suite(async () => {
   await check("an interrupted change recover cannot check is kept, folder and all, through the stray sweep; once the remote answers, recover removes it", async () => {
     const { a, bare } = twoMachines();
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "after-commit" } });
-    await p.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("plan");
+    const p = await pausedAt("after-commit", a, ["publish", "plan.html"], { cwd: src.dir });
     process.kill(p.holder(), "SIGKILL");
     await p.finish();
     const left = worktrees(a);
@@ -51,10 +49,8 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     const temp = path.join(tmp("temp"), "Zo\u00eb tmp");
     fs.mkdirSync(temp);
     const where = tempEnv(temp);
-    const src = makeSrc();
-    src.page("plan.html", "Plan", "p");
-    const p = start(a, ["publish", "plan.html"], { cwd: src.dir, env: { ...where, FORGE_TEST_PAUSE: "after-commit" } });
-    await p.waitFor(/forge-test: paused at after-commit/);
+    const src = makeSrc("plan");
+    const p = await pausedAt("after-commit", a, ["publish", "plan.html"], { cwd: src.dir, env: where });
     process.kill(p.holder(), "SIGKILL");
     await p.finish();
     const left = g.leftoverWorktrees(a);
@@ -75,9 +71,4 @@ const worktrees = (store) => git(store, ["worktree", "list", "--porcelain"]).spl
     assert.strictEqual(git(left[0].path, ["rev-parse", "HEAD"]), commit, "the interrupted commit is still there");
     assert.deepStrictEqual(treeState(left[0].path), files, "and its files, byte for byte");
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

@@ -6,7 +6,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { check, done, tmp, run, git, env, makeStore, CONFIG, FORGE } = require("./helpers.js");
+const { check, suite, tmp, run, git, env, makeStore, CONFIG, FORGE, fresh } = require("./helpers.js");
 
 function edit(store, file, fn) {
   const p = path.join(store, file);
@@ -23,7 +23,7 @@ function expectRefused(store, problem) {
   assert.strictEqual(r.out, "", "printed nothing as if it worked");
 }
 
-(async () => {
+suite(async () => {
   await check("a healthy store loads", () => {
     const r = run(makeStore(), ["list"]);
     assert.strictEqual(r.status, 0, r.all);
@@ -71,8 +71,7 @@ function expectRefused(store, problem) {
   });
 
   await check("a fresh forge init store loads as it is (private-only); a CHANGE-ME value someone writes still refuses", () => {
-    const store = path.join(tmp("init"), "store");
-    assert.strictEqual(run(store, ["init", store]).status, 0);
+    const store = fresh();
     const r = run(store, ["list"]);
     assert.strictEqual(r.status, 0, r.all);
     edit(store, "config.json", (t) => JSON.stringify({ ...JSON.parse(t), brand: { ...JSON.parse(t).brand, name: "CHANGE-ME" } }));
@@ -188,9 +187,4 @@ function expectRefused(store, problem) {
       assert.strictEqual(r.status, 0, r.all);
     });
   }
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });

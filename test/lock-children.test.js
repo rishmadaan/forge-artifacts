@@ -21,12 +21,10 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
-const { check, done, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN, skipFile } = require("./helpers.js");
+const { check, suite, run, start, tmp, makeStore, makeSrc, manifest, git, env, FORGE, WIN, skipFile, docs, alive, pausedAt } = require("./helpers.js");
 
 if (WIN) skipFile("it kills forge with POSIX signals and reads the perl lock's holders; windows.test.js checks the same with taskkill on Windows");
 
-const docs = (store) => Object.fromEntries(Object.entries(manifest(store).deliverables).map(([n, d]) => [n, d.versions.map((v) => v.n)]));
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(file, ms) {
   for (const t = Date.now(); !fs.existsSync(file); await sleep(100)) if (Date.now() - t > ms) throw new Error("never appeared: " + file);
@@ -50,12 +48,10 @@ async function killForge(a) {
   for (const t = Date.now(); alive(holder); await sleep(50)) if (Date.now() - t > 10000) throw new Error("the writer did not end");
 }
 
-(async () => {
+suite(async () => {
   await check("lock: a git still running inside a commit after its forge was killed keeps the store locked until it ends; its commit is left in the temporary copy, never in the store, and a later writer lands alone", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const head = git(store, ["rev-parse", "HEAD"]);
     const dir = tmp("hook");
     const mark = path.join(dir, "paused");
@@ -104,9 +100,7 @@ async function killForge(a) {
     const host = await startFakeHost();
     try {
       const store = host.store();
-      const src = makeSrc();
-      src.page("alpha.html", "Alpha", "a");
-      src.page("bravo.html", "Bravo", "b");
+      const src = makeSrc("alpha", "bravo");
       let r = run(store, ["publish", "alpha.html"], { cwd: src.dir, env: host.env() });
       assert.strictEqual(r.status, 0, r.all);
       const slug = manifest(store).deliverables.alpha.slug;
@@ -162,9 +156,7 @@ async function killForge(a) {
 
   await check("lock: a program git itself starts and leaves running (a hook's background job, as git's credential cache daemon) is never handed the lock: the next writer runs at once", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
+    const src = makeSrc("alpha", "bravo");
     const dir = tmp("daemon");
     const pidFile = path.join(dir, "pid");
     // The first commit's hook leaves a program running, its output closed, as a daemon does.
@@ -185,11 +177,8 @@ async function killForge(a) {
 
   await check("lock: a command handed a descriptor that is not the lock file (a number left in the environment) is refused while another command holds the lock, and changes nothing", async () => {
     const store = makeStore();
-    const src = makeSrc();
-    src.page("alpha.html", "Alpha", "a");
-    src.page("bravo.html", "Bravo", "b");
-    const a = start(store, ["publish", "alpha.html"], { cwd: src.dir, env: { FORGE_TEST_PAUSE: "before" } });
-    await a.waitFor(/forge-test: paused at before/);
+    const src = makeSrc("alpha", "bravo");
+    const a = await pausedAt("before", store, ["publish", "alpha.html"], { cwd: src.dir });
     const head = git(store, ["rev-parse", "HEAD"]);
     // Its descriptor 3 is another file, open; the environment names the store's lock file.
     const other = fs.openSync(path.join(tmp("other"), "not-the-lock"), "a+");
@@ -206,9 +195,4 @@ async function killForge(a) {
     assert.strictEqual((await a.finish()).status, 0);
     assert.deepStrictEqual(docs(store), { alpha: [1] });
   });
-
-  done();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
 });
