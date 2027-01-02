@@ -8,8 +8,8 @@ const path = require("node:path");
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
 const THEMES = {
-  light: { ink: "#1f2430", muted: "#5b6478", line: "#d8dbe3", card: "#ffffff", soft: "#f4f6fb", accent: "#3451b2", accentSoft: "#e8ecfa", ok: "#1f7a4d", okSoft: "#e4f4ec" },
-  dark: { ink: "#e6e8ee", muted: "#9aa3b5", line: "#2f3646", card: "#161b26", soft: "#11151e", accent: "#8ea4ff", accentSoft: "#1d2540", ok: "#5fd39a", okSoft: "#132a20" },
+  light: { ink: "#1f2430", muted: "#5b6478", line: "#d8dbe3", card: "#ffffff", soft: "#f4f6fb", accent: "#3451b2", accentSoft: "#e8ecfa" },
+  dark: { ink: "#e6e8ee", muted: "#9aa3b5", line: "#2f3646", card: "#161b26", soft: "#11151e", accent: "#8ea4ff", accentSoft: "#1d2540" },
 };
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const text = (x, y, s, o = {}) =>
@@ -17,10 +17,8 @@ const text = (x, y, s, o = {}) =>
 const svg = (w, h, body, label) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">\n<title>${esc(label)}</title>\n${body}\n</svg>\n`;
 
-// A small padlock and a globe, drawn with lines only.
-const lock = (x, y, c) => `<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"><rect x="${x}" y="${y + 8}" width="18" height="13" rx="3"/><path d="M${x + 4} ${y + 8}v-3a5 5 0 0 1 10 0v3"/></g>`;
+// A small globe, drawn with lines only.
 const globe = (x, y, c) => `<g fill="none" stroke="${c}" stroke-width="2.2"><circle cx="${x + 10}" cy="${y + 13}" r="10"/><ellipse cx="${x + 10}" cy="${y + 13}" rx="4.5" ry="10"/><path d="M${x} ${y + 13}h20"/></g>`;
-const fileIcon = (x, y, c) => `<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"><path d="M${x} ${y}h12l6 6v17h-18z"/><path d="M${x + 12} ${y}v6h6"/></g>`;
 
 // Three page versions stacked, the newest on top, and the link they share.
 function stack(t) {
@@ -56,40 +54,6 @@ function hero(t) {
     pill,
     stack(t),
   ].join("\n"), "Forge: save the pages your AI makes, privately, and share the ones you choose on a small site in your own hosting account.");
-}
-
-function card(x, y, w, h, t, title, sub, icon) {
-  return [
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${t.card}" stroke="${t.line}"/>`,
-    icon(x + 18, y + 18, t.accent),
-    text(x + 50, y + 37, title, { size: 17, weight: 700, fill: t.ink }),
-    ...sub.map((s, i) => text(x + 18, y + 70 + i * 22, s, { size: 14, fill: t.muted })),
-  ].join("\n");
-}
-function arrow(x1, x2, y, label, t) {
-  return [
-    `<path d="M${x1 + 6} ${y}H${x2 - 10}" stroke="${t.accent}" stroke-width="2.5"/>`,
-    `<path d="M${x2 - 14} ${y - 6}L${x2 - 6} ${y}L${x2 - 14} ${y + 6}" fill="none" stroke="${t.accent}" stroke-width="2.5" stroke-linejoin="round"/>`,
-    text((x1 + x2) / 2, y - 12, label, { size: 12.5, weight: 600, mono: true, fill: t.accent, anchor: "middle" }),
-  ].join("\n");
-}
-
-function howItWorks(t) {
-  const y = 28, h = 150, w = 232;
-  return svg(960, 300, [
-    `<rect x="0.5" y="0.5" width="959" height="299" rx="18" fill="${t.soft}" stroke="${t.line}"/>`,
-    card(28, y, w, h, t, "Your page", ["An HTML file, or a folder", "with its images. Made by", "any agent, or by you."], fileIcon),
-    arrow(260, 364, y + 75, "forge publish", t),
-    card(364, y, w, h, t, "Private", ["Saved in your store, a git", "repository you own. Only", "your machines open it."], lock),
-    arrow(596, 700, y + 75, "forge share", t),
-    card(700, y, w, h, t, "Shared", ["On your link site: Cloudflare", "Pages, Vercel or Netlify.", "forge unshare takes it down."], globe),
-    `<rect x="28" y="198" width="904" height="74" rx="14" fill="${t.okSoft}"/>`,
-    text(48, 226, "Every version keeps its own frozen link", { size: 15, weight: 700, fill: t.ok }),
-    text(48, 254, "…/d/k3Jq9xW2aB7c/", { size: 14, mono: true, weight: 600, fill: t.ink }),
-    text(206, 254, "always the newest version", { size: 14, fill: t.muted }),
-    text(470, 254, "…/v1/  …/v2/  …/v3/", { size: 14, mono: true, weight: 600, fill: t.ink }),
-    text(642, 254, "each one exactly as it was published", { size: 14, fill: t.muted }),
-  ].join("\n"), "How Forge works: forge publish saves your page privately in your own store; forge share puts it on your own link site; every version keeps its own frozen link.");
 }
 
 function terminal() {
@@ -129,7 +93,6 @@ function terminal() {
 const out = __dirname;
 for (const [name, t] of Object.entries(THEMES)) {
   fs.writeFileSync(path.join(out, `hero-${name}.svg`), hero(t));
-  fs.writeFileSync(path.join(out, `how-it-works-${name}.svg`), howItWorks(t));
 }
 fs.writeFileSync(path.join(out, "terminal.svg"), terminal());
-console.log("wrote hero, how-it-works (light and dark) and terminal.svg in " + path.relative(process.cwd(), out) || ".");
+console.log("wrote hero (light and dark) and terminal.svg in " + path.relative(process.cwd(), out) || ".");
