@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const { check, suite, run, makeSrc, manifest } = require("./helpers.js");
 const { startFakeHost } = require("./fakehost.js");
 
-const COPIES = /^saved copies: Cloudflare can show one at the old link for up to a week, .*reference\.md, "Taking something down"\)$/m;
+const COPIES = /^saved copies: where the page was opened, Cloudflare can show a copy .*reference\.md, "Taking something down"\)$/m;
 
 suite(async () => {
   const host = await startFakeHost();
@@ -52,7 +52,7 @@ suite(async () => {
     const again = good(store, "unshare", "plan");
     has(again, "plan was already private; it is off the link site");
     for (const r of [first, again]) {
-      has(r, "old link: " + link + " STILL ANSWERS, checked from this computer: someone who has it may still see the page");
+      has(r, "old link: " + link + " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link (usually a saved copy). To look again later, run: forge unshare plan");
       assert.ok(!/not found/.test(r.out) && COPIES.test(r.out), r.out);
     }
   });

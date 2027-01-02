@@ -794,13 +794,14 @@ function stillLines(m, now, still) {
 // once from here. One computer's "not found" says nothing about other places,
 // so the line says where it was asked; on Cloudflare the next one says what
 // may still open (docs/reference.md, "Taking something down").
-function oldLinkLines(config, link) {
+function oldLinkLines(config, link, again) {
   const seen = readOldLink(link);
+  const cf = config.host.kind === "cloudflare-pages";
   return [
     "old link: " + link + (seen === "gone" ? " returns not found, checked from this computer"
-      : seen === "open" ? " STILL ANSWERS, checked from this computer: someone who has it may still see the page"
+      : seen === "open" ? " STILL ANSWERS, checked from this computer: the page may still open there for anyone who has the link" + (cf ? " (usually a saved copy)" : "") + ". To look again later, run: " + again
         : " could not be checked from this computer"),
-    ...(config.host.kind === "cloudflare-pages" ? ["saved copies: Cloudflare can show one at the old link for up to a week, in places where the page was opened; each earlier upload also keeps the page at an address of its own (" + path.join(ENGINE, "docs", "reference.md") + ", \"Taking something down\")"] : []),
+    ...(cf ? ["saved copies: where the page was opened, Cloudflare can show a copy at its old links for up to a week after it came down; earlier uploads that held the page still hold it, at addresses of their own (" + path.join(ENGINE, "docs", "reference.md") + ", \"Taking something down\")"] : []),
   ];
 }
 
@@ -835,7 +836,7 @@ function cmdUnshare(root, args) {
       return { lines: [(r.already ? now + " v" + version + " already stays" : "v" + version + " will stay") + " off the link site when " + now + " is shared", ...renamed, "private: " + u.priv], priv: u.priv };
     }
     // A page that was never shared has no old link to ask about.
-    const oldLink = () => (siteOk && (d.visibility === "shared" || d.shared.length || d.takedowns.some((x) => x.version === "all")) ? oldLinkLines(config, link) : []);
+    const oldLink = () => (siteOk && (d.visibility === "shared" || d.shared.length || d.takedowns.some((x) => x.version === "all")) ? oldLinkLines(config, link, CMD + " unshare " + shq(now) + (version ? " --version " + version : "")) : []);
     // No link site exists, so nothing may say one was checked.
     if (!config.host) return { lines: [now + " is private: nothing to take down", ...renamed, "private: " + u.priv], priv: u.priv };
     if (r.already) {

@@ -25,6 +25,7 @@
 //                    host that ignores the header file or a cache in front
 //     keeps-copies   a page opened while it was up is still served at that
 //                    exact link after an upload without it, as Cloudflare Pages does
+//                    (not to a request that says no-cache, as many caches do)
 //     pages-fail     every request but /_forge/ fails
 //     sign-in        every request but /_forge/ is sent to a sign-in page
 //
@@ -111,7 +112,7 @@ const s = http.createServer((req, res) => {
   if (mode === "sign-in" && rest[0] === "sign-in") { res.writeHead(200); return res.end("sign in"); }
   let f = path.join(home, "site", ...rest.map(decodeURIComponent));
   if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html");
-  if (!f.startsWith(path.join(home, "site")) || !fs.existsSync(f)) { if (mode === "keeps-copies" && kept.has(req.url)) { res.writeHead(200); return res.end(kept.get(req.url)); } res.writeHead(404); return res.end("not found"); }
+  if (!f.startsWith(path.join(home, "site")) || !fs.existsSync(f)) { if (mode === "keeps-copies" && kept.has(req.url) && req.headers["cache-control"] !== "no-cache") { res.writeHead(200); return res.end(kept.get(req.url)); } res.writeHead(404); return res.end("not found"); }
   const hs = headersFor(home, "/" + rest.join("/"));
   if (mode.startsWith("cache:") && rest[0] === "_forge") {
     delete hs["cache-control"];
