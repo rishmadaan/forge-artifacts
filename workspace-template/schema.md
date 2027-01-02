@@ -45,7 +45,8 @@ someone meant to fill in).
       ],
       "shared": [ { "date": "YYYY-MM-DD", "note": "...", "latestAtShare": 1 } ],
       "takedowns": [ { "date": "YYYY-MM-DD", "version": 3 | "all" } ],
-      "stableExtras": [ "preview.jpg" ]      // optional; only import writes it (see below)
+      "stableExtras": [ "preview.jpg" ],     // optional; only import writes it (see below)
+      "alreadyPublic": [ "<sha256>" ]        // optional; only on a private page that was taken down (see below)
     }
   }
 }
@@ -76,6 +77,18 @@ take-down in `takedowns`, so no `forge share` puts that version up again. A held
 version is not in `takedowns`: nothing was taken down. An older Forge ignores
 the field and respects `takenDown`, so it keeps the version private too.
 Optional, so a version 1 store without it needs no migration.
+
+`alreadyPublic` (optional, on a private page) lists the plain sha256 of each
+file under `public/` that names this page (its slug, a page or source the same
+as one of its own, or its title) and was public already when `forge unshare`
+took the page down: another shared page that links to it, say, in any version.
+`forge check` lets exactly those files through for this page, and nothing
+else. A page with the same title as the one taken down gets an entry the same
+way, when only that page being public had excused it. Every take-down drops the
+hashes of files that are no longer public, and sharing the page drops the
+whole list. An older Forge ignores the field, so its check fails on such a store and it
+refuses to write there: update it. Optional, so a version 1 store without it
+needs no migration.
 
 A republish is a new version only when its source bytes differ from the last
 version's: `sourceHashes` and, for a folder, every other file's bytes against

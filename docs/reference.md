@@ -691,6 +691,14 @@ error, retry once.
 - `forge publish --live` replaces only the newest version: a mistake in a
   version that was public stays public at that version's own link until you
   take it down. The output lists them (`still public:`).
+- Another shared page that links to it, or holds a page or a title the same as
+  one of its own, never stops a take-down, in whichever version that is. The
+  output names each such page and the command that takes it down too; a text
+  or title there stays public. From then on the
+  privacy check lets exactly those files through for the page taken down (by
+  their hashes, `alreadyPublic` in `workspace-template/schema.md`); any new
+  public file that names it is refused as always. A Forge older than this
+  refuses to write to such a store, naming those files: update it.
 - Nothing is deleted: the page moves to `private/`, and the store's git history
   keeps every byte. Anyone who already opened or saved the page keeps their copy.
 - If a newer version removed something private and the page is not shared yet,
