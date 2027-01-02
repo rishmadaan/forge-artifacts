@@ -10,6 +10,10 @@ so under that release. To update a copy cloned with git, run `forge update`
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+Forge explains itself to someone meeting it for the first time. While the version starts with 0, a minor release may change behaviour; the changes that can affect you are marked **Changed**.
+
 - **A new README.** It starts with what Forge is, whether it is for you, and what you need before you can send a link, and shows a picture of a saved page. A new "Share a page" part has a prompt your agent can follow to set up sharing. The plugin-store install lines moved to `docs/reference.md`.
 - **Changed: `forge` alone prints a short screen** with the six commands a first day needs. `forge --help` still prints every command and rule; a script or agent that ran bare `forge` to read them should run that instead. `forge -help` and `forge help -help`, which were errors, print the short screen too.
 - **An unknown command gets two lines, not the full text.** `forge delete`, `remove`, `rm` and `unpublish` say that Forge has no delete and name `forge unshare`.
@@ -84,7 +88,8 @@ The first public release.
 - Every page gets a dark-mode switch (unless it is dark-only) and Markdown copy and download buttons; your source file is not changed.
 - `bin/install` links the command and the `publish` skill for agents, as `forgee` where another program already owns the name `forge`.
 
-[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rishmadaan/forge-artifacts/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.2.0
 [0.1.3]: https://github.com/rishmadaan/forge-artifacts/releases/tag/v0.1.3
